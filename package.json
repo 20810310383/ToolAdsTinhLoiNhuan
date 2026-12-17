@@ -1,0 +1,11 @@
+{
+  "name": "ads-report",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "setup": "cd server && npm install && cd ../client && npm install",
+    "build": "npm run build --prefix client",
+    "start": "npm start --prefix server",
+    "test": "npm test --prefix server"
+  }
+}

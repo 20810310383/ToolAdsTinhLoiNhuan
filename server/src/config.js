@@ -1,0 +1,23 @@
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+
+dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true });
+
+const env = process.env;
+const num = (value, fallback) => (Number(value) > 0 ? Number(value) : fallback);
+
+export const config = {
+  port: num(env.PORT, 4100),
+  mongoUri: env.MONGODB_URI || 'mongodb://127.0.0.1:27017/adsreport',
+  jwtSecret: env.JWT_SECRET || '',
+  adminUsername: (env.ADMIN_USERNAME || 'admin').trim().toLowerCase(),
+  adminPassword: env.ADMIN_PASSWORD || '',
+  metaToken: env.META_TOKEN || '',
+  metaVersion: env.META_API_VERSION || 'v26.0',
+  metaBase: env.META_API_BASE || 'https://graph.facebook.com',
+  syncMinutes: num(env.SYNC_MINUTES, 30),
+  syncDays: num(env.SYNC_DAYS, 3),
+  sheetUrl: env.SHEET_WEBHOOK_URL || '',
+  sheetSecret: env.SHEET_SECRET || '',
+  sheetDays: num(env.SHEET_DAYS, 30),
+};

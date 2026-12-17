@@ -1,0 +1,245 @@
+import express from 'express';
+import { fileURLToPath } from 'node:url';
+import { hashPassword, login, logout, publicUser, requireAdmin, requireUser } from './auth.js';
+import { config } from './config.js';
+import { loadReport } from './data.js';
+import { addDays, isDate, today } from './dates.js';
+import { AdAccount, Campaign, DailyStat, Product, User } from './models.js';
+import { detectProduct, isGroup } from './report.js';
+import { decrypt, encrypt } from './secret.js';
+import { fetchAdAccounts } from './meta.js';
+import { isScriptUrl, pushSheet, sheetEnabled, targetFor } from './sheet.js';
+import { syncAll } from './sync.js';
+
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const text = (v) => String(v ?? '').trim();
+const isId = (v) => /^[a-f\d]{24}$/i.test(text(v));
+
+function reportParams(source) {
+  const from = text(source.from) || today();
+  const to = text(source.to) || from;
+  const group = text(source.group) || 'daily';
+  if (!isDate(from) || !isDate(to) || from > to) throw fail(400, 'Khoảng ngày không hợp lệ');
+  if (to > addDays(from, 366)) throw fail(400, 'Chọn tối đa 1 năm');
+  if (!isGroup(group)) throw fail(400, 'Kiểu gộp không hợp lệ');
+  const accountId = isId(source.accountId) ? text(source.accountId) : '';
+  return { from, to, group, accountId };
+}
+
+export const router = express.Router();
+
+router.post('/login', login);
+router.post('/logout', logout);
+router.use(requireUser);
+
+router.get('/me', (req, res) => res.json({ ...publicUser(req.user), sheet: sheetEnabled(req.user), token: req.user.role === 'admin' && Boolean(config.metaToken) }));
+
+// Token chỉ ghi vào, không bao giờ trả ra ngoài. Gửi chuỗi rỗng để xóa.
+async function saveToken(user, value) {
+  const token = text(value);
+  if (token && !/^[\x21-\x7e]{20,2000}$/.test(token)) throw fail(400, 'Token không hợp lệ, hãy dán nguyên chuỗi Meta cấp');
+  user.metaToken = token ? encrypt(token, config.jwtSecret) : '';
+  await user.save();
+}
+
+router.put('/me/meta-token', async (req, res) => {
+  await saveToken(req.user, req.body?.token);
+  res.json({ ok: true });
+});
+
+// Cả URL và mã bí mật đều trống thì xóa Sheet riêng.
+async function saveSheet(user, body = {}) {
+  const url = text(body.url);
+  const secret = text(body.secret);
+  if (url || secret) {
+    if (!isScriptUrl(url)) throw fail(400, 'URL phải có dạng https://script.google.com/macros/s/…/exec');
+    if (!/^[\x21-\x7e]{8,200}$/.test(secret)) throw fail(400, 'Mã bí mật 8–200 ký tự, không dấu, không cách');
+  }
+  user.sheetUrl = url;
+  user.sheetSecret = secret ? encrypt(secret, config.jwtSecret) : '';
+  await user.save();
+}
+
+router.put('/me/sheet-config', async (req, res) => {
+  await saveSheet(req.user, req.body);
+  res.json({ ok: true });
+});
+
+router.put('/me/sheet-mode', async (req, res) => {
+  if (!['server', 'formula'].includes(req.body?.mode)) throw fail(400, 'Cách tính không hợp lệ');
+  req.user.sheetMode = req.body.mode;
+  await req.user.save();
+  res.json({ ok: true });
+});
+
+// Mã Apps Script để mỗi người dán vào Sheet của mình.
+const SCRIPT_FILE = fileURLToPath(new URL('../../apps-script/report.gs', import.meta.url));
+router.get('/report.gs', (req, res) => res.type('text/plain; charset=utf-8').sendFile(SCRIPT_FILE));
+
+router.put('/me/password', async (req, res) => {
+  const password = String(req.body?.password ?? '');
+  if (password.length < 8) throw fail(400, 'Mật khẩu ít nhất 8 ký tự');
+  req.user.passwordHash = await hashPassword(password);
+  await req.user.save();
+  res.json({ ok: true });
+});
+
+// ---- Mỗi người (kể cả chủ web) tự cài và chỉ thấy dữ liệu của mình ----
+router.get('/report', async (req, res) => {
+  res.json(await loadReport({ ...reportParams(req.query), ownerId: req.user._id }));
+});
+
+router.post('/sync', async (req, res) => {
+  const until = text(req.body?.to) || today();
+  const since = text(req.body?.from) || until;
+  if (!isDate(since) || !isDate(until) || since > until) throw fail(400, 'Khoảng ngày không hợp lệ');
+  if (until > addDays(since, 92)) throw fail(400, 'Mỗi lần kéo tối đa 3 tháng');
+  res.json(await syncAll({ since, until, ownerId: req.user._id }));
+});
+
+router.post('/sheet', async (req, res) => {
+  await pushSheet(targetFor(req.user), { tab: 'Báo cáo', ...reportParams(req.body ?? {}) });
+  res.json({ ok: true });
+});
+
+router.get('/meta/adaccounts', async (req, res) => {
+  const { metaToken, role } = req.user;
+  const token = metaToken ? decrypt(metaToken, config.jwtSecret) : role === 'admin' ? config.metaToken : '';
+  if (!token) throw fail(400, 'Hãy lưu token Meta trước');
+  try {
+    res.json(await fetchAdAccounts({ token, version: config.metaVersion, base: config.metaBase }));
+  } catch (err) {
+    throw fail(400, err.message);
+  }
+});
+
+function accountFields(body = {}) {
+  const spendFactor = Number(body.spendFactor || 1);
+  if (!(spendFactor > 0)) throw fail(400, 'Hệ số chi tiêu phải lớn hơn 0');
+  if (!text(body.name)) throw fail(400, 'Nhập tên tài khoản');
+  return {
+    name: text(body.name),
+    spendFactor,
+    ...(text(body.leadAction) && { leadAction: text(body.leadAction) }),
+  };
+}
+
+const myAccountIds = async (user) => (await AdAccount.find({ owner: user._id }, '_id').lean()).map((a) => a._id);
+const forgetStats = (account) => Promise.all([Campaign.deleteMany({ account }), DailyStat.deleteMany({ account })]);
+
+router.get('/accounts', async (req, res) => {
+  res.json(await AdAccount.find({ owner: req.user._id }).sort('name').lean());
+});
+
+router.post('/accounts', async (req, res) => {
+  const actId = text(req.body?.actId).replace(/^act_/, '');
+  if (!/^\d{5,25}$/.test(actId)) throw fail(400, 'ID tài khoản quảng cáo là dãy số');
+  const fields = { ...accountFields(req.body), owner: req.user._id };
+  const existing = await AdAccount.findOne({ actId });
+  if (!existing) return res.status(201).json(await AdAccount.create({ actId, ...fields }));
+  if (existing.owner) throw fail(409, 'Tài khoản quảng cáo này đã được thêm rồi');
+  // Tài khoản của người đã bị xóa: bỏ số cũ, lấy lại bằng token của người mới.
+  await forgetStats(existing._id);
+  existing.set({ ...fields, lastSyncAt: undefined, lastError: '' });
+  res.status(201).json(await existing.save());
+});
+
+router.put('/accounts/:id', async (req, res) => {
+  const account = isId(req.params.id) && (await AdAccount.findOneAndUpdate(
+    { _id: req.params.id, owner: req.user._id }, accountFields(req.body), { returnDocument: 'after' }));
+  if (!account) throw fail(404, 'Không tìm thấy tài khoản');
+  res.json(account);
+});
+
+router.delete('/accounts/:id', async (req, res) => {
+  const account = isId(req.params.id) && (await AdAccount.findOneAndDelete({ _id: req.params.id, owner: req.user._id }));
+  if (!account) throw fail(404, 'Không tìm thấy tài khoản');
+  await forgetStats(account._id);
+  res.json({ ok: true });
+});
+
+// Các loại hành động Meta đã trả về, để chọn đúng cái được tính là lead.
+router.get('/action-types', async (req, res) => {
+  res.json((await DailyStat.distinct('actions.type', { account: { $in: await myAccountIds(req.user) } })).sort());
+});
+
+router.get('/products', async (req, res) => res.json(await Product.find({ owner: req.user._id }).sort('code')));
+
+router.put('/products', async (req, res) => {
+  const code = text(req.body?.code).toUpperCase();
+  const breakeven = Number(req.body?.breakeven);
+  if (!code || !(breakeven > 0)) throw fail(400, 'Nhập mã sản phẩm và giá hòa vốn');
+  res.json(await Product.findOneAndUpdate(
+    { owner: req.user._id, code }, { breakeven, name: text(req.body?.name) }, { upsert: true, returnDocument: 'after' }));
+});
+
+router.delete('/products/:id', async (req, res) => {
+  if (isId(req.params.id)) await Product.deleteOne({ _id: req.params.id, owner: req.user._id });
+  res.json({ ok: true });
+});
+
+router.get('/campaigns', async (req, res) => {
+  const [campaigns, products] = await Promise.all([
+    Campaign.find({ account: { $in: await myAccountIds(req.user) } }).populate('account', 'name').sort({ _id: -1 }).lean(),
+    Product.find({ owner: req.user._id }).lean(),
+  ]);
+  const codes = products.map((p) => p.code);
+  res.json(campaigns.map((c) => ({ ...c, account: c.account?.name ?? '', detected: detectProduct(c.name, codes) })));
+});
+
+router.put('/campaigns/:id', async (req, res) => {
+  if (isId(req.params.id)) {
+    await Campaign.updateOne(
+      { _id: req.params.id, account: { $in: await myAccountIds(req.user) } },
+      { productCode: text(req.body?.productCode).toUpperCase() });
+  }
+  res.json({ ok: true });
+});
+
+// ---- Quản lý đăng nhập: chỉ chủ web ----
+router.use(requireAdmin);
+
+router.get('/users', async (req, res) => res.json((await User.find().sort('username')).map(publicUser)));
+
+router.put('/users/:id/meta-token', async (req, res) => {
+  const user = isId(req.params.id) && (await User.findById(req.params.id));
+  if (!user) throw fail(404, 'Không tìm thấy người dùng');
+  await saveToken(user, req.body?.token);
+  res.json({ ok: true });
+});
+
+router.put('/users/:id/sheet-config', async (req, res) => {
+  const user = isId(req.params.id) && (await User.findById(req.params.id));
+  if (!user) throw fail(404, 'Không tìm thấy người dùng');
+  await saveSheet(user, req.body);
+  res.json({ ok: true });
+});
+
+router.post('/users', async (req, res) => {
+  const { username, name, password, role } = req.body ?? {};
+  if (!/^[a-z0-9._-]{3,30}$/i.test(text(username))) throw fail(400, 'Tên đăng nhập 3–30 ký tự, không dấu, không cách');
+  if (String(password ?? '').length < 8) throw fail(400, 'Mật khẩu ít nhất 8 ký tự');
+  const user = await User.create({
+    username: text(username),
+    name: text(name),
+    role: role === 'admin' ? 'admin' : 'staff',
+    passwordHash: await hashPassword(String(password)),
+  });
+  res.status(201).json(publicUser(user));
+});
+
+router.put('/users/:id/password', async (req, res) => {
+  const password = String(req.body?.password ?? '');
+  if (password.length < 8) throw fail(400, 'Mật khẩu ít nhất 8 ký tự');
+  const user = await User.findByIdAndUpdate(req.params.id, { passwordHash: await hashPassword(password) });
+  if (!user) throw fail(404, 'Không tìm thấy người dùng');
+  res.json({ ok: true });
+});
+
+router.delete('/users/:id', async (req, res) => {
+  if (req.params.id === String(req.user._id)) throw fail(400, 'Không thể xóa chính mình');
+  await User.findByIdAndDelete(req.params.id);
+  await AdAccount.updateMany({ owner: req.params.id }, { owner: null });
+  await Product.deleteMany({ owner: req.params.id });
+  res.json({ ok: true });
+});

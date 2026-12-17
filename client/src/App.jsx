@@ -1,0 +1,111 @@
+import { useEffect, useState } from 'react';
+import { api } from './api.js';
+import Accounts from './Accounts.jsx';
+import Campaigns from './Campaigns.jsx';
+import Guide from './Guide.jsx';
+import Icon from './Icon.jsx';
+import Products from './Products.jsx';
+import Report from './Report.jsx';
+import Setup from './Setup.jsx';
+import Users from './Users.jsx';
+
+// [khóa, tên, trang, chỉ chủ web, mô tả]
+const TABS = [
+  ['setup', 'Cài đặt', Setup, false, 'Nhập các key một lần để số hiện lên Google Sheet của bạn.'],
+  ['report', 'Báo cáo', Report, false, 'Chi tiêu, lead và lợi nhuận theo ngày, theo chiến dịch.'],
+  ['accounts', 'Tài khoản ads', Accounts, false, 'Các tài khoản quảng cáo cần thống kê.'],
+  ['products', 'Hòa vốn', Products, false, 'Giá hòa vốn mỗi lead của từng mã sản phẩm.'],
+  ['campaigns', 'Chiến dịch', Campaigns, false, 'Gán mã sản phẩm cho chiến dịch.'],
+  ['users', 'Người dùng', Users, true, 'Tài khoản đăng nhập vào web.'],
+  ['guide', 'Hướng dẫn', Guide, false, 'Cách lấy key và sử dụng.'],
+];
+
+function Login({ onDone }) {
+  const [error, setError] = useState('');
+  async function submit(e) {
+    e.preventDefault();
+    try {
+      await api('/login', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) });
+      onDone();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  return (
+    <div className="login-page">
+      <form className="card login" onSubmit={submit}>
+        <span className="logo"><Icon name="logo" /></span>
+        <h1>Báo cáo hiệu quả Ads</h1>
+        <p className="hint">Đăng nhập để xem số quảng cáo của bạn</p>
+        <label>Tên đăng nhập<input name="username" autoComplete="username" required /></label>
+        <label>Mật khẩu<input name="password" type="password" autoComplete="current-password" required /></label>
+        <button className="primary">Đăng nhập</button>
+        {error && <p className="error">{error}</p>}
+      </form>
+    </div>
+  );
+}
+
+export default function App() {
+  const [me, setMe] = useState(undefined);
+  const [tab, setTab] = useState(null);
+  const [menu, setMenu] = useState(false);
+  // Lần đầu vào: chưa nhập đủ key thì mở "Cài đặt", đủ rồi thì mở "Báo cáo"
+  const load = () => api('/me').then((m) => {
+    setMe(m);
+    setTab((t) => t ?? (m.sheet && (m.hasToken || m.token) ? 'report' : 'setup'));
+  }, () => setMe(null));
+  const signOut = () => { setTab(null); setMe(null); };
+  useEffect(() => { load(); }, []);
+
+  if (me === undefined) return null;
+  if (!me) return <Login onDone={load} />;
+
+  const tabs = TABS.filter((t) => !t[3] || me.role === 'admin');
+  const [current, title, Page, , about] = tabs.find((t) => t[0] === tab) ?? tabs[0];
+  const open = (key) => { setTab(key); setMenu(false); window.scrollTo({ top: 0, behavior: 'instant' }); };
+
+  async function changePassword() {
+    const password = window.prompt('Mật khẩu mới (ít nhất 8 ký tự):');
+    if (!password) return;
+    try {
+      await api('/me/password', { method: 'PUT', body: { password } });
+      signOut();
+    } catch (err) {
+      window.alert(err.message);
+    }
+  }
+
+  return (
+    <>
+      <header>
+        <div className="bar">
+          <div className="brand"><span className="logo"><Icon name="logo" /></span>Báo cáo Ads</div>
+          <button type="button" className="burger" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+            <Icon name={menu ? 'close' : 'menu'} />
+          </button>
+          <div className={`menu${menu ? ' open' : ''}`}>
+            <nav>
+              {tabs.map(([key, label]) => (
+                <button key={key} className={key === current ? 'active' : ''} onClick={() => open(key)}><Icon name={key} />{label}</button>
+              ))}
+            </nav>
+            <div className="me">
+              <span className="avatar">{(me.name || me.username).slice(0, 1)}</span>
+              <span className="who">{me.name || me.username}</span>
+              <button onClick={changePassword} title="Đổi mật khẩu"><Icon name="key" /><span className="label">Đổi mật khẩu</span></button>
+              <button onClick={() => api('/logout', { method: 'POST' }).finally(signOut)} title="Thoát"><Icon name="exit" /><span className="label">Thoát</span></button>
+            </div>
+          </div>
+        </div>
+      </header>
+      <main>
+        <div className={`page-head${current === 'setup' || current === 'guide' ? ' narrow' : ''}`}>
+          <h1>{title}</h1>
+          <p>{about}</p>
+        </div>
+        <Page me={me} reload={load} goTo={open} />
+      </main>
+    </>
+  );
+}

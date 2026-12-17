@@ -1,0 +1,69 @@
+import mongoose from 'mongoose';
+
+const { Schema, model } = mongoose;
+
+export const User = model('User', new Schema({
+  username: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  name: { type: String, default: '' },
+  passwordHash: { type: String, required: true },
+  role: { type: String, enum: ['admin', 'staff'], default: 'staff' },
+  // Token Meta riêng (đã mã hóa); để trống thì dùng META_TOKEN chung của máy chủ.
+  metaToken: { type: String, default: '' },
+  // Google Sheet riêng của người này (URL Apps Script và mã bí mật đã mã hóa).
+  sheetUrl: { type: String, default: '' },
+  sheetSecret: { type: String, default: '' },
+  // 'server': ghi số đã tính sẵn; 'formula': ghi công thức để Sheet tự tính.
+  sheetMode: { type: String, enum: ['server', 'formula'], default: 'server' },
+}, { timestamps: true }));
+
+export const AdAccount = model('AdAccount', new Schema({
+  actId: { type: String, required: true, unique: true },
+  name: { type: String, required: true, trim: true },
+  owner: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  // Loại hành động của Meta được tính là 1 lead (khách đặt hàng).
+  leadAction: { type: String, default: 'offsite_conversion.fb_pixel_complete_registration' },
+  // Nhân vào chi tiêu: 1 = giữ nguyên, 1.1 = cộng 10% thuế/phí, tài khoản USD thì nhập tỷ giá.
+  spendFactor: { type: Number, default: 1, min: 0 },
+  currency: { type: String, default: '' },
+  lastSyncAt: Date,
+  lastError: { type: String, default: '' },
+}, { timestamps: true }));
+
+const product = new Schema({
+  owner: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  code: { type: String, required: true, uppercase: true, trim: true },
+  name: { type: String, default: '' },
+  breakeven: { type: Number, required: true, min: 0 },
+});
+// Mỗi người có bảng giá hòa vốn riêng, được trùng mã với người khác.
+product.index({ owner: 1, code: 1 }, { unique: true });
+export const Product = model('Product', product);
+
+/** Dữ liệu từ bản cũ (chưa có chủ) được giao cho admin đầu tiên; đổi luôn chỉ mục mã sản phẩm. */
+export async function migrateOwners() {
+  const admin = await User.findOne({ role: 'admin' }).sort('_id');
+  await Product.updateMany({ owner: null }, { owner: admin._id });
+  await AdAccount.updateMany({ owner: null }, { owner: admin._id });
+  await Product.syncIndexes();
+}
+
+export const Campaign = model('Campaign', new Schema({
+  campaignId: { type: String, required: true, unique: true },
+  account: { type: Schema.Types.ObjectId, ref: 'AdAccount', required: true, index: true },
+  name: { type: String, default: '' },
+  // Người dùng gán tay; để trống thì tự nhận diện theo tên chiến dịch.
+  productCode: { type: String, default: '' },
+}));
+
+const dailyStat = new Schema({
+  account: { type: Schema.Types.ObjectId, ref: 'AdAccount', required: true },
+  campaignId: { type: String, required: true },
+  date: { type: String, required: true },
+  spend: { type: Number, default: 0 },
+  // Lưu nguyên danh sách hành động để đổi cách tính lead không cần kéo lại.
+  actions: [{ _id: false, type: { type: String }, value: Number }],
+  syncedAt: Date,
+});
+dailyStat.index({ account: 1, date: 1, campaignId: 1 }, { unique: true });
+
+export const DailyStat = model('DailyStat', dailyStat);
