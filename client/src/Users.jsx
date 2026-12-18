@@ -50,6 +50,11 @@ export default function Users({ me, reload }) {
                 <td data-label="Google Sheet">{u.hasSheet ? 'Đã cài' : u.role === 'admin' ? 'Dùng chung' : 'Chưa có'}</td>
                 <td>
                   <div className="row-actions">
+                  {u.id !== me.id && (
+                    <button onClick={() => window.confirm(u.role === 'admin' ? `Hạ ${u.username} xuống Người dùng?` : `Cấp quyền Admin cho ${u.username}?`) && send(`/users/${u.id}/role`, 'PUT', { role: u.role === 'admin' ? 'staff' : 'admin' })}>
+                      {u.role === 'admin' ? 'Hạ xuống người dùng' : 'Cấp quyền admin'}
+                    </button>
+                  )}
                   <button onClick={() => setOpen({ id: u.id, kind: 'token' })}>Token Meta</button>
                   <button onClick={() => setOpen({ id: u.id, kind: 'sheet' })}>Google Sheet</button>
                   <button onClick={() => resetPassword(u)}>Đặt lại mật khẩu</button>

@@ -1,3 +1,4 @@
+import MoneyInput from './MoneyInput.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { api, copyText, day, money } from './api.js';
 
@@ -72,7 +73,9 @@ function Settings({ initial, onSaved }) {
               <label key={key}>
                 {label}
                 <span className="with-unit">
-                  <input type="number" inputMode="decimal" min="0" value={values[key] ?? ''} onChange={(e) => setValues({ ...values, [key]: e.target.value })} />
+                  {unit === 'đ'
+                    ? <MoneyInput value={values[key] ?? ''} onChange={(v) => setValues({ ...values, [key]: v })} />
+                    : <input type="number" inputMode="decimal" min="0" value={values[key] ?? ''} onChange={(e) => setValues({ ...values, [key]: e.target.value })} />}
                   <i>{unit}</i>
                 </span>
                 <small>{help}</small>

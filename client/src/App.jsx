@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import Advisor from './Advisor.jsx';
 import Accounts from './Accounts.jsx';
@@ -63,6 +63,17 @@ export default function App() {
   }, () => setMe(null));
   const signOut = () => { try { localStorage.removeItem("adsTab"); } catch {} setTab(null); setMe(null); };
   useEffect(() => { load(); }, []);
+  // Token hết hạn/sai: kiểm tra mỗi phút, tự chuyển về Cài đặt (một lần mỗi đợt lỗi)
+  const wasBad = useRef(false);
+  useEffect(() => {
+    const id = setInterval(() => api('/me').then(setMe, () => {}), 60000);
+    return () => clearInterval(id);
+  }, []);
+  useEffect(() => {
+    const bad = Boolean(me?.tokenError);
+    if (bad && !wasBad.current) { try { localStorage.setItem('adsTab', 'setup'); } catch {} setTab('setup'); }
+    wasBad.current = bad;
+  }, [me]);
 
   if (me === undefined) return null;
   if (!me) return <Login onDone={load} />;

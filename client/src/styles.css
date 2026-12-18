@@ -444,3 +444,8 @@ small.ids span+span{margin-left:8px}
 .camp-list .nm small { display: block; color: var(--muted, #8a94a6); font-size: 11.5px; }
 .id-chip { border: 1px solid var(--line); background: #f6f8fc; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; font-variant-numeric: tabular-nums; }
 .id-chip:hover { border-color: var(--accent, #2563eb); color: var(--accent, #2563eb); }
+
+.setup-step.bad { border-color: #e5484d; box-shadow: 0 0 0 1px #e5484d; }
+.setup-step.bad .setup-num { background: #e5484d; color: #fff; }
+.setup-step.bad .setup-head b, .setup-step.bad .setup-head .hint { color: #c62828; }
+.setup-step.bad input { border-color: #e5484d; background: var(--loss-bg); }

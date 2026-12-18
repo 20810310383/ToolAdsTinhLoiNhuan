@@ -1,3 +1,4 @@
+import MoneyInput from './MoneyInput.jsx';
 import { money } from './api.js';
 import { submitForm, useList } from './useList.js';
 
@@ -8,7 +9,7 @@ export default function Products() {
       <form className="card filters" onSubmit={(e) => submitForm(e, (b) => send('/products', 'PUT', b))}>
         <h3 className="card-title">Thêm hoặc sửa mã</h3>
         <label>Mã sản phẩm<input name="code" required placeholder="K226" /></label>
-        <label>Giá hòa vốn / lead (đ)<input name="breakeven" type="number" min="1" required placeholder="80000" /></label>
+        <label>Giá hòa vốn / lead (đ)<MoneyInput name="breakeven" required placeholder="80.000" /></label>
         <label>Ghi chú<input name="name" /></label>
         <button className="primary">Lưu</button>
       </form>

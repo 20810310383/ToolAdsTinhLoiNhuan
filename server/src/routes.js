@@ -33,7 +33,10 @@ router.post('/login', login);
 router.post('/logout', logout);
 router.use(requireUser);
 
-router.get('/me', (req, res) => res.json({ ...publicUser(req.user), sheet: sheetEnabled(req.user), token: req.user.role === 'admin' && Boolean(config.metaToken) }));
+router.get('/me', async (req, res) => {
+  const bad = await AdAccount.exists({ owner: req.user._id, lastError: /\b190\b|token/i });
+  res.json({ ...publicUser(req.user), sheet: sheetEnabled(req.user), token: req.user.role === 'admin' && Boolean(config.metaToken), tokenError: Boolean(bad) });
+});
 
 // Token chỉ ghi vào, không bao giờ trả ra ngoài. Gửi chuỗi rỗng để xóa.
 async function saveToken(user, value) {
@@ -278,6 +281,19 @@ router.post('/users', async (req, res) => {
     passwordHash: await hashPassword(String(password)),
   });
   res.status(201).json(publicUser(user));
+});
+
+router.put('/users/:id/role', async (req, res) => {
+  const role = req.body?.role === 'admin' ? 'admin' : 'staff';
+  const user = await User.findById(req.params.id);
+  if (!user) throw fail(404, 'Không tìm thấy người dùng');
+  if (role === 'staff' && user.role === 'admin') {
+    if (String(user._id) === String(req.user._id)) throw fail(400, 'Không thể tự hạ quyền của chính mình');
+    if ((await User.countDocuments({ role: 'admin' })) <= 1) throw fail(400, 'Phải còn ít nhất một admin');
+  }
+  user.role = role;
+  await user.save();
+  res.json(publicUser(user));
 });
 
 router.put('/users/:id/password', async (req, res) => {
