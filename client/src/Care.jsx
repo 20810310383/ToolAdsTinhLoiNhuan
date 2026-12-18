@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, day, money } from './api.js';
 
 const viDate = (d) => d.split('-').reverse().join('/');
 const signed = (n) => (n === null ? '' : `${n > 0 ? '+' : ''}${money(n)}`);
+const tone = (n) => (n === null ? '' : n >= 0 ? 'gain' : 'loss');
 
 export default function Care({ me }) {
   const [filter, setFilter] = useState({ date: day(), userId: '' });
@@ -11,10 +12,14 @@ export default function Care({ me }) {
   const [error, setError] = useState('');
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
+  const [left, setLeft] = useState(120);
+  const nextAt = useRef(Date.now() + 120000);
 
   useEffect(() => { if (me.role === 'admin') api('/users').then(setUsers).catch(() => setUsers(null)); }, [me.role]);
 
   const load = useCallback(async () => {
+    nextAt.current = Date.now() + 120000;
+    setLeft(120);
     try {
       setData(await api(`/care?${new URLSearchParams(filter)}`));
       setError('');
@@ -23,12 +28,17 @@ export default function Care({ me }) {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 120000); // 2 phút một lần
+    const timer = setInterval(() => { // đếm ngược từng giây, hết 2 phút thì tự tải lại
+      const s = Math.max(0, Math.ceil((nextAt.current - Date.now()) / 1000));
+      if (s <= 0) load(); else setLeft(s);
+    }, 1000);
     return () => clearInterval(timer);
   }, [load]);
 
   const rows = data?.rows || [];
   const total = rows.reduce((s, r) => ({ spend: s.spend + r.spend, leads: s.leads + r.leads, profit: s.profit + (r.profit || 0) }), { spend: 0, leads: 0, profit: 0 });
+  const avg = total.leads ? Math.round(total.spend / total.leads) : null;
+  const badCount = rows.filter((r) => r.leads === 0 || (r.breakeven !== null && r.costPerLead > r.breakeven)).length;
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const current = Math.min(page, pages);
   const shown = rows.slice((current - 1) * size, current * size);
@@ -37,7 +47,14 @@ export default function Care({ me }) {
 
   return (
     <>
-      <section className="card filters">
+      <section className="care-kpis">
+        <div className="kpi"><span>Chi tiêu</span><b>{money(total.spend)}</b><small>{rows.length} dòng · {viDate(filter.date)}</small></div>
+        <div className="kpi"><span>Số lead</span><b>{money(total.leads)}</b><small>tổng các mã sản phẩm</small></div>
+        <div className="kpi"><span>Giá số trung bình</span><b>{avg === null ? '—' : money(avg)}</b><small>{badCount ? `${badCount} dòng đang vượt hòa vốn / chưa có lead` : 'không có dòng nào vượt hòa vốn'}</small></div>
+        <div className={`kpi ${tone(rows.length ? total.profit : null)}`}><span>Lợi nhuận/ngày</span><b>{rows.length ? signed(total.profit) : '—'}</b><small>hòa vốn × lead − chi tiêu</small></div>
+      </section>
+
+      <section className="card filters care-filters">
         <label>Ngày<input type="date" value={filter.date} max={day()} onChange={(e) => { setFilter((f) => ({ ...f, date: e.target.value })); setPage(1); }} /></label>
         {me.role === 'admin' && users && (
           <label>Người dùng
@@ -48,10 +65,15 @@ export default function Care({ me }) {
             </select>
           </label>
         )}
-        <div className="actions"><button onClick={load}>Làm mới</button></div>
+        <div className="actions">
+          <span className="live"><i className={stale ? 'dot off' : 'dot'} />{data?.updatedAt ? `Cập nhật ${timeOf(data.updatedAt)}` : 'Đang tải…'}</span>
+          <span className="countdown">Làm mới sau <b>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</b></span>
+          <button onClick={load}>Làm mới</button>
+        </div>
       </section>
       {error && <p className="notice error">{error}</p>}
       {stale && <p className="notice error">Chưa có số mới từ {timeOf(data.updatedAt)}. Kiểm tra token Meta ở tab Cài đặt.</p>}
+
       <section className="card table stack care">
         <table>
           <thead>
@@ -59,20 +81,21 @@ export default function Care({ me }) {
           </thead>
           <tbody>
             {shown.map((r) => {
-              const bad = r.leads === 0 || (r.breakeven !== null && r.costPerLead > r.breakeven);
+              const none = r.leads === 0;
+              const bad = none || (r.breakeven !== null && r.costPerLead > r.breakeven);
               return (
-                <tr key={`${r.staff}|${r.code}`}>
-                  <td data-label="Ngày">{viDate(r.date)}</td>
-                  <td data-label="Giờ">{timeOf(r.time)}</td>
-                  <td data-label="Nhân viên">{r.staff}</td>
-                  <td data-label="Nền tảng">{r.platform}</td>
-                  <td data-label="Mã sản phẩm">{r.code || <em>chưa rõ</em>}</td>
+                <tr key={`${r.staff}|${r.code}`} className={bad ? 'row-bad' : 'row-ok'}>
+                  <td data-label="Ngày" className="muted">{viDate(r.date)}</td>
+                  <td data-label="Giờ" className="muted">{timeOf(r.time)}</td>
+                  <td data-label="Nhân viên"><span className="who-cell"><span className="mini-avatar">{(r.staff || '?').slice(0, 1)}</span>{r.staff}</span></td>
+                  <td data-label="Nền tảng"><span className="chip fb">{r.platform}</span></td>
+                  <td data-label="Mã sản phẩm">{r.code ? <span className="chip">{r.code}</span> : <em>chưa rõ</em>}</td>
                   <td data-label="Chi tiêu" className="num">{money(r.spend)}</td>
                   <td data-label="Số lead" className="num">{money(r.leads)}</td>
-                  <td data-label="Giá số" className={`num ${bad ? 'bad-cell' : ''}`}>{r.costPerLead === null ? '' : money(r.costPerLead)}</td>
+                  <td data-label="Giá số" className="num">{r.costPerLead === null ? <span className="pill none">chưa có lead</span> : <span className={`pill ${bad ? 'bad' : 'good'}`}>{money(r.costPerLead)}</span>}</td>
                   <td data-label="Hòa vốn" className="num">{r.breakeven === null ? '' : money(r.breakeven)}</td>
-                  <td data-label="Lợi nhuận" className={`num ${r.profitPerLead === null ? '' : r.profitPerLead >= 0 ? 'gain' : 'loss'}`}>{signed(r.profitPerLead)}</td>
-                  <td data-label="Lợi nhuận/ngày" className={`num ${r.profit === null ? '' : r.profit >= 0 ? 'gain' : 'loss'}`}>{signed(r.profit)}</td>
+                  <td data-label="Lợi nhuận" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>
+                  <td data-label="Lợi nhuận/ngày" className={`num strong ${tone(r.profit)}`}>{signed(r.profit)}</td>
                 </tr>
               );
             })}
@@ -83,8 +106,8 @@ export default function Care({ me }) {
               <tr>
                 <td className="name" colSpan="5">TỔNG</td>
                 <td className="num">{money(total.spend)}</td><td className="num">{money(total.leads)}</td>
-                <td className="num">{total.leads ? money(Math.round(total.spend / total.leads)) : ''}</td><td /><td />
-                <td className={`num ${total.profit >= 0 ? 'gain' : 'loss'}`}>{signed(total.profit)}</td>
+                <td className="num">{avg === null ? '' : money(avg)}</td><td /><td />
+                <td className={`num ${tone(total.profit)}`}>{signed(total.profit)}</td>
               </tr>
             </tfoot>
           )}
@@ -107,7 +130,7 @@ export default function Care({ me }) {
           )}
         </div>
       )}
-      <p className="hint">Tự cập nhật mỗi 2 phút. Ô Giá số đỏ = chưa có lead hoặc cao hơn giá hòa vốn. Lợi nhuận = Hòa vốn − Giá số (mỗi lead); Lợi nhuận/ngày = tổng cả ngày.</p>
+      <p className="hint">Giá số xanh = thấp hơn hòa vốn, đỏ = cao hơn hòa vốn hoặc chưa có lead. Lợi nhuận = Hòa vốn − Giá số (mỗi lead); Lợi nhuận/ngày = tổng cả ngày.</p>
     </>
   );
 }
