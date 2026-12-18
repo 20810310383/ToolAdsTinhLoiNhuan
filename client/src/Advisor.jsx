@@ -1,0 +1,247 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api, day, money } from './api.js';
+
+const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['3 ngày', -2, 0], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
+
+const VERDICTS = {
+  kill: { label: 'Nên tắt', icon: '⛔' },
+  scale: { label: 'Nuôi / tăng ngân sách', icon: '🚀' },
+  keep: { label: 'Giữ', icon: '✅' },
+  watch: { label: 'Chưa đủ dữ liệu', icon: '⏳' },
+  unknown: { label: 'Chưa rõ hòa vốn', icon: '❔' },
+};
+const FILTERS = [['all', 'Tất cả'], ['kill', 'Nên tắt'], ['scale', 'Nuôi'], ['keep', 'Giữ'], ['warn', 'Có cảnh báo'], ['watch', 'Chưa đủ số']];
+const FLAGS = { lowCtr: 'CTR thấp', highFrequency: 'Tần suất cao', highCpm: 'CPM cao', highCpl: 'Giá số cao' };
+const STATUS = { ACTIVE: 'Đang chạy', PAUSED: 'Đã tắt', CAMPAIGN_PAUSED: 'Chiến dịch tắt', ADSET_PAUSED: 'Nhóm tắt', ARCHIVED: 'Lưu trữ', DELETED: 'Đã xóa', WITH_ISSUES: 'Có vấn đề', IN_PROCESS: 'Đang xử lý', PENDING_REVIEW: 'Chờ duyệt', DISAPPROVED: 'Bị từ chối' };
+
+// [khóa, nhãn, đơn vị, giải thích]
+const FIELDS = [
+  ['Khi nào mới đánh giá', [
+    ['minSpend', 'Chi tiêu tối thiểu', 'đ', 'Dưới mức này chỉ ghi "Chưa đủ dữ liệu", không kết luận vội.'],
+  ]],
+  ['Khi nào nên tắt', [
+    ['killSpend', 'Tiêu bao nhiêu mà chưa có số thì tắt', 'đ', 'Đã tiêu từng này mà 0 lead thì nên tắt.'],
+    ['killLossPct', 'Lỗ quá bao nhiêu % thì tắt', '%', 'Lỗ so với chi tiêu. Ví dụ 30 nghĩa là tiêu 100k mà lỗ từ 30k trở lên thì tắt.'],
+    ['maxCostPerLead', 'Giá mỗi số tối đa', 'đ', 'Cảnh báo khi giá số vượt mức này. Để 0 là không dùng.'],
+  ]],
+  ['Khi nào nên nuôi', [
+    ['scaleRoiPct', 'Lãi tối thiểu để nuôi', '%', 'Lãi so với chi tiêu. Ví dụ 30 nghĩa là tiêu 100k lãi từ 30k trở lên.'],
+    ['scaleMinLeads', 'Số lead tối thiểu để nuôi', 'lead', 'Ít lead quá có thể chỉ là may mắn nên chưa nên tăng ngân sách.'],
+  ]],
+  ['Cảnh báo chất lượng quảng cáo', [
+    ['minCtr', 'CTR thấp nhất', '%', 'Dưới mức này nên đổi hình hoặc nội dung. Chỉ xét khi đã có ít nhất 1.000 lượt hiển thị.'],
+    ['maxFrequency', 'Tần suất cao nhất', 'lần', 'Một người thấy quảng cáo quá số lần này thì dễ chán. Để 0 là không dùng.'],
+    ['maxCpm', 'CPM cao nhất', 'đ', 'Chi phí cho 1.000 lượt hiển thị. Để 0 là không dùng.'],
+  ]],
+];
+
+const pct = (n) => (n === null || n === undefined ? '—' : `${n.toFixed(2)}%`);
+const dec = (n) => (n === null || n === undefined ? '—' : n.toFixed(2));
+const signed = (n) => (n === null || n === undefined ? '—' : `${n > 0 ? '+' : ''}${money(n)}`);
+const tone = (n) => (n === null || n === undefined ? '' : n >= 0 ? 'gain' : 'loss');
+
+function Settings({ initial, onSaved }) {
+  const [values, setValues] = useState(initial);
+  const [note, setNote] = useState('');
+  useEffect(() => setValues(initial), [initial]);
+
+  async function save(next) {
+    setNote('');
+    try {
+      const saved = await api('/advisor/settings', { method: 'PUT', body: next });
+      setValues(saved);
+      setNote('Đã lưu. Bảng bên trên đã được đánh giá lại theo ngưỡng mới.');
+      onSaved();
+    } catch (err) {
+      setNote(err.message);
+    }
+  }
+
+  const reset = () => save({});
+
+  return (
+    <details className="card settings">
+      <summary>Cài đặt ngưỡng đánh giá</summary>
+      <p className="hint">Đây chỉ là mức gợi ý ban đầu. Mỗi sản phẩm có biên lợi nhuận khác nhau nên bạn hãy chỉnh cho hợp với mình.</p>
+      {FIELDS.map(([title, list]) => (
+        <fieldset key={title}>
+          <legend>{title}</legend>
+          <div className="grid">
+            {list.map(([key, label, unit, help]) => (
+              <label key={key}>
+                {label}
+                <span className="with-unit">
+                  <input type="number" inputMode="decimal" min="0" value={values[key] ?? ''} onChange={(e) => setValues({ ...values, [key]: e.target.value })} />
+                  <i>{unit}</i>
+                </span>
+                <small>{help}</small>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ))}
+      <div className="actions-row">
+        <button className="primary" onClick={() => save(values)}>Lưu cài đặt</button>
+        <button onClick={reset}>Về mặc định</button>
+      </div>
+      {note && <p className="notice">{note}</p>}
+    </details>
+  );
+}
+
+export default function Advisor() {
+  const [filter, setFilter] = useState({ from: day(-6), to: day(), level: 'campaign', accountId: '', onlyActive: '1' });
+  const [verdict, setVerdict] = useState('all');
+  const [accounts, setAccounts] = useState([]);
+  const [data, setData] = useState(null);
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (patch) => setFilter((f) => ({ ...f, ...patch }));
+
+  const load = useCallback(async () => {
+    try {
+      const [result, list] = await Promise.all([api(`/advisor?${new URLSearchParams(filter)}`), api('/accounts')]);
+      setData(result);
+      setAccounts(list);
+      setMessage('');
+    } catch (err) {
+      setData(null);
+      setMessage(err.message);
+    }
+  }, [filter]);
+
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 60000);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  async function sync() {
+    setBusy(true);
+    setMessage('');
+    try {
+      const results = await api('/sync', { method: 'POST', body: { from: filter.from, to: filter.to } });
+      const failed = results.filter((r) => r.error);
+      setMessage(!results.length ? 'Chưa có tài khoản quảng cáo nào. Vào mục Cài đặt để thêm.' : failed.length ? failed.map((r) => `${r.account}: ${r.error}`).join(' · ') : 'Đã lấy số mới từ Meta.');
+      await load();
+    } catch (err) {
+      setMessage(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const s = data?.summary;
+  const t = data?.totals;
+  const rows = (data?.rows ?? []).filter((r) => (verdict === 'all' ? true : verdict === 'warn' ? r.flags.length : r.verdict === verdict));
+  const noMetrics = data && data.rows.length > 0 && data.totals.impressions === 0;
+  const adset = filter.level === 'adset';
+  const count = (key) => (key === 'all' ? data?.rows.length : s?.[key]);
+
+  return (
+    <>
+      <section className="card filters">
+        <label>Từ ngày<input type="date" value={filter.from} max={filter.to} onChange={(e) => set({ from: e.target.value })} /></label>
+        <label>Đến ngày<input type="date" value={filter.to} min={filter.from} onChange={(e) => set({ to: e.target.value })} /></label>
+        <div className="chips">
+          {PRESETS.map(([label, a, b]) => (
+            <button key={label} className={filter.from === day(a) && filter.to === day(b) ? 'active' : ''} onClick={() => set({ from: day(a), to: day(b) })}>{label}</button>
+          ))}
+        </div>
+        <label>Tài khoản
+          <select value={filter.accountId} onChange={(e) => set({ accountId: e.target.value })}>
+            <option value="">Tất cả</option>
+            {accounts.map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+          </select>
+        </label>
+        <label>Hiển thị
+          <select value={filter.onlyActive} onChange={(e) => set({ onlyActive: e.target.value })}>
+            <option value="1">Chỉ đang chạy</option>
+            <option value="0">Cả đã tắt</option>
+          </select>
+        </label>
+        <div className="segmented wide" role="group" aria-label="Cấp xem">
+          <button className={!adset ? 'active' : ''} onClick={() => set({ level: 'campaign' })}>Chiến dịch</button>
+          <button className={adset ? 'active' : ''} onClick={() => set({ level: 'adset' })}>Nhóm quảng cáo</button>
+        </div>
+        <div className="actions">
+          <button className="primary" disabled={busy} onClick={sync}>{busy ? 'Đang lấy…' : 'Lấy số mới'}</button>
+        </div>
+      </section>
+
+      {message && <p className="notice">{message}</p>}
+      {noMetrics && <p className="notice">Các ngày này chưa có số hiển thị/lượt bấm. Bấm "Lấy số mới" để kéo lại từ Meta, các chỉ số CTR, CPM, tần suất sẽ hiện ra.</p>}
+
+      {data && (
+        <>
+          <section className="tiles verdicts">
+            <button className="card kill" onClick={() => setVerdict('kill')}><span>⛔ Nên tắt</span><b>{s.kill}</b></button>
+            <button className="card scale" onClick={() => setVerdict('scale')}><span>🚀 Nên nuôi</span><b>{s.scale}</b></button>
+            <button className="card keep" onClick={() => setVerdict('keep')}><span>✅ Giữ</span><b>{s.keep}</b></button>
+            <button className="card warn" onClick={() => setVerdict('warn')}><span>⚠️ Có cảnh báo</span><b>{s.warn}</b></button>
+          </section>
+
+          <div className="chips filter-chips">
+            {FILTERS.map(([key, label]) => (
+              <button key={key} className={verdict === key ? 'active' : ''} onClick={() => setVerdict(key)}>{label} <em>{count(key) ?? 0}</em></button>
+            ))}
+          </div>
+
+          <section className="card table stack advisor">
+            <table>
+              <thead>
+                <tr>
+                  <th>{adset ? 'Nhóm quảng cáo' : 'Chiến dịch'}</th>
+                  <th>Đề xuất</th>
+                  <th className="num">Chi tiêu</th><th className="num">Lead</th><th className="num">Giá số</th>
+                  <th className="num">Lãi/lỗ</th><th className="num">CTR</th><th className="num">CPM</th><th className="num">CPC</th><th className="num">Tần suất</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id} className={`v-${r.verdict}`}>
+                    <td className="name">
+                      {r.name}
+                      <small>{adset && `${r.campaignName} · `}{r.account}{r.productCode ? ` · ${r.productCode}` : ''}{r.status && r.status !== 'ACTIVE' ? ` · ${STATUS[r.status] || r.status}` : ''}</small>
+                    </td>
+                    <td data-label="Đề xuất" className="advice">
+                      <span className={`badge ${r.verdict}`}>{VERDICTS[r.verdict].icon} {VERDICTS[r.verdict].label}</span>
+                      {r.flags.map((f) => <span key={f} className="badge flag">{FLAGS[f]}</span>)}
+                      <ul>{r.reasons.map((x) => <li key={x}>{x}</li>)}</ul>
+                    </td>
+                    <td data-label="Chi tiêu" className="num">{money(r.spend)}</td>
+                    <td data-label="Lead" className="num">{money(r.leads)}</td>
+                    <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
+                    <td data-label="Lãi/lỗ" className={`num ${tone(r.profit)}`}>{signed(r.profit)}</td>
+                    <td data-label="CTR" className="num">{pct(r.ctr)}</td>
+                    <td data-label="CPM" className="num">{money(r.cpm)}</td>
+                    <td data-label="CPC" className="num">{money(r.cpc)}</td>
+                    <td data-label="Tần suất" className="num">{dec(r.frequency)}</td>
+                  </tr>
+                ))}
+                {!rows.length && <tr><td colSpan="10" className="empty">{data.rows.length ? 'Không có mục nào ở nhóm này.' : 'Chưa có số trong khoảng này. Bấm "Lấy số mới".'}</td></tr>}
+              </tbody>
+              {rows.length > 0 && (
+                <tfoot>
+                  <tr>
+                    <td className="name" colSpan="2">TỔNG ({data.rows.length})</td>
+                    <td data-label="Chi tiêu" className="num">{money(t.spend)}</td>
+                    <td data-label="Lead" className="num">{money(t.leads)}</td>
+                    <td data-label="Giá số" className="num">{money(t.costPerLead)}</td>
+                    <td />
+                    <td data-label="CTR" className="num">{pct(t.ctr)}</td>
+                    <td data-label="CPM" className="num">{money(t.cpm)}</td>
+                    <td data-label="CPC" className="num">{money(t.cpc)}</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </section>
+          <p className="hint">Đề xuất chỉ mang tính tham khảo, dựa trên ngưỡng bạn đặt bên dưới. Tần suất trong nhiều ngày là số ước tính (trung bình theo lượt hiển thị từng ngày), có thể thấp hơn con số thật trong Meta. Lãi/lỗ chỉ tính được khi sản phẩm đã có giá hòa vốn.</p>
+          <Settings initial={data.settings} onSaved={load} />
+        </>
+      )}
+    </>
+  );
+}

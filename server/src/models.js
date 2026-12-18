@@ -53,6 +53,16 @@ export const Campaign = model('Campaign', new Schema({
   name: { type: String, default: '' },
   // Người dùng gán tay; để trống thì tự nhận diện theo tên chiến dịch.
   productCode: { type: String, default: '' },
+  // Trạng thái chạy trên Meta (ACTIVE, PAUSED...), cập nhật mỗi lần đồng bộ.
+  status: { type: String, default: '' },
+}));
+
+export const Adset = model('Adset', new Schema({
+  adsetId: { type: String, required: true, unique: true },
+  campaignId: { type: String, default: '' },
+  account: { type: Schema.Types.ObjectId, ref: 'AdAccount', required: true, index: true },
+  name: { type: String, default: '' },
+  status: { type: String, default: '' },
 }));
 
 const dailyStat = new Schema({
@@ -62,8 +72,34 @@ const dailyStat = new Schema({
   spend: { type: Number, default: 0 },
   // Lưu nguyên danh sách hành động để đổi cách tính lead không cần kéo lại.
   actions: [{ _id: false, type: { type: String }, value: Number }],
+  impressions: { type: Number, default: 0 },
+  clicks: { type: Number, default: 0 },
+  frequency: { type: Number, default: 0 },
   syncedAt: Date,
 });
 dailyStat.index({ account: 1, date: 1, campaignId: 1 }, { unique: true });
 
 export const DailyStat = model('DailyStat', dailyStat);
+
+// Số theo nhóm quảng cáo (adset), cùng dạng với DailyStat.
+const adsetStat = new Schema({
+  account: { type: Schema.Types.ObjectId, ref: 'AdAccount', required: true },
+  adsetId: { type: String, required: true },
+  campaignId: { type: String, default: '' },
+  date: { type: String, required: true },
+  spend: { type: Number, default: 0 },
+  actions: [{ _id: false, type: { type: String }, value: Number }],
+  impressions: { type: Number, default: 0 },
+  clicks: { type: Number, default: 0 },
+  frequency: { type: Number, default: 0 },
+  syncedAt: Date,
+});
+adsetStat.index({ account: 1, date: 1, adsetId: 1 }, { unique: true });
+
+export const AdsetStat = model('AdsetStat', adsetStat);
+
+// Ngưỡng đánh giá của từng người; chỉ lưu giá trị đã chuẩn hóa (xem advisor.js).
+export const AdvisorSetting = model('AdvisorSetting', new Schema({
+  owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
+  values: { type: Schema.Types.Mixed, default: {} },
+}, { timestamps: true }));

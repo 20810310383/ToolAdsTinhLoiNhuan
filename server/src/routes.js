@@ -2,9 +2,10 @@ import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { hashPassword, login, logout, publicUser, requireAdmin, requireUser } from './auth.js';
 import { config } from './config.js';
-import { loadReport } from './data.js';
+import { normalizeSettings } from './advisor.js';
+import { loadAdvisor, loadAdvisorSettings, loadReport } from './data.js';
 import { addDays, isDate, today } from './dates.js';
-import { AdAccount, Campaign, DailyStat, Product, User } from './models.js';
+import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, Product, User } from './models.js';
 import { detectProduct, isGroup } from './report.js';
 import { decrypt, encrypt } from './secret.js';
 import { fetchAdAccounts } from './meta.js';
@@ -89,6 +90,23 @@ router.get('/report', async (req, res) => {
   res.json(await loadReport({ ...reportParams(req.query), ownerId: req.user._id }));
 });
 
+router.get('/advisor', async (req, res) => {
+  const { from, to, accountId } = reportParams(req.query);
+  const level = text(req.query.level) === 'adset' ? 'adset' : 'campaign';
+  const onlyActive = text(req.query.onlyActive) !== '0';
+  res.json(await loadAdvisor({ from, to, level, accountId, onlyActive, ownerId: req.user._id }));
+});
+
+router.get('/advisor/settings', async (req, res) => {
+  res.json(await loadAdvisorSettings(req.user._id));
+});
+
+router.put('/advisor/settings', async (req, res) => {
+  const values = normalizeSettings(req.body);
+  await AdvisorSetting.findOneAndUpdate({ owner: req.user._id }, { values }, { upsert: true });
+  res.json(values);
+});
+
 router.post('/sync', async (req, res) => {
   const until = text(req.body?.to) || today();
   const since = text(req.body?.from) || until;
@@ -125,7 +143,12 @@ function accountFields(body = {}) {
 }
 
 const myAccountIds = async (user) => (await AdAccount.find({ owner: user._id }, '_id').lean()).map((a) => a._id);
-const forgetStats = (account) => Promise.all([Campaign.deleteMany({ account }), DailyStat.deleteMany({ account })]);
+const forgetStats = (account) => Promise.all([
+  Campaign.deleteMany({ account }),
+  DailyStat.deleteMany({ account }),
+  Adset.deleteMany({ account }),
+  AdsetStat.deleteMany({ account }),
+]);
 
 router.get('/accounts', async (req, res) => {
   res.json(await AdAccount.find({ owner: req.user._id }).sort('name').lean());

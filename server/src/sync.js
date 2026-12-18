@@ -1,7 +1,7 @@
 import { config } from './config.js';
 import { addDays, chunks, today } from './dates.js';
-import { fetchInsights } from './meta.js';
-import { AdAccount, Campaign, DailyStat, User } from './models.js';
+import { fetchInsights, fetchStatuses } from './meta.js';
+import { AdAccount, Adset, AdsetStat, Campaign, DailyStat, User } from './models.js';
 import { decrypt } from './secret.js';
 import { pushAutoTabs } from './sheet.js';
 
@@ -22,15 +22,24 @@ function tokenFor(account, owners) {
   }
 }
 
+const metaOptions = (account, token) => ({
+  actId: account.actId,
+  token,
+  version: config.metaVersion,
+  base: config.metaBase,
+});
+
+const metricFields = (r) => ({
+  spend: r.spend,
+  actions: r.actions,
+  impressions: r.impressions || 0,
+  clicks: r.clicks || 0,
+  frequency: r.frequency || 0,
+});
+
 async function syncAccount(account, token, since, until) {
   for (const range of chunks(since, until)) {
-    const rows = await fetchInsights({
-      actId: account.actId,
-      ...range,
-      token,
-      version: config.metaVersion,
-      base: config.metaBase,
-    });
+    const rows = await fetchInsights({ ...metaOptions(account, token), ...range });
     const run = new Date();
     if (rows.length) {
       await Campaign.bulkWrite(rows.map((r) => ({
@@ -43,7 +52,7 @@ async function syncAccount(account, token, since, until) {
       await DailyStat.bulkWrite(rows.map((r) => ({
         updateOne: {
           filter: { account: account._id, date: r.date, campaignId: r.campaignId },
-          update: { $set: { spend: r.spend, actions: r.actions, syncedAt: run } },
+          update: { $set: { ...metricFields(r), syncedAt: run } },
           upsert: true,
         },
       })));
@@ -55,6 +64,43 @@ async function syncAccount(account, token, since, until) {
       date: { $gte: range.since, $lte: range.until },
       syncedAt: { $ne: run },
     });
+
+    // Cấp nhóm quảng cáo, dùng cho tab Đề xuất.
+    const adsets = await fetchInsights({ ...metaOptions(account, token), ...range, level: 'adset' });
+    const adsetRun = new Date();
+    if (adsets.length) {
+      await Adset.bulkWrite(adsets.map((r) => ({
+        updateOne: {
+          filter: { adsetId: r.adsetId },
+          update: { $set: { account: account._id, campaignId: r.campaignId, name: r.adsetName } },
+          upsert: true,
+        },
+      })));
+      await AdsetStat.bulkWrite(adsets.map((r) => ({
+        updateOne: {
+          filter: { account: account._id, date: r.date, adsetId: r.adsetId },
+          update: { $set: { campaignId: r.campaignId, ...metricFields(r), syncedAt: adsetRun } },
+          upsert: true,
+        },
+      })));
+    }
+    await AdsetStat.deleteMany({
+      account: account._id,
+      date: { $gte: range.since, $lte: range.until },
+      syncedAt: { $ne: adsetRun },
+    });
+  }
+  await syncStatuses(account, token);
+}
+
+// Trạng thái chạy/tắt hiện tại; lỗi ở bước này không làm hỏng đợt đồng bộ.
+async function syncStatuses(account, token) {
+  for (const [level, Model, key] of [['campaign', Campaign, 'campaignId'], ['adset', Adset, 'adsetId']]) {
+    const statuses = await fetchStatuses({ ...metaOptions(account, token), level });
+    if (!statuses.size) continue;
+    await Model.bulkWrite([...statuses].map(([id, status]) => ({
+      updateOne: { filter: { [key]: id, account: account._id }, update: { $set: { status } } },
+    })));
   }
 }
 

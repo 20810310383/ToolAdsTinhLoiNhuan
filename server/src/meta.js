@@ -1,11 +1,11 @@
 /** Gọi Meta Marketing API (chỉ đọc). Token gửi qua header, không nằm trong URL. */
-export async function fetchInsights({ actId, since, until, token, version, base, fetchImpl = fetch }) {
+export async function fetchInsights({ actId, since, until, token, version, base, level = 'campaign', fetchImpl = fetch }) {
   const url = new URL(`${base}/${version}/act_${actId}/insights`);
   url.search = new URLSearchParams({
-    level: 'campaign',
+    level,
     time_increment: '1',
     time_range: JSON.stringify({ since, until }),
-    fields: 'campaign_id,campaign_name,spend,actions,account_currency',
+    fields: (level === 'adset' ? 'adset_id,adset_name,' : '') + 'campaign_id,campaign_name,spend,actions,account_currency,impressions,inline_link_clicks,frequency',
     use_unified_attribution_setting: 'true',
     limit: '500',
   });
@@ -32,7 +32,12 @@ export async function fetchInsights({ actId, since, until, token, version, base,
         campaignId: r.campaign_id,
         campaignName: r.campaign_name,
         currency: r.account_currency || '',
+        adsetId: r.adset_id || '',
+        adsetName: r.adset_name || '',
         spend: Number(r.spend) || 0,
+        impressions: Number(r.impressions) || 0,
+        clicks: Number(r.inline_link_clicks) || 0,
+        frequency: Number(r.frequency) || 0,
         actions: (r.actions ?? []).map((a) => ({ type: a.action_type, value: Number(a.value) || 0 })),
       });
     }
@@ -62,4 +67,25 @@ export async function fetchAdAccounts({ token, version, base, fetchImpl = fetch 
     next = body.paging?.next;
   }
   return rows;
+}
+
+/** Trạng thái chạy (ACTIVE, PAUSED...) của chiến dịch hoặc nhóm quảng cáo; lỗi thì trả rỗng, không làm hỏng đồng bộ. */
+export async function fetchStatuses({ actId, level, token, version, base, fetchImpl = fetch }) {
+  const edge = level === 'adset' ? 'adsets' : 'campaigns';
+  const map = new Map();
+  let next = `${base}/${version}/act_${actId}/${edge}?fields=id,effective_status&limit=500`;
+  try {
+    for (let page = 0; next && page < 20; page += 1) {
+      const link = new URL(next);
+      link.searchParams.delete('access_token');
+      const res = await fetchImpl(link.toString(), { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(60000) });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body || body.error) return map;
+      for (const r of body.data ?? []) map.set(r.id, r.effective_status || '');
+      next = body.paging?.next;
+    }
+  } catch {
+    return map;
+  }
+  return map;
 }
