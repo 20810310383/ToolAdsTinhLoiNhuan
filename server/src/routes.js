@@ -95,7 +95,8 @@ router.get('/advisor', async (req, res) => {
   const { from, to, accountId } = reportParams(req.query);
   const level = text(req.query.level) === 'adset' ? 'adset' : 'campaign';
   const onlyActive = text(req.query.onlyActive) !== '0';
-  res.json(await loadAdvisor({ from, to, level, accountId, onlyActive, ownerId: req.user._id }));
+  const live = config.liveMinutes || config.syncMinutes;
+  res.json({ ...(await loadAdvisor({ from, to, level, accountId, onlyActive, ownerId: req.user._id })), refreshMinutes: live });
 });
 
 router.get('/advisor/settings', async (req, res) => {

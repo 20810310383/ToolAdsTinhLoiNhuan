@@ -89,6 +89,12 @@ function Settings({ initial, onSaved }) {
   );
 }
 
+function stamp(value) {
+  const d = new Date(value);
+  const time = d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? time : `${time} ${d.toLocaleDateString('vi-VN')}`;
+}
+
 export default function Advisor() {
   const [filter, setFilter] = useState({ from: day(-6), to: day(), level: 'campaign', accountId: '', onlyActive: '1' });
   const [verdict, setVerdict] = useState('all');
@@ -96,6 +102,14 @@ export default function Advisor() {
   const [data, setData] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState(1);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const [size, setSize] = useState(20);
+  useEffect(() => { setPage(1); }, [filter, verdict]);
   const set = (patch) => setFilter((f) => ({ ...f, ...patch }));
 
   const load = useCallback(async () => {
@@ -131,9 +145,14 @@ export default function Advisor() {
     }
   }
 
+  const lastSync = accounts.map((a) => a.lastSyncAt).filter(Boolean).sort().at(-1);
+  const left = lastSync ? Math.round((new Date(lastSync).getTime() + (data?.refreshMinutes || 5) * 60000 - now) / 1000) : 0;
   const s = data?.summary;
   const t = data?.totals;
-  const rows = (data?.rows ?? []).filter((r) => (verdict === 'all' ? true : verdict === 'warn' ? r.flags.length : r.verdict === verdict));
+  const allRows = (data?.rows ?? []).filter((r) => (verdict === 'all' ? true : verdict === 'warn' ? r.flags.length : r.verdict === verdict));
+  const pages = Math.max(1, Math.ceil(allRows.length / size));
+  const curPage = Math.min(page, pages);
+  const rows = allRows.slice((curPage - 1) * size, curPage * size);
   const noMetrics = data && data.rows.length > 0 && data.totals.impressions === 0;
   const adset = filter.level === 'adset';
   const count = (key) => (key === 'all' ? data?.rows.length : s?.[key]);
@@ -219,7 +238,7 @@ export default function Advisor() {
                     <td data-label="Tần suất" className="num">{dec(r.frequency)}</td>
                   </tr>
                 ))}
-                {!rows.length && <tr><td colSpan="10" className="empty">{data.rows.length ? 'Không có mục nào ở nhóm này.' : 'Chưa có số trong khoảng này. Bấm "Lấy số mới".'}</td></tr>}
+                {!allRows.length && <tr><td colSpan="10" className="empty">{data.rows.length ? 'Không có mục nào ở nhóm này.' : 'Chưa có số trong khoảng này. Bấm "Lấy số mới".'}</td></tr>}
               </tbody>
               {rows.length > 0 && (
                 <tfoot>
@@ -238,6 +257,11 @@ export default function Advisor() {
               )}
             </table>
           </section>
+          {allRows.length > 10 && (<div className="pager"><span>{(curPage - 1) * size + 1}–{Math.min(curPage * size, allRows.length)} / {allRows.length} dòng</span><button disabled={curPage <= 1} onClick={() => setPage(curPage - 1)}>‹ Trước</button><b>Trang {curPage}/{pages}</b><button disabled={curPage >= pages} onClick={() => setPage(curPage + 1)}>Sau ›</button><select value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }}>{[20, 50, 100].map((n) => <option key={n} value={n}>{n} dòng/trang</option>)}</select></div>)}
+          <div className="live-bar">
+            <span className={`live-dot ${left > 0 ? '' : 'wait'}`} />
+            {lastSync ? (<><b>{left > 0 ? `Số mới sau ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Đang chờ số mới từ Meta…'}</b><span>Lấy lần cuối {stamp(lastSync)} · trang tự làm mới mỗi 20 giây</span></>) : <b>Chưa lấy số lần nào</b>}
+          </div>
           <p className="hint">Đề xuất chỉ mang tính tham khảo, dựa trên ngưỡng bạn đặt bên dưới. Tần suất trong nhiều ngày là số ước tính (trung bình theo lượt hiển thị từng ngày), có thể thấp hơn con số thật trong Meta. Lãi/lỗ chỉ tính được khi sản phẩm đã có giá hòa vốn.</p>
           <Settings initial={data.settings} onSaved={load} />
         </>
