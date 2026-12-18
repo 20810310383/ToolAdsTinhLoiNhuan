@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, day, money } from './api.js';
+import { api, copyText, day, money } from './api.js';
 
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['3 ngày', -2, 0], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
 
@@ -222,7 +222,9 @@ export default function Advisor() {
                   <tr key={r.id} className={`v-${r.verdict}`}>
                     <td className="name">
                       {r.name}
-                      <small className="ids">{adset ? `ID nhóm: ${r.id} · ID chiến dịch: ${r.campaignId}` : `ID: ${r.id}`}</small>
+                      <small className="ids">{adset
+                        ? <><span title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.id, 'ID nhóm quảng cáo')}>ID nhóm: {r.id}</span><span title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r.campaignId, 'ID chiến dịch')}>ID chiến dịch: {r.campaignId}</span></>
+                        : <span title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r.id, 'ID chiến dịch')}>ID: {r.id}</span>}</small>
                       <small>{adset && `${r.campaignName} · `}{r.account}{r.productCode ? ` · ${r.productCode}` : ''}{r.status && r.status !== 'ACTIVE' ? ` · ${STATUS[r.status] || r.status}` : ''}</small>
                     </td>
                     <td data-label="Đề xuất" className="advice">

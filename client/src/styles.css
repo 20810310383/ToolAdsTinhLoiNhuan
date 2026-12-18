@@ -341,3 +341,10 @@ td.budget small { display: block; font-size: 11px; color: var(--muted, #8a94a6);
 @media (max-width: 760px) { td.budget small { display: inline; margin-left: 4px; } }
 
 td.name small.ids{display:block;color:var(--muted,#8a94a6);font-weight:400;font-size:11px;margin-top:2px;font-variant-numeric:tabular-nums;user-select:all;word-break:break-all}
+small.ids{cursor:pointer;user-select:none}
+small.ids:hover{color:var(--accent,#2563eb);text-decoration:underline dotted}
+small.ids span{display:inline-block}
+small.ids span+span{margin-left:8px}
+#copy-toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:9999;max-width:90vw;word-break:break-all}
+#copy-toast.show{opacity:1;transform:translate(-50%,0)}
+#copy-toast.fail{background:#b91c1c}

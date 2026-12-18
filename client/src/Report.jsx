@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, day, money } from './api.js';
+import { api, copyText, day, money } from './api.js';
 
 const GROUPS = [['daily', 'Ngày + chiến dịch'], ['campaign', 'Chiến dịch'], ['product', 'Sản phẩm'], ['day', 'Ngày']];
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
@@ -207,7 +207,7 @@ export default function Report({ me, reload }) {
                   <tr key={keyOf(r)} className={picked.has(keyOf(r)) ? 'picked' : ''}>
                     <td className="pick" data-label="Chọn"><input type="checkbox" aria-label="Chọn dòng" checked={picked.has(keyOf(r))} onChange={() => toggle(r)} /></td>
                     {show.date && <td data-label="Ngày">{viDate(r.date)}</td>}
-                    {show.campaign && <td className="name">{r.campaign}{r.campaignId && <small className="ids">ID: {r.campaignId}</small>}</td>}
+                    {show.campaign && <td className="name">{r.campaign}{r.campaignId && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r.campaignId, 'ID chiến dịch')}>ID: {r.campaignId}</small>}</td>}
                     <td data-label="Tk fb ads">{r.account}</td>
                     {show.product && <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>}
                     <td data-label="Chi tiêu" className="num">{money(r.spend)}</td>
