@@ -242,3 +242,4 @@ button.link, button.link:hover:not(:disabled) { min-height: 0; border: 0; backgr
   .advisor td.advice{display:block}
   .advisor td.advice::before{display:block;margin-bottom:4px}
 }
+.plain{list-style:none;padding:0;margin:8px 0}.plain li{padding:4px 0}

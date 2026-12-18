@@ -112,7 +112,7 @@ export default function Advisor() {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 60000);
+    const timer = setInterval(load, 20000);
     return () => clearInterval(timer);
   }, [load]);
 

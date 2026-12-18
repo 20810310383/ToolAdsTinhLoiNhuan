@@ -31,7 +31,7 @@ export default function Report({ me, reload }) {
 
   useEffect(() => {
     load();
-    const timer = setInterval(() => load(true), 60000);
+    const timer = setInterval(() => load(true), 20000);
     return () => clearInterval(timer);
   }, [load]);
 
@@ -160,7 +160,7 @@ export default function Report({ me, reload }) {
             </table>
           </section>
           <p className="hint">
-            {lastSync ? `Lấy số lần cuối: ${new Date(lastSync).toLocaleString('vi-VN')}.` : 'Chưa lấy số lần nào.'}
+            {lastSync ? `Lấy số lần cuối: ${new Date(lastSync).toLocaleString('vi-VN')}. Trang tự làm mới mỗi 20 giây.` : 'Chưa lấy số lần nào.'}
             {data.rows.some((r) => r.profit !== null && !r.complete) && ' * Dòng có một phần chi tiêu chưa rõ hòa vốn.'}
           </p>
         </>

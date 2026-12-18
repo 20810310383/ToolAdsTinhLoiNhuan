@@ -104,7 +104,12 @@ async function syncStatuses(account, token) {
   }
 }
 
-export async function syncAll({ since, until, ownerId } = {}) {
+// Tài khoản lỗi token (hết hạn/sai) thì tạm nghỉ, tránh gọi Meta mỗi phút và đầy log.
+const BACKOFF_MS = 10 * 60000;
+const blocked = new Map();
+const isTokenError = (message) => /\b190\b|token/i.test(message);
+
+export async function syncAll({ since, until, ownerId, auto = false } = {}) {
   until ||= today();
   since ||= addDays(until, 1 - config.syncDays);
   const accounts = await AdAccount.find(ownerId ? { owner: ownerId } : {});
@@ -113,6 +118,8 @@ export async function syncAll({ since, until, ownerId } = {}) {
   const results = [];
   for (const account of accounts) {
     const id = String(account._id);
+    if (auto && blocked.get(id) > Date.now()) continue;
+    if (!auto) blocked.delete(id);
     if (running.has(id)) {
       results.push({ account: account.name, error: 'Đang đồng bộ, thử lại sau' });
       continue;
@@ -125,6 +132,7 @@ export async function syncAll({ since, until, ownerId } = {}) {
       results.push({ account: account.name, error: '' });
     } catch (err) {
       account.lastError = err.message;
+      if (isTokenError(err.message)) blocked.set(id, Date.now() + BACKOFF_MS);
       results.push({ account: account.name, error: err.message });
     } finally {
       running.delete(id);
@@ -134,15 +142,27 @@ export async function syncAll({ since, until, ownerId } = {}) {
   return results;
 }
 
+// Hai nhịp: "trực tiếp" (chỉ hôm nay, nhẹ, mỗi LIVE_MINUTES phút) và "đầy đủ"
+// (SYNC_DAYS ngày gần nhất, mỗi SYNC_MINUTES phút) để sửa số của những ngày trước.
 export function startScheduler() {
   let busy = false;
+  let lastFull = 0;
+  let lastSheet = 0;
+  const live = config.liveMinutes;
+  const step = live ? Math.min(live, config.syncMinutes) : config.syncMinutes;
   const tick = async () => {
     if (busy) return;
     busy = true;
     try {
-      const failed = (await syncAll()).filter((r) => r.error);
-      for (const r of failed) console.warn(`Đồng bộ ${r.account}: ${r.error}`);
-      await pushAutoTabs();
+      const now = Date.now();
+      const full = !live || now - lastFull >= config.syncMinutes * 60000 - 1000;
+      const results = await syncAll(full ? { auto: true } : { since: today(), until: today(), auto: true });
+      if (full) lastFull = now;
+      for (const r of results.filter((x) => x.error)) console.warn(`Đồng bộ ${r.account}: ${r.error}`);
+      if (now - lastSheet >= config.sheetMinutes * 60000 - 1000) {
+        lastSheet = now;
+        await pushAutoTabs();
+      }
     } catch (err) {
       console.error('Đồng bộ tự động lỗi:', err.message);
     } finally {
@@ -150,5 +170,5 @@ export function startScheduler() {
     }
   };
   tick();
-  setInterval(tick, config.syncMinutes * 60000);
+  setInterval(tick, step * 60000);
 }

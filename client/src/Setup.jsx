@@ -113,7 +113,8 @@ export default function Setup({ me, reload, goTo }) {
 
   const addById = (e) => submitForm(e, (data) => accounts.send('/accounts', 'POST', { ...data, spendFactor: 1 }));
 
-  const saveProduct = (e) => submitForm(e, (data) => products.send('/products', 'PUT', data));
+  const [editing, setEditing] = useState(null);
+  const saveProduct = (e) => submitForm(e, (data) => products.send('/products', 'PUT', data).then((r) => { setEditing(null); return r; }));
 
   const copyScript = () => run('script', async () => {
     const code = await fetch('/api/report.gs').then((r) => (r.ok ? r.text() : Promise.reject(new Error('Không tải được đoạn mã'))));
@@ -193,15 +194,15 @@ export default function Setup({ me, reload, goTo }) {
 
       <Block {...step(2)} title="Nhập giá hòa vốn" summary={done[2] ? `${products.items.length} mã sản phẩm` : 'Để tính lãi lỗ'}>
         <p>Mã sản phẩm phải có trong tên chiến dịch (ví dụ chiến dịch “K226 - giày nữ” thì mã là <code>K226</code>). Giá hòa vốn tính cho <b>mỗi lead</b>.</p>
-        <form className="setup-row" onSubmit={saveProduct}>
-          <input name="code" placeholder="Mã, ví dụ K226" required />
-          <input name="breakeven" type="number" min="1" step="any" placeholder="Hòa vốn (đồng)" required />
+        <form className="setup-row" key={editing?._id || 'new'} onSubmit={saveProduct}>
+          <input name="code" placeholder="Mã, ví dụ K226" defaultValue={editing?.code} required />
+          <input name="breakeven" type="number" min="1" step="any" placeholder="Hòa vốn (đồng)" defaultValue={editing?.breakeven} required />
           <button className="primary">Lưu mã</button>
         </form>
         {products.error && <p className="notice error">{products.error}</p>}
         {done[2] && (
           <>
-            <p>{products.items.map((p) => `${p.code}: ${money(p.breakeven)} đ`).join(' · ')}</p>
+            <ul className="plain">{products.items.map((p) => (<li key={p._id}><b>{p.code}</b>: {money(p.breakeven)} đ <button type="button" className="link" onClick={() => setEditing(p)}>Sửa</button> <button type="button" className="link" onClick={() => window.confirm(`Xóa mã ${p.code}?`) && products.send(`/products/${p._id}`, 'DELETE')}>Xóa</button></li>))}</ul>
             <button type="button" onClick={() => goStep(3)}>Xong, sang bước 4</button>
           </>
         )}

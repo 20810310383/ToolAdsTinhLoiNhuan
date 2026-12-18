@@ -17,6 +17,10 @@ export const config = {
   metaBase: env.META_API_BASE || 'https://graph.facebook.com',
   syncMinutes: num(env.SYNC_MINUTES, 30),
   syncDays: num(env.SYNC_DAYS, 3),
+  // Số phút giữa các lần lấy số "hôm nay" (0 = tắt, chỉ chạy đồng bộ đầy đủ).
+  liveMinutes: Math.max(0, Number(env.LIVE_MINUTES ?? 5) || 0),
+  // Số phút giữa các lần tự đẩy sang Google Sheet.
+  sheetMinutes: num(env.SHEET_MINUTES, 30),
   sheetUrl: env.SHEET_WEBHOOK_URL || '',
   sheetSecret: env.SHEET_SECRET || '',
   sheetDays: num(env.SHEET_DAYS, 30),
