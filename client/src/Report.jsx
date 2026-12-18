@@ -22,7 +22,9 @@ export default function Report({ me, reload }) {
   const [data, setData] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState('');
-  const set = (patch) => setFilter((f) => ({ ...f, ...patch }));
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(20);
+  const set = (patch) => { setPage(1); setFilter((f) => ({ ...f, ...patch })); };
 
   const load = useCallback(async (quiet) => {
     try {
@@ -79,6 +81,8 @@ export default function Report({ me, reload }) {
   const left = lastSync ? Math.round((new Date(lastSync).getTime() + (data?.refreshMinutes || 5) * 60000 - now) / 1000) : 0;
   const errors = accounts.filter((a) => a.lastError);
   const t = data?.total;
+  const pages = Math.max(1, Math.ceil((data?.rows.length || 0) / size));
+  const curPage = Math.min(page, pages);
 
   return (
     <>
@@ -143,7 +147,7 @@ export default function Report({ me, reload }) {
                 </tr>
               </thead>
               <tbody>
-                {data.rows.map((r) => (
+                {data.rows.slice((curPage - 1) * size, curPage * size).map((r) => (
                   <tr key={`${r.date}|${r.campaignId}|${r.product}|${r.campaign}`}>
                     {show.date && <td data-label="Ngày">{viDate(r.date)}</td>}
                     {show.campaign && <td className="name">{r.campaign}</td>}
@@ -176,16 +180,27 @@ export default function Report({ me, reload }) {
               )}
             </table>
           </section>
-          {lastSync && (
-            <p className="hint countdown">
-              {left > 0 ? `Cập nhật số mới sau ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Đang chờ số mới từ Meta…'}
-              {' · '}lần cuối {stamp(lastSync)}
-            </p>
+          {data.rows.length > 10 && (
+            <div className="pager">
+              <span>{(curPage - 1) * size + 1}–{Math.min(curPage * size, data.rows.length)} / {data.rows.length} dòng</span>
+              <button disabled={curPage <= 1} onClick={() => setPage(curPage - 1)}>‹ Trước</button>
+              <b>Trang {curPage}/{pages}</b>
+              <button disabled={curPage >= pages} onClick={() => setPage(curPage + 1)}>Sau ›</button>
+              <select value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }}>
+                {[20, 50, 100].map((n) => <option key={n} value={n}>{n} dòng/trang</option>)}
+              </select>
+            </div>
           )}
-          <p className="hint">
-            {lastSync ? `Lấy số lần cuối: ${new Date(lastSync).toLocaleString('vi-VN')}. Trang tự làm mới mỗi 20 giây.` : 'Chưa lấy số lần nào.'}
-            {data.rows.some((r) => r.profit !== null && !r.complete) && ' * Dòng có một phần chi tiêu chưa rõ hòa vốn.'}
-          </p>
+          <div className="live-bar">
+            <span className={`live-dot ${left > 0 ? '' : 'wait'}`} />
+            {lastSync ? (
+              <>
+                <b>{left > 0 ? `Số mới sau ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Đang chờ số mới từ Meta…'}</b>
+                <span>Lấy lần cuối {stamp(lastSync)} · trang tự làm mới mỗi 20 giây</span>
+              </>
+            ) : <b>Chưa lấy số lần nào</b>}
+          </div>
+          {data.rows.some((r) => r.profit !== null && !r.complete) && <p className="hint">* Dòng có một phần chi tiêu chưa rõ hòa vốn.</p>}
         </>
       )}
     </>

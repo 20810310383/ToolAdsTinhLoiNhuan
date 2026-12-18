@@ -243,3 +243,22 @@ button.link, button.link:hover:not(:disabled) { min-height: 0; border: 0; backgr
   .advisor td.advice::before{display:block;margin-bottom:4px}
 }
 .plain{list-style:none;padding:0;margin:8px 0}.plain li{padding:4px 0}
+
+.pager { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: flex-end; margin: 10px 0; font-size: 13px; color: var(--muted); }
+.pager > span { margin-right: auto; }
+.pager b { color: var(--text, inherit); font-weight: 600; }
+.pager button:disabled { opacity: .45; cursor: default; }
+
+/* Báo cáo: gọn và đẹp hơn */
+.filters .actions { flex: 1 1 100%; margin: 2px 0 0; padding-top: 14px; border-top: 1px dashed var(--line); align-items: center; }
+.filters .actions select { width: auto; min-width: 250px; }
+.filters .actions button.primary { order: -1; }
+.card.table th, .card.table td { padding: 11px 12px; }
+.card.table tbody tr:hover td { background: var(--soft); }
+.card.table tbody tr:last-child td { border-bottom: 0; }
+.card.table tfoot td { background: var(--soft); font-weight: 700; border-top: 2px solid var(--line); border-bottom: 0; }
+.live-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 12px 0 8px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-size: 13px; color: var(--muted); }
+.live-bar b { color: var(--text, #101a2b); font-variant-numeric: tabular-nums; }
+.live-dot { width: 9px; height: 9px; border-radius: 50%; background: #1fa45b; box-shadow: 0 0 0 0 rgba(31, 164, 91, .5); animation: livepulse 1.8s infinite; }
+.live-dot.wait { background: #d99a00; animation-duration: .8s; }
+@keyframes livepulse { 70% { box-shadow: 0 0 0 8px rgba(31, 164, 91, 0); } 100% { box-shadow: 0 0 0 0 rgba(31, 164, 91, 0); } }
