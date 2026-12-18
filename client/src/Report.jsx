@@ -197,6 +197,7 @@ export default function Report({ me, reload }) {
                   {show.campaign && <Th k="campaign" text>Chiến dịch</Th>}
                   <Th k="account" text>Tk fb ads</Th>
                   {show.product && <Th k="product" text>Mã SP</Th>}
+                  {show.campaign && <Th k="budget" num>Ngân sách</Th>}
                   <Th k="spend" num>Chi tiêu</Th><Th k="leads" num>Số lead</Th><Th k="costPerLead" num>Giá số</Th>
                   <Th k="breakeven" num>Hòa vốn</Th><Th k="profitPerLead" num>Lãi/lead</Th><Th k="profit" num>Tổng lợi nhuận</Th>
                   <Th k="updated">Cập nhật lúc</Th>
@@ -210,6 +211,7 @@ export default function Report({ me, reload }) {
                     {show.campaign && <td className="name">{r.campaign}</td>}
                     <td data-label="Tk fb ads">{r.account}</td>
                     {show.product && <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>}
+                    {show.campaign && <td data-label="Ngân sách" className="num budget">{r.budget ? <>{money(r.budget)}<small>{r.budgetType === 'lifetime' ? 'trọn đời' : '/ngày'}</small></> : '—'}</td>}
                     <td data-label="Chi tiêu" className="num">{money(r.spend)}</td>
                     <td data-label="Số lead" className="num">{money(r.leads)}</td>
                     <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
@@ -219,12 +221,13 @@ export default function Report({ me, reload }) {
                     <td data-label="Cập nhật lúc">{stamp(syncByName[r.account])}</td>
                   </tr>
                 ))}
-                {!data.rows.length && <tr><td colSpan="12" className="empty">Chưa có số trong khoảng này. Bấm "Lấy số mới".</td></tr>}
+                {!data.rows.length && <tr><td colSpan="13" className="empty">Chưa có số trong khoảng này. Bấm "Lấy số mới".</td></tr>}
               </tbody>
               {data.rows.length > 0 && (
                 <tfoot>
                   <tr>
                     <td className="name" colSpan={2 + show.date + show.campaign + show.product}>TỔNG</td>
+                    {show.campaign && <td />}
                     <td data-label="Chi tiêu" className="num">{money(t.spend)}</td>
                     <td data-label="Số lead" className="num">{money(t.leads)}</td>
                     <td data-label="Giá số" className="num">{money(t.costPerLead)}</td>

@@ -212,7 +212,7 @@ export default function Advisor() {
                 <tr>
                   <th>{adset ? 'Nhóm quảng cáo' : 'Chiến dịch'}</th>
                   <th>Đề xuất</th>
-                  <th className="num">Chi tiêu</th><th className="num">Lead</th><th className="num">Giá số</th>
+                  <th className="num">Ngân sách</th><th className="num">Chi tiêu</th><th className="num">Lead</th><th className="num">Giá số</th>
                   <th className="num">Lãi/lỗ</th><th className="num">CTR</th><th className="num">CPM</th><th className="num">CPC</th><th className="num">Tần suất</th>
                 </tr>
               </thead>
@@ -228,6 +228,7 @@ export default function Advisor() {
                       {r.flags.map((f) => <span key={f} className="badge flag">{FLAGS[f]}</span>)}
                       <ul>{r.reasons.map((x) => <li key={x}>{x}</li>)}</ul>
                     </td>
+                    <td data-label="Ngân sách" className="num budget">{r.budget ? <>{money(r.budget)}<small>{r.budgetType === 'lifetime' ? 'trọn đời' : '/ngày'}</small></> : '—'}</td>
                     <td data-label="Chi tiêu" className="num">{money(r.spend)}</td>
                     <td data-label="Lead" className="num">{money(r.leads)}</td>
                     <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
@@ -238,12 +239,13 @@ export default function Advisor() {
                     <td data-label="Tần suất" className="num">{dec(r.frequency)}</td>
                   </tr>
                 ))}
-                {!allRows.length && <tr><td colSpan="10" className="empty">{data.rows.length ? 'Không có mục nào ở nhóm này.' : 'Chưa có số trong khoảng này. Bấm "Lấy số mới".'}</td></tr>}
+                {!allRows.length && <tr><td colSpan="11" className="empty">{data.rows.length ? 'Không có mục nào ở nhóm này.' : 'Chưa có số trong khoảng này. Bấm "Lấy số mới".'}</td></tr>}
               </tbody>
               {rows.length > 0 && (
                 <tfoot>
                   <tr>
                     <td className="name" colSpan="2">TỔNG ({data.rows.length})</td>
+                    <td />
                     <td data-label="Chi tiêu" className="num">{money(t.spend)}</td>
                     <td data-label="Lead" className="num">{money(t.leads)}</td>
                     <td data-label="Giá số" className="num">{money(t.costPerLead)}</td>

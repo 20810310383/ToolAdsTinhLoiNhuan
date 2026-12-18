@@ -98,10 +98,35 @@ async function syncStatuses(account, token) {
   for (const [level, Model, key] of [['campaign', Campaign, 'campaignId'], ['adset', Adset, 'adsetId']]) {
     const statuses = await fetchStatuses({ ...metaOptions(account, token), level });
     if (!statuses.size) continue;
-    await Model.bulkWrite([...statuses].map(([id, status]) => ({
-      updateOne: { filter: { [key]: id, account: account._id }, update: { $set: { status } } },
-    })));
+    const unit = budgetUnit(account.currency);
+    await Model.bulkWrite([...statuses].map(([id, s]) => {
+      const lifetime = !s.daily && s.lifetime > 0;
+      return {
+        updateOne: {
+          filter: { [key]: id, account: account._id },
+          update: { $set: { status: s.status, budget: (lifetime ? s.lifetime : s.daily) / unit, budgetType: s.daily ? 'daily' : lifetime ? 'lifetime' : '' } },
+        },
+      };
+    }));
   }
+  await rollUpAdsetBudgets(account);
+}
+
+// Tiền tệ không có số lẻ thì Meta trả đúng số tiền; còn lại trả theo đơn vị nhỏ (xu) nên chia 100.
+const ZERO_DECIMAL = new Set(['VND', 'JPY', 'KRW', 'CLP', 'ISK', 'PYG', 'UGX', 'XAF', 'XOF']);
+const budgetUnit = (currency) => (ZERO_DECIMAL.has(String(currency).toUpperCase()) ? 1 : 100);
+
+// Chiến dịch không đặt ngân sách riêng (ngân sách ở nhóm QC): cộng ngân sách ngày của các nhóm đang chạy.
+async function rollUpAdsetBudgets(account) {
+  const camps = await Campaign.find({ account: account._id, budgetType: '' }, 'campaignId').lean();
+  if (!camps.length) return;
+  const adsets = await Adset.find({ account: account._id, status: 'ACTIVE', budgetType: 'daily', campaignId: { $in: camps.map((c) => c.campaignId) } }, 'campaignId budget').lean();
+  const sum = new Map();
+  for (const a of adsets) sum.set(a.campaignId, (sum.get(a.campaignId) || 0) + a.budget);
+  if (!sum.size) return;
+  await Campaign.bulkWrite([...sum].map(([campaignId, budget]) => ({
+    updateOne: { filter: { campaignId, account: account._id }, update: { $set: { budget, budgetType: 'daily' } } },
+  })));
 }
 
 // Tài khoản lỗi token (hết hạn/sai) thì tạm nghỉ, tránh gọi Meta mỗi phút và đầy log.

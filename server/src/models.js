@@ -55,6 +55,9 @@ export const Campaign = model('Campaign', new Schema({
   productCode: { type: String, default: '' },
   // Trạng thái chạy trên Meta (ACTIVE, PAUSED...), cập nhật mỗi lần đồng bộ.
   status: { type: String, default: '' },
+  // Ngân sách hiện tại trên Meta: số tiền và loại ('daily' | 'lifetime'); trống nếu ngân sách nằm ở nhóm quảng cáo.
+  budget: { type: Number, default: 0 },
+  budgetType: { type: String, default: '' },
 }));
 
 export const Adset = model('Adset', new Schema({
@@ -63,6 +66,8 @@ export const Adset = model('Adset', new Schema({
   account: { type: Schema.Types.ObjectId, ref: 'AdAccount', required: true, index: true },
   name: { type: String, default: '' },
   status: { type: String, default: '' },
+  budget: { type: Number, default: 0 },
+  budgetType: { type: String, default: '' },
 }));
 
 const dailyStat = new Schema({

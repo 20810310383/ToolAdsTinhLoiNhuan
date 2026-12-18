@@ -69,11 +69,11 @@ export async function fetchAdAccounts({ token, version, base, fetchImpl = fetch 
   return rows;
 }
 
-/** Trạng thái chạy (ACTIVE, PAUSED...) của chiến dịch hoặc nhóm quảng cáo; lỗi thì trả rỗng, không làm hỏng đồng bộ. */
+/** Trạng thái chạy (ACTIVE, PAUSED...) và ngân sách (đơn vị nhỏ nhất của tiền tệ) của chiến dịch hoặc nhóm quảng cáo; lỗi thì trả rỗng, không làm hỏng đồng bộ. */
 export async function fetchStatuses({ actId, level, token, version, base, fetchImpl = fetch }) {
   const edge = level === 'adset' ? 'adsets' : 'campaigns';
   const map = new Map();
-  let next = `${base}/${version}/act_${actId}/${edge}?fields=id,effective_status&limit=500`;
+  let next = `${base}/${version}/act_${actId}/${edge}?fields=id,effective_status,daily_budget,lifetime_budget&limit=500`;
   try {
     for (let page = 0; next && page < 20; page += 1) {
       const link = new URL(next);
@@ -81,7 +81,7 @@ export async function fetchStatuses({ actId, level, token, version, base, fetchI
       const res = await fetchImpl(link.toString(), { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(60000) });
       const body = await res.json().catch(() => null);
       if (!res.ok || !body || body.error) return map;
-      for (const r of body.data ?? []) map.set(r.id, r.effective_status || '');
+      for (const r of body.data ?? []) map.set(r.id, { status: r.effective_status || '', daily: Number(r.daily_budget) || 0, lifetime: Number(r.lifetime_budget) || 0 });
       next = body.paging?.next;
     }
   } catch {
