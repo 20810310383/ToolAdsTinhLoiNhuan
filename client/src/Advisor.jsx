@@ -175,10 +175,10 @@ export default function Advisor() {
       {data && (
         <>
           <section className="tiles verdicts">
-            <button className="card kill" onClick={() => setVerdict('kill')}><span>⛔ Nên tắt</span><b>{s.kill}</b></button>
-            <button className="card scale" onClick={() => setVerdict('scale')}><span>🚀 Nên nuôi</span><b>{s.scale}</b></button>
-            <button className="card keep" onClick={() => setVerdict('keep')}><span>✅ Giữ</span><b>{s.keep}</b></button>
-            <button className="card warn" onClick={() => setVerdict('warn')}><span>⚠️ Có cảnh báo</span><b>{s.warn}</b></button>
+            <button className={`card kill${verdict === 'kill' ? ' on' : ''}`} onClick={() => setVerdict('kill')}><span>⛔ Nên tắt</span><b>{s.kill}</b></button>
+            <button className={`card scale${verdict === 'scale' ? ' on' : ''}`} onClick={() => setVerdict('scale')}><span>🚀 Nên nuôi</span><b>{s.scale}</b></button>
+            <button className={`card keep${verdict === 'keep' ? ' on' : ''}`} onClick={() => setVerdict('keep')}><span>✅ Giữ</span><b>{s.keep}</b></button>
+            <button className={`card warn${verdict === 'warn' ? ' on' : ''}`} onClick={() => setVerdict('warn')}><span>⚠️ Có cảnh báo</span><b>{s.warn}</b></button>
           </section>
 
           <div className="chips filter-chips">
