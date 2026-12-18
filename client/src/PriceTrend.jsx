@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, day, money } from './api.js';
+import { api, copyText, day, money } from './api.js';
 
 const STATUS = {
   ok: ['good', '✅ Trong hòa vốn'],
@@ -95,18 +95,37 @@ function Chart({ hours, breakeven, title }) {
   );
 }
 
+
+function useUsers() {
+  const [users, setUsers] = useState(null);
+  useEffect(() => { api('/users').then(setUsers).catch(() => setUsers(null)); }, []);
+  return users;
+}
+
+function UserSelect({ users, value, onChange }) {
+  if (!users) return null;
+  return (
+    <label>Người dùng
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Của tôi</option>
+        <option value="all">Tất cả người dùng</option>
+        {users.map((u) => <option key={u.id} value={u.id}>{u.name || u.username}</option>)}
+      </select>
+    </label>
+  );
+}
+
 export default function PriceTrend() {
-  const [filter, setFilter] = useState({ date: day(), productCode: '', accountId: '' });
-  const [accounts, setAccounts] = useState([]);
+  const users = useUsers();
+  const [filter, setFilter] = useState({ date: day(), productCode: '', accountId: '', userId: '' });
   const [data, setData] = useState(null);
   const [message, setMessage] = useState('');
   const set = (patch) => setFilter((f) => ({ ...f, ...patch }));
 
   const load = useCallback(async () => {
     try {
-      const [result, list] = await Promise.all([api(`/trend?${new URLSearchParams(filter)}`), api('/accounts')]);
+      const result = await api(`/trend?${new URLSearchParams(filter)}`);
       setData(result);
-      setAccounts(list);
       setMessage('');
     } catch (err) {
       setData(null);
@@ -116,12 +135,12 @@ export default function PriceTrend() {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 20000);
+    const timer = setInterval(load, 60000);
     return () => clearInterval(timer);
   }, [load]);
 
   const s = data?.stats;
-  const account = accounts.find((a) => a._id === filter.accountId)?.name || 'Tất cả tài khoản';
+  const account = (data?.accounts || []).find((a) => a.id === filter.accountId)?.name || 'Tất cả tài khoản';
   const title = `${account} - Facebook - ${filter.productCode || 'Tất cả sản phẩm'} - ${viDate(filter.date)}`;
   const [tone, label] = STATUS[s?.status || 'empty'];
   const updated = useMemo(() => (data?.updatedAt ? new Date(data.updatedAt).toLocaleTimeString('vi-VN') : '—'), [data]);
@@ -131,6 +150,7 @@ export default function PriceTrend() {
     <>
       <section className="card filters">
         <label>Ngày theo dõi<input type="date" value={filter.date} max={day()} onChange={(e) => set({ date: e.target.value })} /></label>
+        <UserSelect users={users} value={filter.userId} onChange={(v) => set({ userId: v, accountId: '', productCode: '' })} />
         <label>Mã sản phẩm
           <select value={filter.productCode} onChange={(e) => set({ productCode: e.target.value })}>
             <option value="">Tất cả</option>
@@ -140,7 +160,7 @@ export default function PriceTrend() {
         <label>Tài khoản ads
           <select value={filter.accountId} onChange={(e) => set({ accountId: e.target.value })}>
             <option value="">Tất cả</option>
-            {accounts.map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+            {(data?.accounts || []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </label>
         <label>Nền tảng<input value="Facebook" disabled /></label>
@@ -164,7 +184,7 @@ export default function PriceTrend() {
             <div className="card">
               <h3 className="trend-title">{title}</h3>
               <Chart key={chartKey} hours={data.hours} breakeven={data.breakeven} title={title} />
-              <p className="muted-line">Cập nhật lúc {updated} · tự làm mới mỗi 20 giây</p>
+              <p className="muted-line">Cập nhật lúc {updated} · tự làm mới mỗi 1 phút</p>
             </div>
             <div className="card table trend-table">
               <table>
@@ -181,6 +201,19 @@ export default function PriceTrend() {
               </table>
             </div>
           </section>
+          {data.campaigns?.length > 0 && (
+            <section className="card camp-list">
+              <h3 className="trend-title">Chiến dịch trong biểu đồ ({data.campaigns.length})</h3>
+              <ul>
+                {data.campaigns.map((c) => (
+                  <li key={`${c.account}:${c.id}`}>
+                    <span className="nm">{c.name}<small>{c.account}</small></span>
+                    <button type="button" className="id-chip" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(c.id, 'ID chiến dịch')}>ID: {c.id}</button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </>
       )}
     </>

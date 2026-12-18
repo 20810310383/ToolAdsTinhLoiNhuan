@@ -99,11 +99,20 @@ router.get('/advisor', async (req, res) => {
   res.json({ ...(await loadAdvisor({ from, to, level, accountId, onlyActive, ownerId: req.user._id })), refreshMinutes: live });
 });
 
+// Chỉ chủ web được xem người khác: userId = id một người, hoặc "all". Nhân viên luôn chỉ thấy của mình.
+const trendOwner = (req) => {
+  const u = text(req.query.userId);
+  if (req.user.role !== 'admin' || !u) return req.user._id;
+  if (u === 'all') return 'all';
+  if (!isId(u)) throw fail(400, 'Người dùng không hợp lệ');
+  return u;
+};
+
 router.get('/trend', async (req, res) => {
   const date = isDate(req.query.date) ? req.query.date : today();
   const live = config.liveMinutes || config.syncMinutes;
   const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
-  res.json({ ...(await loadTrend({ date, productCode: text(req.query.productCode), accountId, ownerId: req.user._id })), refreshMinutes: live });
+  res.json({ ...(await loadTrend({ date, productCode: text(req.query.productCode), accountId, ownerId: trendOwner(req) })), refreshMinutes: live });
 });
 
 router.get('/trend-grid', async (req, res) => {
@@ -113,7 +122,7 @@ router.get('/trend-grid', async (req, res) => {
   if (to > addDays(from, 92)) throw fail(400, 'Chọn tối đa 3 tháng');
   const live = config.liveMinutes || config.syncMinutes;
   const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
-  res.json({ ...(await loadTrendGrid({ from, to, productCode: text(req.query.productCode), accountId, ownerId: req.user._id })), refreshMinutes: live });
+  res.json({ ...(await loadTrendGrid({ from, to, productCode: text(req.query.productCode), accountId, ownerId: trendOwner(req) })), refreshMinutes: live });
 });
 
 router.get('/advisor/settings', async (req, res) => {

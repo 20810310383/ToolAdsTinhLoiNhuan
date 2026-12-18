@@ -1,5 +1,5 @@
 import { evaluate, metrics, normalizeSettings } from './advisor.js';
-import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, PriceSnapshot, Product } from './models.js';
+import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, PriceSnapshot, Product, User } from './models.js';
 import { buildReport, detectProduct } from './report.js';
 import { buildTrend } from './trend.js';
 
@@ -120,29 +120,62 @@ export async function loadAdvisor({ from, to, level = 'campaign', ownerId, accou
   return { level, settings, summary, totals: { ...totals, ...metrics(totals) }, rows };
 }
 
+/**
+ * Phạm vi dữ liệu giá số: `ownerId` là một người dùng, hoặc "all" (chỉ chủ web được truyền) để xem mọi người.
+ * Trả về tài khoản ads, và hàm tra mã sản phẩm / hòa vốn theo đúng chủ của tài khoản.
+ */
+async function trendScope(ownerId, accountId) {
+  if (!ownerId) throw new Error('Thiếu người dùng');
+  const all = ownerId === 'all';
+  const accounts = (await AdAccount.find(all ? {} : { owner: ownerId }).lean())
+    .filter((a) => !accountId || String(a._id) === accountId);
+  const [products, users] = await Promise.all([
+    Product.find(all ? {} : { owner: ownerId }).lean(),
+    all ? User.find({}, 'username name').lean() : [],
+  ]);
+  const codesBy = new Map();
+  const breakevenBy = new Map();
+  for (const p of products) {
+    const o = String(p.owner);
+    if (!codesBy.has(o)) codesBy.set(o, []);
+    codesBy.get(o).push(p.code);
+    breakevenBy.set(`${o}|${p.code}`, p.breakeven);
+  }
+  const names = new Map(users.map((u) => [String(u._id), u.name || u.username]));
+  return {
+    accounts,
+    codes: [...new Set(products.map((p) => p.code))].sort(),
+    codesOf: (account) => codesBy.get(String(account.owner)) ?? [],
+    breakevenOf: (account, code) => breakevenBy.get(`${account.owner}|${code}`) ?? null,
+    ownerName: (account) => names.get(String(account.owner)) ?? '',
+  };
+}
+
 /** Biến động giá số theo giờ của một mã sản phẩm trong một ngày (từ các ảnh chụp lũy kế). */
 export async function loadTrend({ date, productCode, accountId, ownerId }) {
-  if (!ownerId) throw new Error('Thiếu người dùng');
-  const accounts = (await AdAccount.find({ owner: ownerId }).lean())
-    .filter((a) => !accountId || String(a._id) === accountId);
+  const scope = await trendScope(ownerId, accountId);
+  const { accounts } = scope;
   const byId = new Map(accounts.map((a) => [String(a._id), a]));
-  const [snaps, campaigns, products] = await Promise.all([
-    PriceSnapshot.find({ account: { $in: accounts.map((a) => a._id) }, date }).lean(),
-    Campaign.find({ account: { $in: accounts.map((a) => a._id) } }).lean(),
-    Product.find({ owner: ownerId }).lean(),
+  const ids = accounts.map((a) => a._id);
+  const [snaps, campaigns] = await Promise.all([
+    PriceSnapshot.find({ account: { $in: ids }, date }).lean(),
+    Campaign.find({ account: { $in: ids } }).lean(),
   ]);
-  const campaignById = new Map(campaigns.map((c) => [c.campaignId, c]));
-  const codes = products.map((p) => p.code);
+  const campaignById = new Map(campaigns.map((c) => [`${c.account}:${c.campaignId}`, c]));
   const code = productCode || '';
-  const breakeven = products.find((p) => p.code === code)?.breakeven ?? null;
+  const breakevens = new Set(accounts.map((a) => scope.breakevenOf(a, code)).filter((v) => v != null));
+  const breakeven = code && breakevens.size === 1 ? [...breakevens][0] : null;
+  const seen = new Map();
   const rows = snaps
     .filter((s) => {
       if (!code) return true;
-      const c = campaignById.get(s.campaignId);
-      return (c?.productCode || detectProduct(c?.name ?? '', codes)) === code;
+      const c = campaignById.get(`${s.account}:${s.campaignId}`);
+      return (c?.productCode || detectProduct(c?.name ?? '', scope.codesOf(byId.get(String(s.account))))) === code;
     })
     .map((s) => {
       const account = byId.get(String(s.account));
+      const key = `${s.account}:${s.campaignId}`;
+      if (!seen.has(key)) seen.set(key, { id: String(s.campaignId), name: campaignById.get(key)?.name || String(s.campaignId), account: account.name });
       return {
         campaignId: `${s.account}:${s.campaignId}`,
         hour: s.hour,
@@ -151,33 +184,35 @@ export async function loadTrend({ date, productCode, accountId, ownerId }) {
       };
     });
   const updatedAt = snaps.reduce((m, s) => (s.syncedAt > m ? s.syncedAt : m), 0) || null;
-  return { date, productCode: code, products: codes, updatedAt, ...buildTrend(rows, breakeven) };
+  return {
+    date, productCode: code, products: scope.codes, updatedAt,
+    accounts: accounts.map((a) => ({ id: String(a._id), name: a.name })),
+    campaigns: [...seen.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    ...buildTrend(rows, breakeven),
+  };
 }
 
 /** Ma trận giá số theo giờ: mỗi dòng = (ngày, tài khoản, mã sản phẩm), 24 cột giờ. */
 export async function loadTrendGrid({ from, to, productCode, accountId, ownerId }) {
-  if (!ownerId) throw new Error('Thiếu người dùng');
-  const accounts = (await AdAccount.find({ owner: ownerId }).lean())
-    .filter((a) => !accountId || String(a._id) === accountId);
+  const scope = await trendScope(ownerId, accountId);
+  const { accounts } = scope;
   const ids = accounts.map((a) => a._id);
   const byId = new Map(accounts.map((a) => [String(a._id), a]));
-  const [snaps, campaigns, products] = await Promise.all([
+  const [snaps, campaigns] = await Promise.all([
     PriceSnapshot.find({ account: { $in: ids }, date: { $gte: from, $lte: to } }).lean(),
     Campaign.find({ account: { $in: ids } }).lean(),
-    Product.find({ owner: ownerId }).lean(),
   ]);
   const campaignById = new Map(campaigns.map((c) => [`${c.account}:${c.campaignId}`, c]));
-  const codes = products.map((p) => p.code);
-  const breakevens = new Map(products.map((p) => [p.code, p.breakeven]));
   const groups = new Map();
   let updatedAt = 0;
   for (const s of snaps) {
     const account = byId.get(String(s.account));
     const c = campaignById.get(`${s.account}:${s.campaignId}`);
-    const code = c?.productCode || detectProduct(c?.name ?? '', codes) || '';
+    const code = c?.productCode || detectProduct(c?.name ?? '', scope.codesOf(account)) || '';
     if (productCode && code !== productCode) continue;
     const key = `${s.date}|${s.account}|${code}`;
-    if (!groups.has(key)) groups.set(key, { date: s.date, accountId: String(s.account), account: account.name, productCode: code, rows: [] });
+    if (!groups.has(key)) groups.set(key, { date: s.date, accountId: String(s.account), account: account.name, owner: scope.ownerName(account), productCode: code, breakeven: scope.breakevenOf(account, code), rows: [], campaigns: new Map() });
+    groups.get(key).campaigns.set(String(s.campaignId), { id: String(s.campaignId), name: c?.name || String(s.campaignId) });
     groups.get(key).rows.push({
       campaignId: String(s.campaignId),
       hour: s.hour,
@@ -187,10 +222,12 @@ export async function loadTrendGrid({ from, to, productCode, accountId, ownerId 
     if (s.syncedAt > updatedAt) updatedAt = s.syncedAt;
   }
   const rows = [...groups.values()].map((g) => {
-    const breakeven = breakevens.get(g.productCode) ?? null;
-    const { hours, stats } = buildTrend(g.rows, breakeven);
-    return { date: g.date, accountId: g.accountId, account: g.account, productCode: g.productCode, breakeven, prices: hours.map((h) => h.price), stats };
+    const { hours, stats } = buildTrend(g.rows, g.breakeven);
+    return { date: g.date, accountId: g.accountId, account: g.account, owner: g.owner, productCode: g.productCode, breakeven: g.breakeven, campaigns: [...g.campaigns.values()].sort((a, b) => a.name.localeCompare(b.name)), prices: hours.map((h) => h.price), stats };
   });
-  rows.sort((a, b) => b.date.localeCompare(a.date) || a.account.localeCompare(b.account) || a.productCode.localeCompare(b.productCode));
-  return { from, to, products: codes, updatedAt: updatedAt || null, rows };
+  rows.sort((a, b) => b.date.localeCompare(a.date) || a.owner.localeCompare(b.owner) || a.account.localeCompare(b.account) || a.productCode.localeCompare(b.productCode));
+  return {
+    from, to, products: scope.codes, updatedAt: updatedAt || null, rows,
+    accounts: accounts.map((a) => ({ id: String(a._id), name: a.name })),
+  };
 }

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, day, money } from './api.js';
+import { api, copyText, day, money } from './api.js';
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const hh = (h) => `${String(h).padStart(2, '0')}h`;
 const viDate = (d) => d.split('-').reverse().join('/');
-const PAGE = 30;
 const nowHour = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', hour12: false }).format(new Date())) % 24;
 
 // Màu ô theo giá số so với hòa vốn: xanh (đạt) → vàng (vượt ≤15%) → đỏ (vượt hơn).
@@ -14,23 +13,46 @@ function tone(price, breakeven) {
   if (price <= breakeven) return 'ok';
   return price <= breakeven * 1.15 ? 'warn' : 'over';
 }
+const rowKey = (r) => `${r.date}|${r.accountId}|${r.productCode}`;
 const short = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1).replace('.', ',')}k` : String(Math.round(n)));
 
+
+// Chỉ admin gọi được /users: lỗi quyền => không hiện ô chọn người dùng.
+function useUsers() {
+  const [users, setUsers] = useState(null);
+  useEffect(() => { api('/users').then(setUsers).catch(() => setUsers(null)); }, []);
+  return users;
+}
+
+function UserSelect({ users, value, onChange }) {
+  if (!users) return null;
+  return (
+    <label>Người dùng
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Của tôi</option>
+        <option value="all">Tất cả người dùng</option>
+        {users.map((u) => <option key={u.id} value={u.id}>{u.name || u.username}</option>)}
+      </select>
+    </label>
+  );
+}
+
 export default function PriceGrid() {
-  const [filter, setFilter] = useState({ from: day(-6), to: day(), productCode: '', accountId: '' });
+  const users = useUsers();
+  const [filter, setFilter] = useState({ from: day(-6), to: day(), productCode: '', accountId: '', userId: '' });
   const [status, setStatus] = useState('');
   const [compact, setCompact] = useState(true);
   const [page, setPage] = useState(1);
-  const [accounts, setAccounts] = useState([]);
-  const [data, setData] = useState(null);
+    const [data, setData] = useState(null);
   const [message, setMessage] = useState('');
+  const [size, setSize] = useState(30);
+  const [open, setOpen] = useState(null);
   const set = (patch) => { setFilter((f) => ({ ...f, ...patch })); setPage(1); };
 
   const load = useCallback(async () => {
     try {
-      const [result, list] = await Promise.all([api(`/trend-grid?${new URLSearchParams(filter)}`), api('/accounts')]);
+      const result = await api(`/trend-grid?${new URLSearchParams(filter)}`);
       setData(result);
-      setAccounts(list);
       setMessage('');
     } catch (err) {
       setData(null);
@@ -40,7 +62,7 @@ export default function PriceGrid() {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 20000);
+    const timer = setInterval(load, 60000);
     return () => clearInterval(timer);
   }, [load]);
 
@@ -50,9 +72,9 @@ export default function PriceGrid() {
     for (const r of data?.rows || []) if (r.stats.status in c) c[r.stats.status]++;
     return c;
   }, [data]);
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+  const pages = Math.max(1, Math.ceil(rows.length / size));
   const current = Math.min(page, pages);
-  const shown = rows.slice((current - 1) * PAGE, current * PAGE);
+  const shown = rows.slice((current - 1) * size, current * size);
   const updated = data?.updatedAt ? new Date(data.updatedAt).toLocaleTimeString('vi-VN') : '—';
   const hourNow = nowHour();
   const today = day();
@@ -63,10 +85,11 @@ export default function PriceGrid() {
       <section className="card filters">
         <label>Từ ngày<input type="date" value={filter.from} max={filter.to} onChange={(e) => set({ from: e.target.value })} /></label>
         <label>Đến ngày<input type="date" value={filter.to} min={filter.from} max={today} onChange={(e) => set({ to: e.target.value })} /></label>
+        <UserSelect users={users} value={filter.userId} onChange={(v) => set({ userId: v, accountId: '', productCode: '' })} />
         <label>Tài khoản ads
           <select value={filter.accountId} onChange={(e) => set({ accountId: e.target.value })}>
             <option value="">Tất cả tài khoản</option>
-            {accounts.map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+            {(data?.accounts || []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </label>
         <label>Mã sản phẩm
@@ -111,7 +134,7 @@ export default function PriceGrid() {
               <thead>
                 <tr>
                   <th className="s1">Ngày</th>
-                  <th className="s2">Tài khoản</th>
+                  <th className="s2">{filter.userId === 'all' ? 'Người dùng · Tài khoản' : 'Tài khoản'}</th>
                   <th className="s3">Mã SP</th>
                   <th className="num">Hòa vốn</th>
                   {HOURS.map((h) => <th key={h} className={`h ${filter.to === today && h === hourNow ? 'now' : ''}`}>{hh(h)}</th>)}
@@ -124,10 +147,10 @@ export default function PriceGrid() {
                   const newDay = !prev || prev.date !== r.date;
                   const latest = r.stats.latest;
                   return (
-                    <tr key={`${r.date}|${r.accountId}|${r.productCode}`} className={newDay ? 'day-start' : ''}>
+                    <tr key={rowKey(r)} className={newDay ? 'day-start' : ''}>
                       <td className="s1">{newDay ? <b>{viDate(r.date)}</b> : ''}</td>
-                      <td className="s2">{r.account}</td>
-                      <td className="s3"><span className="code">{r.productCode || '—'}</span></td>
+                      <td className="s2">{filter.userId === 'all' && r.owner ? `${r.owner} · ${r.account}` : r.account}</td>
+                      <td className="s3"><span className="code">{r.productCode || '—'}</span>{rowKey(r) === open && <div className="camp-ids">{r.campaigns.map((c) => <span key={c.id} title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(c.id, 'ID chiến dịch')}>{c.name}<small>ID: {c.id}</small></span>)}</div>}{r.campaigns?.length > 0 && <button type="button" className="camp-toggle" onClick={() => setOpen(rowKey(r) === open ? null : rowKey(r))}>{rowKey(r) === open ? 'Ẩn' : `${r.campaigns.length} chiến dịch`}</button>}</td>
                       <td className="num be">{r.breakeven == null ? '—' : money(r.breakeven)}</td>
                       {r.prices.map((p, h) => (
                         <td key={h} className={`c ${tone(p, r.breakeven)} ${r.date === today && h === hourNow ? 'now' : ''}`}
@@ -145,7 +168,12 @@ export default function PriceGrid() {
           </div>
 
           <div className="grid-foot">
-            <span className="muted-line">Cập nhật lúc {updated} · tự làm mới mỗi 20 giây · rê chuột vào ô để xem chi tiết</span>
+            <span className="muted-line">Cập nhật lúc {updated} · tự làm mới mỗi 1 phút · rê chuột vào ô để xem chi tiết</span>
+            <span className="pager">
+              <select value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }} aria-label="Số dòng mỗi trang">
+                {[20, 30, 50, 100].map((n) => <option key={n} value={n}>{n} dòng/trang</option>)}
+              </select>
+            </span>
             {pages > 1 && (
               <span className="pager">
                 <button type="button" disabled={current <= 1} onClick={() => setPage(current - 1)}>‹</button>

@@ -54,14 +54,14 @@ function Login({ onDone }) {
 
 export default function App() {
   const [me, setMe] = useState(undefined);
-  const [tab, setTab] = useState(null);
+  const [tab, setTab] = useState(() => { try { return localStorage.getItem("adsTab") || null; } catch { return null; } });
   const [menu, setMenu] = useState(false);
   // Lần đầu vào: chưa nhập đủ key thì mở "Cài đặt", đủ rồi thì mở "Báo cáo"
   const load = () => api('/me').then((m) => {
     setMe(m);
     setTab((t) => t ?? (m.sheet && (m.hasToken || m.token) ? 'report' : 'setup'));
   }, () => setMe(null));
-  const signOut = () => { setTab(null); setMe(null); };
+  const signOut = () => { try { localStorage.removeItem("adsTab"); } catch {} setTab(null); setMe(null); };
   useEffect(() => { load(); }, []);
 
   if (me === undefined) return null;
@@ -69,7 +69,7 @@ export default function App() {
 
   const tabs = TABS.filter((t) => !t[3] || me.role === 'admin');
   const [current, title, Page, , about] = tabs.find((t) => t[0] === tab) ?? tabs[0];
-  const open = (key) => { setTab(key); setMenu(false); window.scrollTo({ top: 0, behavior: 'instant' }); };
+  const open = (key) => { try { localStorage.setItem("adsTab", key); } catch {} setTab(key); setMenu(false); window.scrollTo({ top: 0, behavior: 'instant' }); };
 
   async function changePassword() {
     const password = window.prompt('Mật khẩu mới (ít nhất 8 ký tự):');
