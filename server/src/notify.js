@@ -6,6 +6,10 @@ import { decrypt } from './secret.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('vi-VN');
 const money = (n) => `${fmt(n)}đ`;
+// Telegram parse_mode HTML: chỉ cần escape 3 ký tự này.
+const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const b = (t) => `<b>${esc(t)}</b>`;
+const LINE = '━━━━━━━━━━━━━━';
 const signed = (n) => `${n >= 0 ? '+' : '−'}${money(Math.abs(n))}`;
 
 export const vnHour = (now = new Date()) =>
@@ -45,11 +49,11 @@ export function leadMessages(rows, prev, date, codes = []) {
     const leads = same.reduce((s, r) => s + r.leads, 0);
     const breakeven = same.find((r) => r.breakeven != null)?.breakeven ?? null;
     const price = leads ? Math.round(spend / leads) : null;
-    const lines = [`🎯 +${g.added} lead · Mã ${code || '(chưa gắn mã)'}`, `Nhóm QC: ${g.sets.slice(0, 5).join(', ')}${g.sets.length > 5 ? ` … (+${g.sets.length - 5} nhóm)` : ''}`];
-    let today = `Hôm nay: ${leads} lead, chi ${money(spend)}`;
-    if (price != null) today += `, giá số ${money(price)}`;
-    lines.push(today);
-    if (breakeven != null && price != null) lines.push(`Hòa vốn ${money(breakeven)} → ${price <= breakeven ? 'lãi' : 'lỗ'} ${money(Math.abs(breakeven - price))}/lead`);
+    const lines = [`🎯 ${b(`+${g.added} lead · Mã ${code || '(chưa gắn mã)'}`)}`, LINE, '📢 Nhóm quảng cáo:', ...g.sets.slice(0, 5).map((x) => `   • ${esc(x)}`)];
+    if (g.sets.length > 5) lines.push(`   … và ${g.sets.length - 5} nhóm khác`);
+    lines.push('', `📈 Hôm nay: ${b(`${leads} lead`)} · chi ${b(money(spend))}`);
+    if (price != null) lines.push(`💰 Giá số: ${b(money(price))}`);
+    if (breakeven != null && price != null) lines.push(`🎚 Hòa vốn: ${money(breakeven)} → ${price <= breakeven ? '✅ lãi' : '🔻 lỗ'} ${b(`${money(Math.abs(breakeven - price))}/lead`)}`);
     messages.push(lines.join('\n'));
   }
   return { messages, next };
@@ -81,13 +85,40 @@ export function overMessages(rows, prev, date, codes = [], nowMs = Date.now()) {
     if (price > breakeven) {
       if (was && nowMs - was < OVER_REPEAT_MS) continue;
       at[code] = nowMs;
-      messages.push([`⚠️ Giá số vượt hòa vốn · Mã ${label}`, `Giá số ${money(price)} > hòa vốn ${money(breakeven)} (vượt ${money(price - breakeven)}/lead)`, `Hôm nay: ${leads} lead, chi ${money(spend)}, lỗ khoảng ${money(Math.round((price - breakeven) * leads))}`].join('\n'));
+      messages.push([`⚠️ ${b(`Giá số vượt hòa vốn · Mã ${label}`)}`, LINE, `💰 Giá số: ${b(money(price))}`, `🎚 Hòa vốn: ${money(breakeven)}`, `🔻 Vượt: ${b(`${money(price - breakeven)}/lead`)}`, '', `📈 Hôm nay: ${leads} lead · chi ${money(spend)}`, `💸 Lỗ khoảng: ${b(money(Math.round((price - breakeven) * leads)))}`].join('\n'));
     } else if (was) {
       delete at[code];
-      messages.push(`✅ Giá số đã về dưới hòa vốn · Mã ${label}\nGiá số ${money(price)} ≤ hòa vốn ${money(breakeven)}`);
+      messages.push([`✅ ${b(`Giá số đã về dưới hòa vốn · Mã ${label}`)}`, LINE, `💰 Giá số: ${b(money(price))}`, `🎚 Hòa vốn: ${money(breakeven)}`].join('\n'));
     }
   }
   return { messages, next };
+}
+
+const NOLEAD_MIN_SPEND = 100000; // mã chưa có hòa vốn: chi từ 100.000đ mà 0 lead thì báo
+
+/**
+ * Nhóm quảng cáo hôm nay đã chi từ mức hòa vốn của mã (hoặc 100.000đ nếu chưa có) mà chưa ra lead nào.
+ * `prev` là { date, ids: { a_<adsetId>: true } } hoặc null. Mỗi nhóm chỉ báo một lần trong ngày.
+ */
+export function noLeadMessages(rows, prev, date, codes = []) {
+  const ids = prev && prev.date === date ? { ...prev.ids } : {};
+  const byCode = new Map();
+  for (const r of rows) {
+    if (r.leads > 0 || ids[keyOf(r)]) continue;
+    if (codes.length && !codes.includes(r.code)) continue;
+    if (r.spend < (r.breakeven ?? NOLEAD_MIN_SPEND)) continue;
+    ids[keyOf(r)] = true;
+    if (!byCode.has(r.code)) byCode.set(r.code, []);
+    byCode.get(r.code).push(r);
+  }
+  const messages = [];
+  for (const [code, list] of byCode) {
+    const total = list.reduce((s, r) => s + r.spend, 0);
+    const shown = list.slice(0, 5).map((r) => `   • ${esc(r.name)}: chi ${b(money(r.spend))}`);
+    if (list.length > 5) shown.push(`   … và ${list.length - 5} nhóm khác`);
+    messages.push([`💸 ${b(`Chi tiêu chưa ra lead · Mã ${code || '(chưa gắn mã)'}`)}`, LINE, '📢 Nhóm quảng cáo:', ...shown, '', `💰 Tổng đã chi: ${b(money(total))} · 0 lead hôm nay`, '👉 Nên kiểm tra hoặc tắt các nhóm này.'].join('\n'));
+  }
+  return { messages, next: { date, ids } };
 }
 
 /** Tóm tắt cuối ngày từ bảng Care (theo mã) và bảng nhóm quảng cáo. */
@@ -96,16 +127,16 @@ export function summaryMessage(date, careRows, adsetRows) {
   const leads = careRows.reduce((s, r) => s + r.leads, 0);
   const profit = careRows.reduce((s, r) => s + (r.profit ?? 0), 0);
   const known = careRows.some((r) => r.profit != null);
-  const lines = [`📊 Tóm tắt ${date}`, `Chi tiêu ${money(spend)} · ${leads} lead${leads ? ` · giá số ${money(spend / leads)}` : ''}`];
-  if (known) lines.push(`${profit >= 0 ? '✅ Lãi' : '🔻 Lỗ'} ${money(Math.abs(profit))} (các mã đã có hòa vốn)`);
+  const lines = [`📊 ${b(`Tóm tắt ngày ${date}`)}`, LINE, `💸 Chi tiêu: ${b(money(spend))}`, `🎯 Lead: ${b(leads)}${leads ? ` · giá số ${money(spend / leads)}` : ''}`];
+  if (known) lines.push(`${profit >= 0 ? '✅ Lãi' : '🔻 Lỗ'}: ${b(money(Math.abs(profit)))} (các mã đã có hòa vốn)`);
   const scored = adsetRows.filter((r) => r.breakeven != null && r.spend > 0)
     .map((r) => ({ name: r.name, code: r.code, profit: Math.round(r.breakeven * r.leads - r.spend) }));
   const top = [...scored].filter((x) => x.profit > 0).sort((a, b) => b.profit - a.profit).slice(0, 3);
   const bad = [...scored].filter((x) => x.profit < 0).sort((a, b) => a.profit - b.profit).slice(0, 3);
-  const row = (x) => `• ${x.code || '?'} · ${x.name}: ${signed(x.profit)}`;
-  if (top.length) lines.push('', 'Top lãi:', ...top.map(row));
-  if (bad.length) lines.push('', 'Top lỗ:', ...bad.map(row));
-  if (!careRows.length) lines.push('Hôm nay chưa có số liệu.');
+  const row = (x) => `   • ${esc(x.code || '?')} · ${esc(x.name)}: ${b(signed(x.profit))}`;
+  if (top.length) lines.push('', '🏆 Top lãi:', ...top.map(row));
+  if (bad.length) lines.push('', '⚠️ Top lỗ:', ...bad.map(row));
+  if (!careRows.length) lines.push('', 'Hôm nay chưa có số liệu.');
   return lines.join('\n');
 }
 
@@ -113,11 +144,11 @@ export function summaryMessage(date, careRows, adsetRows) {
 export const vnStamp = (now = new Date()) => new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric', hour12: false }).format(now);
 
 export async function sendTelegram(token, chatId, text) {
-  text = `${text}\n\n🕐 ${vnStamp()}`;
+  text = `${text}\n\n🕐 <i>${vnStamp()}</i>`;
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
+    body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }),
     signal: AbortSignal.timeout(15000),
   });
   const body = await res.json().catch(() => ({}));
@@ -150,6 +181,11 @@ export async function runNotifications(now = new Date()) {
         const o = overMessages(rows, state.overDate === date ? { date, at: state.over } : null, date, u.tgCodes || [], now.getTime());
         for (const m of o.messages) await sendTelegram(token, u.tgChatId, m);
         patch.overDate = date; patch.over = o.next.at;
+      }
+      if (u.tgAlertNoLead !== false && !quiet) {
+        const n = noLeadMessages(rows, state.noLeadDate === date ? { date, ids: state.noLead } : null, date, u.tgCodes || []);
+        for (const m of n.messages) await sendTelegram(token, u.tgChatId, m);
+        patch.noLeadDate = date; patch.noLead = n.next.ids;
       }
       const sh = u.tgSummaryHour;
       if (sh != null && sh >= 0 && hour >= sh && state.summaryDate !== date) {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inQuiet, leadMessages, overMessages, summaryMessage } from '../src/notify.js';
+import { inQuiet, leadMessages, noLeadMessages, overMessages, summaryMessage } from '../src/notify.js';
 
 const row = (adsetId, leads, extra = {}) => ({ adsetId, name: `N${adsetId}`, code: 'K255', spend: leads * 40000, leads, breakeven: 55000, ...extra });
 
@@ -59,4 +59,14 @@ test('giá số vượt: bỏ qua khi dưới 2 lead, thiếu hòa vốn hoặc 
   assert.equal(overMessages([row('1', 1, { spend: 90000 })], null, 'd').messages.length, 0);
   assert.equal(overMessages([row('1', 3, { spend: 300000, breakeven: null })], null, 'd').messages.length, 0);
   assert.equal(overMessages([row('1', 3, { spend: 300000 })], null, 'd', ['K999']).messages.length, 0);
+});
+
+test('chi tiêu chưa ra lead: báo một lần mỗi nhóm, bỏ qua nhóm đã có lead hoặc chi ít', () => {
+  const rows = [row('1', 0, { spend: 60000 }), row('2', 0, { spend: 20000 }), row('3', 2, { spend: 90000 }), row('4', 0, { spend: 150000, breakeven: null, code: 'X' })];
+  const a = noLeadMessages(rows, null, 'd');
+  assert.equal(a.messages.length, 2);
+  assert.match(a.messages[0], /chưa ra lead · Mã K255/);
+  assert.match(a.messages[1], /Mã X/);
+  assert.equal(noLeadMessages(rows, a.next, 'd').messages.length, 0);
+  assert.equal(noLeadMessages(rows, null, 'd', ['K999']).messages.length, 0);
 });

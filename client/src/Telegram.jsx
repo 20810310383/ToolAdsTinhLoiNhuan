@@ -17,7 +17,7 @@ export default function Telegram() {
       setHasToken(t.hasToken);
       setForm({
         token: '', chatId: t.chatId || '', enabled: !!t.enabled, codes: t.codes || [],
-        quietFrom: t.quietFrom ?? '', quietTo: t.quietTo ?? '', summaryHour: t.summaryHour ?? 22, alertOver: t.alertOver !== false,
+        quietFrom: t.quietFrom ?? '', quietTo: t.quietTo ?? '', summaryHour: t.summaryHour ?? 22, alertOver: t.alertOver !== false, alertNoLead: t.alertNoLead !== false,
       });
     }).catch((e) => { setBad(true); setMessage(e.message); });
   }
@@ -32,7 +32,7 @@ export default function Telegram() {
     token: form.token.trim(), chatId: form.chatId.trim(), enabled: form.enabled, codes: form.codes,
     quietFrom: form.quietFrom === '' ? null : Number(form.quietFrom),
     quietTo: form.quietTo === '' ? null : Number(form.quietTo),
-    summaryHour: Number(form.summaryHour), alertOver: form.alertOver,
+    summaryHour: Number(form.summaryHour), alertOver: form.alertOver, alertNoLead: form.alertNoLead,
   });
   async function run(name, job) {
     setBusy(name); setMessage(''); setBad(false);
@@ -95,6 +95,10 @@ export default function Telegram() {
         <label className="tg-code tg-on">
           <input type="checkbox" checked={form.alertOver} onChange={(e) => setForm((f) => ({ ...f, alertOver: e.target.checked }))} />
           Cảnh báo khi giá số hôm nay vượt hòa vốn (từ 2 lead, nhắc lại sau 3 giờ nếu còn vượt)
+        </label>
+        <label className="tg-code tg-on">
+          <input type="checkbox" checked={form.alertNoLead} onChange={(e) => setForm((f) => ({ ...f, alertNoLead: e.target.checked }))} />
+          Cảnh báo nhóm quảng cáo đã chi bằng mức hòa vốn (hoặc 100.000đ nếu chưa có) mà chưa ra lead
         </label>
         <label className="tg-code tg-on">
           <input type="checkbox" checked={form.enabled} onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))} />

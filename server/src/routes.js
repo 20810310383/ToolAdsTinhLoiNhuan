@@ -89,7 +89,7 @@ router.get('/me/telegram', (req, res) => {
   const u = req.user;
   res.json({
     hasToken: Boolean(u.tgToken), chatId: u.tgChatId || '', enabled: Boolean(u.tgEnabled), codes: u.tgCodes || [],
-    quietFrom: u.tgQuietFrom ?? null, quietTo: u.tgQuietTo ?? null, summaryHour: u.tgSummaryHour ?? 22, alertOver: u.tgAlertOver !== false,
+    quietFrom: u.tgQuietFrom ?? null, quietTo: u.tgQuietTo ?? null, summaryHour: u.tgSummaryHour ?? 22, alertOver: u.tgAlertOver !== false, alertNoLead: u.tgAlertNoLead !== false,
   });
 });
 
@@ -112,6 +112,7 @@ router.put('/me/telegram', async (req, res) => {
   const sh = b.summaryHour === -1 || b.summaryHour === '-1' ? -1 : hourOrNull(b.summaryHour);
   u.tgSummaryHour = sh ?? -1;
   u.tgAlertOver = b.alertOver !== false;
+  u.tgAlertNoLead = b.alertNoLead !== false;
   u.tgEnabled = Boolean(b.enabled) && Boolean(u.tgToken) && Boolean(u.tgChatId);
   // Bật lại thì ghi mốc mới, không báo dồn lead cũ.
   u.tgState = {};
@@ -123,7 +124,7 @@ router.post('/me/telegram/test', async (req, res) => {
   const u = req.user;
   if (!u.tgToken || !u.tgChatId) throw fail(400, 'Hãy lưu token bot và Chat ID trước');
   try {
-    await sendTelegram(decrypt(u.tgToken, config.jwtSecret), u.tgChatId, `✅ Đã kết nối thành công.\nBạn sẽ nhận thông báo lead mới của ${u.name || u.username} tại đây.`);
+    await sendTelegram(decrypt(u.tgToken, config.jwtSecret), u.tgChatId, `✅ <b>Đã kết nối thành công</b>\n━━━━━━━━━━━━━━\nBạn sẽ nhận thông báo lead mới của <b>${String(u.name || u.username).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</b> tại đây.`);
   } catch (err) {
     throw fail(400, `Telegram báo lỗi: ${String(err.message).replace(/bot\d+:[\w-]+/g, 'bot***')}`);
   }

@@ -21,6 +21,7 @@ export const User = model('User', new Schema({
   tgCodes: { type: [String], default: [] },
   tgQuietFrom: { type: Number, default: null },
   tgQuietTo: { type: Number, default: null },
+  tgAlertNoLead: { type: Boolean, default: true },
   tgAlertOver: { type: Boolean, default: true },
   tgSummaryHour: { type: Number, default: 22 },
   tgState: { type: Schema.Types.Mixed, default: {} },
