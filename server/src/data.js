@@ -27,8 +27,6 @@ export async function loadReport({ from, to, group, ownerId, accountId }) {
       date: s.date,
       campaignId: s.campaignId,
       campaignName: campaign?.name || s.campaignId,
-      budget: campaign?.budget || 0,
-      budgetType: campaign?.budgetType || '',
       account: account.name,
       productCode: code,
       breakeven: breakeven.get(code) ?? null,
@@ -52,6 +50,7 @@ export async function loadAdvisor({ from, to, level = 'campaign', ownerId, accou
     .filter((a) => !accountId || String(a._id) === accountId);
   const byId = new Map(accounts.map((a) => [String(a._id), a]));
   const ids = accounts.map((a) => a._id);
+  const days = Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1);
   const range = { account: { $in: ids }, date: { $gte: from, $lte: to } };
 
   const [stats, campaigns, adsets, products, settings] = await Promise.all([
@@ -79,6 +78,7 @@ export async function loadAdvisor({ from, to, level = 'campaign', ownerId, accou
         id: key,
         name: own?.name || key,
         campaignName: campaign?.name || s.campaignId,
+        campaignId: s.campaignId,
         account: account.name,
         status: own?.status || '',
         budget: own?.budget || 0,
@@ -101,7 +101,7 @@ export async function loadAdvisor({ from, to, level = 'campaign', ownerId, accou
   let rows = [...groups.values()].map((g) => {
     const frequency = g.impressions > 0 ? g.freqWeighted / g.impressions : 0;
     const profit = g.breakeven === null ? null : g.breakeven * g.leads - g.spend;
-    const row = { ...g, frequency, profit };
+    const row = { ...g, frequency, profit, days };
     delete row.freqWeighted;
     const result = evaluate(row, settings);
     return { ...row, ...result };

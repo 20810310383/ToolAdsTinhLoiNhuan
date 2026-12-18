@@ -79,8 +79,6 @@ export function buildReport(facts, group = 'daily') {
       if (group === 'daily' || group === 'campaign') {
         row.campaign = f.campaignName;
         row.campaignId = f.campaignId;
-        row.budget = f.budget || 0;
-        row.budgetType = f.budgetType || '';
       }
       if (group !== 'day') {
         row.product = f.productCode;

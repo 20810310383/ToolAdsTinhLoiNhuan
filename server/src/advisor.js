@@ -11,6 +11,7 @@ export const SETTING_FIELDS = {
   minCtr: { def: 0.8, min: 0, max: 100 },
   maxFrequency: { def: 3, min: 0, max: 100 },
   maxCpm: { def: 0, min: 0, max: 1e9 },
+  budgetKillPct: { def: 80, min: 0, max: 100 },
 };
 
 export const DEFAULT_SETTINGS = Object.fromEntries(Object.entries(SETTING_FIELDS).map(([k, v]) => [k, v.def]));
@@ -45,6 +46,12 @@ export function metrics({ spend = 0, leads = 0, impressions = 0, clicks = 0, fre
  * verdict: kill (tắt) | scale (nuôi/tăng ngân sách) | keep (giữ) | watch (chưa đủ dữ liệu) | unknown (thiếu giá hòa vốn).
  * flags: các cảnh báo kèm theo, độc lập với verdict: lowCtr, highFrequency, highCpm, highCpl.
  */
+/** Chi tiêu trung bình mỗi ngày đã chạm ngưỡng % của ngân sách ngày (chỉ xét ngân sách theo ngày). */
+function nearBudget(row, s) {
+  if (!(s.budgetKillPct > 0) || row.budgetType !== 'daily' || !(row.budget > 0)) return false;
+  return row.spend / (row.days || 1) >= (row.budget * s.budgetKillPct) / 100;
+}
+
 export function evaluate(row, settings = DEFAULT_SETTINGS) {
   const s = { ...DEFAULT_SETTINGS, ...settings };
   const m = metrics(row);
@@ -64,6 +71,9 @@ export function evaluate(row, settings = DEFAULT_SETTINGS) {
   } else if (leads === 0 && spend >= s.killSpend) {
     verdict = 'kill';
     reasons.push('Đã tiêu đủ ngân sách mà chưa có khách nào');
+  } else if (nearBudget(row, s) && (leads === 0 || (row.profit !== null && row.profit !== undefined && row.profit < 0))) {
+    verdict = 'kill';
+    reasons.push(`Đã tiêu gần hết ngân sách ngày (${Math.round(((row.spend / (row.days || 1)) / row.budget) * 100)}%) mà chưa có lãi`);
   } else if (row.profit === null || row.profit === undefined) {
     if (s.maxCostPerLead > 0 && m.costPerLead !== null) {
       verdict = m.costPerLead > s.maxCostPerLead ? 'kill' : 'keep';

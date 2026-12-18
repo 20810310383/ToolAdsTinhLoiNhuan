@@ -43,3 +43,11 @@ test('normalizeSettings chặn giá trị sai', () => {
   assert.equal(s.killLossPct, 100);
   assert.equal(s.minCtr, 1.5);
 });
+
+test('đề xuất tắt khi tiêu gần hết ngân sách ngày mà chưa lãi', () => {
+  const base = { spend: 400000, leads: 2, impressions: 0, clicks: 0, frequency: 0, profit: -50000, budget: 250000, budgetType: 'daily', days: 2 };
+  assert.equal(evaluate({ ...base, profit: -20000 }, { ...DEFAULT_SETTINGS, killLossPct: 90 }).verdict, 'kill');
+  assert.notEqual(evaluate({ ...base, spend: 200000, profit: -1000 }, { ...DEFAULT_SETTINGS, killLossPct: 90 }).verdict, 'kill');
+  assert.notEqual(evaluate({ ...base, profit: 50000 }).verdict, 'kill');
+  assert.notEqual(evaluate({ ...base, profit: -20000 }, { ...DEFAULT_SETTINGS, killLossPct: 90, budgetKillPct: 0 }).verdict, 'kill');
+});

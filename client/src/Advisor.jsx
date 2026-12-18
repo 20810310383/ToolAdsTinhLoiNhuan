@@ -23,6 +23,7 @@ const FIELDS = [
     ['killSpend', 'Tiêu bao nhiêu mà chưa có số thì tắt', 'đ', 'Đã tiêu từng này mà 0 lead thì nên tắt.'],
     ['killLossPct', 'Lỗ quá bao nhiêu % thì tắt', '%', 'Lỗ so với chi tiêu. Ví dụ 30 nghĩa là tiêu 100k mà lỗ từ 30k trở lên thì tắt.'],
     ['maxCostPerLead', 'Giá mỗi số tối đa', 'đ', 'Cảnh báo khi giá số vượt mức này. Để 0 là không dùng.'],
+    ['budgetKillPct', 'Tiêu tới bao nhiêu % ngân sách ngày thì tắt', '%', 'Chỉ áp dụng khi chưa lãi (0 lead hoặc đang lỗ) và ngân sách đặt theo ngày. Ví dụ 80 nghĩa là tiêu từ 80% ngân sách ngày mà chưa lãi thì đề xuất tắt. Để 0 là không dùng.'],
   ]],
   ['Khi nào nên nuôi', [
     ['scaleRoiPct', 'Lãi tối thiểu để nuôi', '%', 'Lãi so với chi tiêu. Ví dụ 30 nghĩa là tiêu 100k lãi từ 30k trở lên.'],
@@ -221,6 +222,7 @@ export default function Advisor() {
                   <tr key={r.id} className={`v-${r.verdict}`}>
                     <td className="name">
                       {r.name}
+                      <small className="ids">{adset ? `ID nhóm: ${r.id} · ID chiến dịch: ${r.campaignId}` : `ID: ${r.id}`}</small>
                       <small>{adset && `${r.campaignName} · `}{r.account}{r.productCode ? ` · ${r.productCode}` : ''}{r.status && r.status !== 'ACTIVE' ? ` · ${STATUS[r.status] || r.status}` : ''}</small>
                     </td>
                     <td data-label="Đề xuất" className="advice">
