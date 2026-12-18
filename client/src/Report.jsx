@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, day, money } from './api.js';
 
 const GROUPS = [['daily', 'Ngày + chiến dịch'], ['campaign', 'Chiến dịch'], ['product', 'Sản phẩm'], ['day', 'Ngày']];
@@ -24,7 +24,14 @@ export default function Report({ me, reload }) {
   const [busy, setBusy] = useState('');
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
-  const set = (patch) => { setPage(1); setFilter((f) => ({ ...f, ...patch })); };
+  const [sort, setSort] = useState({ key: '', dir: 'desc' });
+  // Bấm lần 1: giảm dần (số) / A→Z (chữ); lần 2: đảo chiều; lần 3: về thứ tự mặc định.
+  const sortBy = (key, text) => {
+    setPage(1);
+    setSort((s) => (s.key !== key ? { key, dir: text ? 'asc' : 'desc' } : s.dir === (text ? 'asc' : 'desc') ? { key, dir: text ? 'desc' : 'asc' } : { key: '', dir: 'desc' }));
+  };
+  const [picked, setPicked] = useState(() => new Set());
+  const set = (patch) => { setPage(1); setPicked(new Set()); setFilter((f) => ({ ...f, ...patch })); };
 
   const load = useCallback(async (quiet) => {
     try {
@@ -83,6 +90,54 @@ export default function Report({ me, reload }) {
   const t = data?.total;
   const pages = Math.max(1, Math.ceil((data?.rows.length || 0) / size));
   const curPage = Math.min(page, pages);
+  const sorted = useMemo(() => {
+    const rows = data?.rows || [];
+    if (!sort.key) return rows;
+    const val = (r) => (sort.key === 'updated' ? (syncByName[r.account] ? new Date(syncByName[r.account]).getTime() : null) : r[sort.key]);
+    const k = sort.dir === 'asc' ? 1 : -1;
+    return [...rows].sort((a, b) => {
+      const x = val(a), y = val(b);
+      if (x === null || x === undefined || x === '') return (y === null || y === undefined || y === '') ? 0 : 1; // ô trống luôn xuống cuối
+      if (y === null || y === undefined || y === '') return -1;
+      return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'vi', { numeric: true })) * k;
+    });
+  }, [data, sort, accounts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const keyOf = (r) => `${r.date}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
+  const pageRows = sorted.slice((curPage - 1) * size, curPage * size);
+  const chosen = sorted.filter((r) => picked.has(keyOf(r)));
+  const pageAll = pageRows.length > 0 && pageRows.every((r) => picked.has(keyOf(r)));
+  const pageSome = pageRows.some((r) => picked.has(keyOf(r)));
+  const toggle = (r) => setPicked((p) => { const n = new Set(p); const k = keyOf(r); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const togglePage = () => setPicked((p) => { const n = new Set(p); pageRows.forEach((r) => (pageAll ? n.delete(keyOf(r)) : n.add(keyOf(r)))); return n; });
+  const sel = chosen.reduce((s, r) => ({ spend: s.spend + (r.spend || 0), leads: s.leads + (r.leads || 0), profit: s.profit + (r.profit || 0), known: s.known + (r.profit === null ? 0 : 1) }), { spend: 0, leads: 0, profit: 0, known: 0 });
+  const cols = [
+    show.date && ['Ngày', (r) => viDate(r.date)], show.campaign && ['Chiến dịch', (r) => r.campaign], ['Tk fb ads', (r) => r.account],
+    show.product && ['Mã SP', (r) => r.product || ''], ['Chi tiêu', (r) => r.spend], ['Số lead', (r) => r.leads], ['Giá số', (r) => r.costPerLead],
+    ['Hòa vốn', (r) => r.breakeven], ['Lãi/lead', (r) => r.profitPerLead], ['Tổng lợi nhuận', (r) => r.profit],
+  ].filter(Boolean);
+  const grid = () => [cols.map(([h]) => h), ...chosen.map((r) => cols.map(([, f]) => { const v = f(r); return v === null || v === undefined ? '' : v; }))];
+  async function copyPicked() {
+    const text = grid().map((row) => row.map((v) => String(v).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
+    try { await navigator.clipboard.writeText(text); } catch {
+      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+    }
+    setMessage(`Đã sao chép ${chosen.length} dòng. Dán thẳng vào Excel / Google Sheet.`);
+  }
+  function csvPicked() {
+    const csv = grid().map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `bao-cao-${filter.from}_${filter.to}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+  const Th = ({ k, text, num, children }) => (
+    <th className={`sortable ${num ? 'num' : ''} ${sort.key === k ? 'sorted' : ''}`} aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" onClick={() => sortBy(k, text)} title="Bấm để sắp xếp">
+        {children}<i className="arrow">{sort.key === k ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}</i>
+      </button>
+    </th>
+  );
 
   return (
     <>
@@ -137,18 +192,20 @@ export default function Report({ me, reload }) {
             <table>
               <thead>
                 <tr>
-                  {show.date && <th>Ngày</th>}
-                  {show.campaign && <th>Chiến dịch</th>}
-                  <th>Tk fb ads</th>
-                  {show.product && <th>Mã SP</th>}
-                  <th className="num">Chi tiêu</th><th className="num">Số lead</th><th className="num">Giá số</th>
-                  <th className="num">Hòa vốn</th><th className="num">Lãi/lead</th><th className="num">Tổng lợi nhuận</th>
-                  <th>Cập nhật lúc</th>
+                  <th className="pick"><input type="checkbox" aria-label="Chọn cả trang" checked={pageAll} ref={(el) => { if (el) el.indeterminate = pageSome && !pageAll; }} onChange={togglePage} /></th>
+                  {show.date && <Th k="date" text>Ngày</Th>}
+                  {show.campaign && <Th k="campaign" text>Chiến dịch</Th>}
+                  <Th k="account" text>Tk fb ads</Th>
+                  {show.product && <Th k="product" text>Mã SP</Th>}
+                  <Th k="spend" num>Chi tiêu</Th><Th k="leads" num>Số lead</Th><Th k="costPerLead" num>Giá số</Th>
+                  <Th k="breakeven" num>Hòa vốn</Th><Th k="profitPerLead" num>Lãi/lead</Th><Th k="profit" num>Tổng lợi nhuận</Th>
+                  <Th k="updated">Cập nhật lúc</Th>
                 </tr>
               </thead>
               <tbody>
-                {data.rows.slice((curPage - 1) * size, curPage * size).map((r) => (
-                  <tr key={`${r.date}|${r.campaignId}|${r.product}|${r.campaign}`}>
+                {pageRows.map((r) => (
+                  <tr key={keyOf(r)} className={picked.has(keyOf(r)) ? 'picked' : ''}>
+                    <td className="pick" data-label="Chọn"><input type="checkbox" aria-label="Chọn dòng" checked={picked.has(keyOf(r))} onChange={() => toggle(r)} /></td>
                     {show.date && <td data-label="Ngày">{viDate(r.date)}</td>}
                     {show.campaign && <td className="name">{r.campaign}</td>}
                     <td data-label="Tk fb ads">{r.account}</td>
@@ -162,12 +219,12 @@ export default function Report({ me, reload }) {
                     <td data-label="Cập nhật lúc">{stamp(syncByName[r.account])}</td>
                   </tr>
                 ))}
-                {!data.rows.length && <tr><td colSpan="11" className="empty">Chưa có số trong khoảng này. Bấm "Lấy số mới".</td></tr>}
+                {!data.rows.length && <tr><td colSpan="12" className="empty">Chưa có số trong khoảng này. Bấm "Lấy số mới".</td></tr>}
               </tbody>
               {data.rows.length > 0 && (
                 <tfoot>
                   <tr>
-                    <td className="name" colSpan={1 + show.date + show.campaign + show.product}>TỔNG</td>
+                    <td className="name" colSpan={2 + show.date + show.campaign + show.product}>TỔNG</td>
                     <td data-label="Chi tiêu" className="num">{money(t.spend)}</td>
                     <td data-label="Số lead" className="num">{money(t.leads)}</td>
                     <td data-label="Giá số" className="num">{money(t.costPerLead)}</td>
@@ -189,6 +246,21 @@ export default function Report({ me, reload }) {
               <select value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }}>
                 {[20, 50, 100].map((n) => <option key={n} value={n}>{n} dòng/trang</option>)}
               </select>
+            </div>
+          )}
+          {chosen.length > 0 && (
+            <div className="pick-bar" role="region" aria-label="Các dòng đã chọn">
+              <b>Đã chọn {chosen.length} dòng</b>
+              <span>Chi tiêu <b>{money(sel.spend)}</b></span>
+              <span>Lead <b>{money(sel.leads)}</b></span>
+              <span>Giá số <b>{sel.leads ? money(Math.round(sel.spend / sel.leads)) : '—'}</b></span>
+              <span className={sel.known ? tone(sel.profit) : ''}>Lợi nhuận <b>{sel.known ? signed(sel.profit) : '—'}</b></span>
+              <div className="pick-actions">
+                {chosen.length < sorted.length && <button onClick={() => setPicked(new Set(sorted.map(keyOf)))}>Chọn cả {sorted.length} dòng</button>}
+                <button onClick={copyPicked}>Sao chép</button>
+                <button onClick={csvPicked}>Tải CSV</button>
+                <button onClick={() => setPicked(new Set())}>Bỏ chọn</button>
+              </div>
             </div>
           )}
           <div className="live-bar">
