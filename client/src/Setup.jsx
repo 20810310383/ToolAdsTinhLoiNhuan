@@ -208,7 +208,8 @@ export default function Setup({ me, reload, goTo }) {
         )}
       </Block>
 
-      <Block {...step(3)} title="Kết nối Google Sheet" summary={done[3] ? 'Đã kết nối' : 'Nơi hiển thị kết quả'}>
+      <Block {...step(3)} title="Kết nối Google Sheet (tùy chọn)" summary={done[3] ? 'Đã kết nối' : 'Có thể dùng hoặc không'}>
+        <p className="notice soft">Không bắt buộc: bạn có thể bỏ qua bước này và xem báo cáo trực tiếp trên web. Kết nối Sheet nếu muốn số tự chảy sang Google Sheet để xem trên điện thoại hoặc chia sẻ.</p>
         <ol>
           <li>Tạo Sheet tại <a href="https://sheets.new" target="_blank" rel="noreferrer">sheets.new</a> → menu <b>Tiện ích mở rộng</b> → <b>Apps Script</b>.</li>
           <li>
@@ -228,8 +229,7 @@ export default function Setup({ me, reload, goTo }) {
       <Block {...step(4)} title="Lấy số và đẩy sang Sheet" summary={done[4] ? 'Đang tự cập nhật' : 'Kiểm tra lần đầu'}>
         {!(done[0] && done[1] && done[3]) && <p className="notice">Cần làm xong bước 1, 2 và 4 trước.</p>}
         <p>Lấy số 7 ngày gần nhất từ Meta, tính lãi lỗ và ghi vào tab <b>Báo cáo</b>.{!done[2] && ' Chưa nhập giá hòa vốn thì cột lợi nhuận sẽ trống.'}</p>
-        <button type="button" className="primary" disabled={!!busy || !(done[0] && done[1] && done[3])} onClick={sendNow}>{busy === 'send' ? 'Đang chạy…' : 'Lấy số và đẩy sang Sheet'}</button>
-        {' '}<button type="button" onClick={() => goTo('report')}>Xem báo cáo trên web</button>
+        <button type="button" className="primary" onClick={() => goTo('report')}>Xem báo cáo trên web</button>
         {note}
       </Block>
     </div>

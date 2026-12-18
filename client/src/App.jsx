@@ -59,7 +59,7 @@ export default function App() {
   // Lần đầu vào: chưa nhập đủ key thì mở "Cài đặt", đủ rồi thì mở "Báo cáo"
   const load = () => api('/me').then((m) => {
     setMe(m);
-    setTab((t) => t ?? (m.sheet && (m.hasToken || m.token) ? 'report' : 'setup'));
+    setTab((t) => { const k = t ?? (m.sheet && (m.hasToken || m.token) ? 'report' : 'setup'); try { localStorage.setItem('adsTab', k); } catch {} return k; });
   }, () => setMe(null));
   const signOut = () => { try { localStorage.removeItem("adsTab"); } catch {} setTab(null); setMe(null); };
   useEffect(() => { load(); }, []);

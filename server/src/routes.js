@@ -10,7 +10,7 @@ import { detectProduct, isGroup } from './report.js';
 import { decrypt, encrypt } from './secret.js';
 import { fetchAdAccounts } from './meta.js';
 import { isScriptUrl, pushSheet, sheetEnabled, targetFor } from './sheet.js';
-import { syncAll } from './sync.js';
+import { resyncOwner, syncAll } from './sync.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const text = (v) => String(v ?? '').trim();
@@ -41,6 +41,7 @@ async function saveToken(user, value) {
   if (token && !/^[\x21-\x7e]{20,2000}$/.test(token)) throw fail(400, 'Token không hợp lệ, hãy dán nguyên chuỗi Meta cấp');
   user.metaToken = token ? encrypt(token, config.jwtSecret) : '';
   await user.save();
+  if (token) await resyncOwner(user._id);
 }
 
 router.put('/me/meta-token', async (req, res) => {

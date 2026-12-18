@@ -216,3 +216,9 @@ export function startScheduler() {
   tick();
   setInterval(tick, step * 60000);
 }
+
+// Vừa dán token mới: xóa cảnh báo cũ, bỏ chế độ tạm nghỉ và lấy số ngay (chạy nền).
+export async function resyncOwner(ownerId) {
+  await AdAccount.updateMany({ owner: ownerId }, { $set: { lastError: '' } });
+  syncAll({ ownerId }).catch((err) => console.error('Không lấy được số sau khi đổi token:', err.message));
+}

@@ -179,7 +179,7 @@ export async function loadTrend({ date, productCode, accountId, ownerId }) {
       return {
         campaignId: `${s.account}:${s.campaignId}`,
         hour: s.hour,
-        spend: s.spend * account.spendFactor,
+        spend: s.spend,
         leads: s.actions.find((a) => a.type === account.leadAction)?.value ?? 0,
       };
     });
@@ -216,7 +216,7 @@ export async function loadTrendGrid({ from, to, productCode, accountId, ownerId 
     groups.get(key).rows.push({
       campaignId: String(s.campaignId),
       hour: s.hour,
-      spend: s.spend * account.spendFactor,
+      spend: s.spend,
       leads: s.actions.find((a) => a.type === account.leadAction)?.value ?? 0,
     });
     if (s.syncedAt > updatedAt) updatedAt = s.syncedAt;
