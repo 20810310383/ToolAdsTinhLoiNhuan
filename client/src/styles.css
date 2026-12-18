@@ -285,3 +285,15 @@ tbody tr.picked td { background: var(--brand-soft); }
 .pick-actions button { min-height: 34px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, .25); border-radius: 9px; background: rgba(255, 255, 255, .08); color: #fff; font-size: 13px; cursor: pointer; }
 .pick-actions button:hover { background: rgba(255, 255, 255, .18); }
 @media (max-width: 760px) { .pick-actions { margin-left: 0; width: 100%; } th.pick, td.pick { width: auto; text-align: left; } }
+
+/* Thân trang rộng hơn, bảng gọn hơn để đỡ phải kéo ngang */
+.bar, main { max-width: 1760px; }
+main { padding-left: 14px; padding-right: 14px; }
+@media (min-width: 761px) {
+  .card.table table { font-size: 13px; }
+  .card.table th, .card.table td { padding: 9px 8px; }
+  .card.table th.sortable button { padding: 9px 8px; gap: 4px; font-size: 11px; letter-spacing: .02em; }
+  .card.table td.name { min-width: 150px; max-width: 320px; }
+  th.pick, td.pick { width: 34px; padding: 0 0 0 10px; }
+  .card.table td.pick input { width: 16px; min-height: 16px; }
+}
