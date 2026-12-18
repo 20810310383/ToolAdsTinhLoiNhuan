@@ -2,6 +2,7 @@ import { config } from './config.js';
 import { addDays, chunks, today } from './dates.js';
 import { fetchInsights, fetchStatuses } from './meta.js';
 import { AdAccount, Adset, AdsetStat, Campaign, DailyStat, PriceSnapshot, User } from './models.js';
+import { runNotifications } from './notify.js';
 import { decrypt } from './secret.js';
 import { pushAutoTabs } from './sheet.js';
 
@@ -203,6 +204,7 @@ export function startScheduler() {
       const results = await syncAll(full ? { auto: true } : { since: today(), until: today(), auto: true });
       if (full) lastFull = now;
       for (const r of results.filter((x) => x.error)) console.warn(`Đồng bộ ${r.account}: ${r.error}`);
+      await runNotifications().catch((err) => console.warn('Thông báo Telegram lỗi:', err.message));
       if (now - lastSheet >= config.sheetMinutes * 60000 - 1000) {
         lastSheet = now;
         await pushAutoTabs();

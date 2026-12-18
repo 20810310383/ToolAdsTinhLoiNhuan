@@ -6,6 +6,7 @@ import Care from './Care.jsx';
 import PriceSheet from './PriceSheet.jsx';
 import Campaigns from './Campaigns.jsx';
 import Guide from './Guide.jsx';
+import Telegram from './Telegram.jsx';
 import Icon from './Icon.jsx';
 import PriceTrend from './PriceTrend.jsx';
 import PriceGrid from './PriceGrid.jsx';
@@ -26,6 +27,7 @@ const TABS = [
   ['accounts', 'Tài khoản ads', Accounts, false, 'Các tài khoản quảng cáo cần thống kê.'],
   ['products', 'Hòa vốn', Products, false, 'Giá hòa vốn mỗi lead của từng mã sản phẩm.'],
   ['campaigns', 'Chiến dịch', Campaigns, false, 'Gán mã sản phẩm cho chiến dịch.'],
+  ['telegram', 'Telegram', Telegram, false, 'Nhận thông báo lead mới và tóm tắt cuối ngày về Telegram.'],
   ['users', 'Người dùng', Users, true, 'Tài khoản đăng nhập vào web.'],
   ['guide', 'Hướng dẫn', Guide, false, 'Cách lấy key và sử dụng.'],
 ];

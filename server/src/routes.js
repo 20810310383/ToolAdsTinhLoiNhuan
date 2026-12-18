@@ -9,6 +9,7 @@ import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, Produ
 import { detectProduct, isGroup } from './report.js';
 import { decrypt, encrypt } from './secret.js';
 import { fetchAdAccounts } from './meta.js';
+import { sendTelegram } from './notify.js';
 import { isScriptUrl, pushSheet, sheetEnabled, targetFor } from './sheet.js';
 import { resyncOwner, syncAll } from './sync.js';
 
@@ -74,6 +75,57 @@ router.put('/me/sheet-mode', async (req, res) => {
   if (!['server', 'formula'].includes(req.body?.mode)) throw fail(400, 'Cách tính không hợp lệ');
   req.user.sheetMode = req.body.mode;
   await req.user.save();
+  res.json({ ok: true });
+});
+
+const hourOrNull = (v) => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > 23) throw fail(400, 'Giờ phải từ 0 đến 23');
+  return n;
+};
+
+router.get('/me/telegram', (req, res) => {
+  const u = req.user;
+  res.json({
+    hasToken: Boolean(u.tgToken), chatId: u.tgChatId || '', enabled: Boolean(u.tgEnabled), codes: u.tgCodes || [],
+    quietFrom: u.tgQuietFrom ?? null, quietTo: u.tgQuietTo ?? null, summaryHour: u.tgSummaryHour ?? 22,
+  });
+});
+
+// Token chỉ ghi vào, không trả ra. Không gửi token (hoặc để trống) thì giữ token cũ.
+router.put('/me/telegram', async (req, res) => {
+  const b = req.body ?? {};
+  const u = req.user;
+  const token = text(b.token);
+  if (token) {
+    if (!/^\d{5,}:[\w-]{20,}$/.test(token)) throw fail(400, 'Token bot không đúng dạng 123456:ABC… (lấy từ @BotFather)');
+    u.tgToken = encrypt(token, config.jwtSecret);
+  }
+  if (b.clearToken) { u.tgToken = ''; u.tgEnabled = false; }
+  const chatId = text(b.chatId);
+  if (chatId && !/^-?\d{5,20}$/.test(chatId)) throw fail(400, 'Chat ID là một dãy số (nhóm thì bắt đầu bằng dấu −)');
+  u.tgChatId = chatId;
+  u.tgCodes = [...new Set((Array.isArray(b.codes) ? b.codes : []).map(text).filter(Boolean))].slice(0, 200);
+  u.tgQuietFrom = hourOrNull(b.quietFrom);
+  u.tgQuietTo = hourOrNull(b.quietTo);
+  const sh = b.summaryHour === -1 || b.summaryHour === '-1' ? -1 : hourOrNull(b.summaryHour);
+  u.tgSummaryHour = sh ?? -1;
+  u.tgEnabled = Boolean(b.enabled) && Boolean(u.tgToken) && Boolean(u.tgChatId);
+  // Bật lại thì ghi mốc mới, không báo dồn lead cũ.
+  u.tgState = {};
+  await u.save();
+  res.json({ ok: true, enabled: u.tgEnabled });
+});
+
+router.post('/me/telegram/test', async (req, res) => {
+  const u = req.user;
+  if (!u.tgToken || !u.tgChatId) throw fail(400, 'Hãy lưu token bot và Chat ID trước');
+  try {
+    await sendTelegram(decrypt(u.tgToken, config.jwtSecret), u.tgChatId, `✅ Đã kết nối thành công.\nBạn sẽ nhận thông báo lead mới của ${u.name || u.username} tại đây.`);
+  } catch (err) {
+    throw fail(400, `Telegram báo lỗi: ${String(err.message).replace(/bot\d+:[\w-]+/g, 'bot***')}`);
+  }
   res.json({ ok: true });
 });
 

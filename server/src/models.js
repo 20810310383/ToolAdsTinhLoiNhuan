@@ -14,7 +14,16 @@ export const User = model('User', new Schema({
   sheetSecret: { type: String, default: '' },
   // 'server': ghi số đã tính sẵn; 'formula': ghi công thức để Sheet tự tính.
   sheetMode: { type: String, enum: ['server', 'formula'], default: 'server' },
-}, { timestamps: true }));
+  // Thông báo Telegram: token bot (đã mã hóa), nơi nhận, mã cần báo (trống = tất cả), giờ im lặng, giờ tóm tắt (-1 = tắt).
+  tgToken: { type: String, default: '' },
+  tgChatId: { type: String, default: '' },
+  tgEnabled: { type: Boolean, default: false },
+  tgCodes: { type: [String], default: [] },
+  tgQuietFrom: { type: Number, default: null },
+  tgQuietTo: { type: Number, default: null },
+  tgSummaryHour: { type: Number, default: 22 },
+  tgState: { type: Schema.Types.Mixed, default: {} },
+}, { timestamps: true, minimize: false }));
 
 export const AdAccount = model('AdAccount', new Schema({
   actId: { type: String, required: true, unique: true },
