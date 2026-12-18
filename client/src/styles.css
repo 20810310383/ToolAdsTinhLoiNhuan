@@ -525,3 +525,21 @@ button, input, select, textarea { font-family: inherit; }
 .acct-title small { color: var(--muted); flex-basis: auto; }
 .err-line { color: var(--loss) !important; }
 @media (max-width: 700px) { .list-head .search { width: 100%; } }
+
+/* Giá số (đang thử nghiệm) */
+.ps-kpi { text-align: left; cursor: pointer; border: 1px solid var(--line); background: var(--card); }
+.ps-kpi.on { outline: 2px solid var(--brand); }
+.ps-kpi.red b { color: #b42318; } .ps-kpi.orange b { color: #b54708; } .ps-kpi.info b { color: #1659c7; } .ps-kpi.ok b { color: #0d7a3c; }
+.pricesheet td.hot { background: #fde2f0; color: #a3175f; font-weight: 700; }
+.pricesheet .ps-name b { display: block; font-weight: 600; }
+.pricesheet small { display: block; color: var(--muted); font-size: 12px; }
+.pricesheet .ps-warn { min-width: 260px; }
+.pricesheet .ps-w { display: block; margin: 0 0 4px; padding: 3px 8px; border-radius: 8px; font-size: 12.5px; font-weight: 600; }
+.pricesheet .ps-w.red { background: #fde2e1; color: #b42318; }
+.pricesheet .ps-w.orange { background: #fff1d6; color: #9a6200; }
+.pricesheet .ps-w.info { background: #e7f0ff; color: #1659c7; }
+.pricesheet .ps-hint { font-style: italic; }
+.pricesheet tr.lv-red td:first-child { box-shadow: inset 3px 0 0 #d92d20; }
+.pricesheet tr.lv-orange td:first-child { box-shadow: inset 3px 0 0 #f79009; }
+.pricesheet tr.lv-ok td:first-child { box-shadow: inset 3px 0 0 #12a150; }
+.pricesheet .id-chip { cursor: pointer; }

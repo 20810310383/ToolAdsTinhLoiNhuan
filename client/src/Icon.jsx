@@ -6,6 +6,7 @@ const PATHS = {
   trend: 'M3 17l5-6 4 3 8-9M16 5h4v4M3 21h18',
   grid: 'M4 4h16v16H4zM4 10h16M4 15h16M10 4v16M15 4v16',
   care: 'M3 12h4l3-8 4 16 3-8h4',
+  pricesheet: 'M4 5h16v14H4zM4 10h16M9 10v9M14 14l2 2 3-4',
   accounts: 'M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2zM3 10h18',
   products: 'M3 12V4h8l10 10-8 8zM7.5 8.5h.01',
   campaigns: 'M3 10v4h4l8 5V5L7 10zM19 9a4 4 0 010 6',

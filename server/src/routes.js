@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { hashPassword, login, logout, publicUser, requireAdmin, requireUser } from './auth.js';
 import { config } from './config.js';
 import { normalizeSettings } from './advisor.js';
-import { loadAdvisor, loadAdvisorSettings, loadReport, loadTrend, loadTrendGrid, loadCare } from './data.js';
+import { loadAdvisor, loadAdvisorSettings, loadReport, loadTrend, loadTrendGrid, loadCare, loadPriceSheet } from './data.js';
 import { addDays, isDate, today } from './dates.js';
 import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, Product, User } from './models.js';
 import { detectProduct, isGroup } from './report.js';
@@ -123,6 +123,13 @@ router.get('/care', async (req, res) => {
   const date = isDate(req.query.date) ? req.query.date : today();
   const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
   res.json({ ...(await loadCare({ date, accountId, ownerId: trendOwner(req) })), refreshMinutes: 2 });
+});
+
+router.get('/price-sheet', async (req, res) => {
+  const date = isDate(req.query.date) ? req.query.date : today();
+  const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
+  const live = config.liveMinutes || config.syncMinutes;
+  res.json({ ...(await loadPriceSheet({ date, accountId, ownerId: trendOwner(req) })), refreshMinutes: live });
 });
 
 router.get('/trend-grid', async (req, res) => {

@@ -2,6 +2,8 @@ import { evaluate, metrics, normalizeSettings } from './advisor.js';
 import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, PriceSnapshot, Product, User } from './models.js';
 import { buildReport, detectProduct } from './report.js';
 import { buildTrend } from './trend.js';
+import { buildPriceRow } from './priceSheet.js';
+import { addDays } from './dates.js';
 
 /** Lấy số trong database rồi tính báo cáo. Mỗi người chỉ thấy số của chính mình (`ownerId`). */
 export async function loadReport({ from, to, group, ownerId, accountId }) {
@@ -269,4 +271,65 @@ export async function loadCare({ date, ownerId, accountId }) {
   }).sort((a, b) => a.staff.localeCompare(b.staff, 'vi') || a.code.localeCompare(b.code, 'vi'));
   const updatedAt = accounts.map((a) => a.lastSyncAt).filter(Boolean).sort().at(-1) ?? null;
   return { date, updatedAt, rows };
+}
+
+/** Bảng "Giá số (đang thử nghiệm)": mỗi dòng = một nhóm quảng cáo, giá số hôm nay / 3 ngày / 7 ngày kèm cảnh báo. */
+export async function loadPriceSheet({ date, ownerId, accountId }) {
+  const scope = await trendScope(ownerId, accountId);
+  const { accounts } = scope;
+  const byId = new Map(accounts.map((a) => [String(a._id), a]));
+  const ids = accounts.map((a) => a._id);
+  const from3 = addDays(date, -2);
+  const from7 = addDays(date, -6);
+  const [stats, campaigns, adsets] = await Promise.all([
+    AdsetStat.find({ account: { $in: ids }, date: { $gte: from7, $lte: date } }).lean(),
+    Campaign.find({ account: { $in: ids } }).lean(),
+    Adset.find({ account: { $in: ids } }).lean(),
+  ]);
+  const campaignById = new Map(campaigns.map((c) => [`${c.account}:${c.campaignId}`, c]));
+  const adsetById = new Map(adsets.map((a) => [`${a.account}:${a.adsetId}`, a]));
+  const empty = () => ({ spend: 0, leads: 0 });
+  const groups = new Map();
+  for (const s of stats) {
+    const account = byId.get(String(s.account));
+    if (!account) continue;
+    const key = `${s.account}:${s.adsetId}`;
+    let g = groups.get(key);
+    if (!g) {
+      const campaign = campaignById.get(`${s.account}:${s.campaignId}`);
+      const code = campaign?.productCode || detectProduct(campaign?.name ?? '', scope.codesOf(account)) || '';
+      g = {
+        adsetId: s.adsetId, name: adsetById.get(key)?.name || s.adsetId, status: adsetById.get(key)?.status || '',
+        campaignName: campaign?.name || s.campaignId, account: account.name, staff: scope.ownerName(account),
+        code, breakeven: scope.breakevenOf(account, code),
+        today: { ...empty(), impressions: 0, clicks: 0, lpv: 0 }, d3: empty(), d7: empty(),
+      };
+      groups.set(key, g);
+    }
+    const leads = s.actions.find((x) => x.type === account.leadAction)?.value ?? 0;
+    g.d7.spend += s.spend; g.d7.leads += leads;
+    if (s.date >= from3) { g.d3.spend += s.spend; g.d3.leads += leads; }
+    if (s.date === date) {
+      g.today.spend += s.spend; g.today.leads += leads;
+      g.today.impressions += s.impressions || 0;
+      g.today.clicks += s.clicks || 0;
+      g.today.lpv += s.actions.find((x) => x.type === 'landing_page_view')?.value ?? 0;
+    }
+  }
+  const order = { red: 0, orange: 1, info: 2, ok: 3 };
+  const rows = [...groups.values()].filter((g) => g.today.spend > 0 || g.d3.spend > 0).map((g) => {
+    const r = buildPriceRow(g);
+    return {
+      adsetId: g.adsetId, name: g.name, status: g.status, campaignName: g.campaignName, account: g.account, staff: g.staff,
+      code: g.code, breakeven: g.breakeven,
+      spend: Math.round(g.today.spend), leads: g.today.leads, clicks: g.today.clicks, lpv: g.today.lpv,
+      cpm: r.cpm, cpc: r.cpc, lpvRatio: r.lpvRatio,
+      priceToday: r.price.today, price3: r.price.d3, price7: r.price.d7,
+      flags: r.flags, warnings: r.warnings, hint: r.hint, level: r.level,
+    };
+  }).sort((a, b) => a.staff.localeCompare(b.staff, 'vi') || a.code.localeCompare(b.code, 'vi') || order[a.level] - order[b.level] || b.spend - a.spend);
+  const summary = { red: 0, orange: 0, info: 0, ok: 0 };
+  for (const r of rows) summary[r.level]++;
+  const updatedAt = accounts.map((a) => a.lastSyncAt).filter(Boolean).sort().at(-1) ?? null;
+  return { date, updatedAt, summary, rows, products: scope.codes, accounts: accounts.map((a) => ({ id: String(a._id), name: a.name })) };
 }

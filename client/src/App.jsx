@@ -3,6 +3,7 @@ import { api } from './api.js';
 import Advisor from './Advisor.jsx';
 import Accounts from './Accounts.jsx';
 import Care from './Care.jsx';
+import PriceSheet from './PriceSheet.jsx';
 import Campaigns from './Campaigns.jsx';
 import Guide from './Guide.jsx';
 import Icon from './Icon.jsx';
@@ -21,6 +22,7 @@ const TABS = [
   ['trend', 'Giá số', PriceTrend, false, 'Biểu đồ biến động giá số theo giờ trong ngày, so với mức hòa vốn.'],
   ['grid', 'Giá số theo giờ', PriceGrid, false, 'Bảng giá số từng giờ 00h-23h theo ngày, tài khoản và mã sản phẩm, tô màu so với hòa vốn.'],
   ['care', 'Care ads', Care, false, 'Bảng chi tiêu, lead, giá số và lợi nhuận theo nhân viên và mã sản phẩm, tự cập nhật 2 phút một lần.'],
+  ['pricesheet', 'Giá số (đang thử nghiệm)', PriceSheet, false, 'Bảng giá số từng nhóm quảng cáo: hôm nay, 3 ngày, 7 ngày, kèm cảnh báo CPM, CPC, Ladipage và hòa vốn.'],
   ['accounts', 'Tài khoản ads', Accounts, false, 'Các tài khoản quảng cáo cần thống kê.'],
   ['products', 'Hòa vốn', Products, false, 'Giá hòa vốn mỗi lead của từng mã sản phẩm.'],
   ['campaigns', 'Chiến dịch', Campaigns, false, 'Gán mã sản phẩm cho chiến dịch.'],
