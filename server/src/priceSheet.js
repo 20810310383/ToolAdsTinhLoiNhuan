@@ -38,14 +38,14 @@ export function buildPriceRow({ today, d3, d7, breakeven = null }, limits = LIMI
   const lpvBad = lpvRatio !== null && lpvRatio < L.lpvRatio;
 
   const warnings = []; // { level: 'red' | 'orange' | 'info', text }
-  const add = (level, text) => warnings.push({ level, text });
-  if (today.spend > 0 && today.clicks === 0) add('orange', 'Có chi tiêu, chưa có click');
-  if (lpvBad) add('red', lpvRatio === 0 ? 'Nghi lỗi Ladipage: LPV/click 0% – kiểm tra trang/tracking ngay' : `Nghi lỗi Ladipage: LPV/click ${pct(lpvRatio)}`);
-  if (flags.d3 && flags.d7) add('red', 'Giá số 3N và 7N đều vượt hòa vốn');
-  else if (flags.d3) add('orange', 'Giá số 3N vượt hòa vốn');
+  const add = (level, text, icon) => warnings.push({ level, text, icon });
+  if (today.spend > 0 && today.clicks === 0) add('orange', 'Có chi tiêu, chưa có click', 'click');
+  if (lpvBad) add('red', lpvRatio === 0 ? 'Nghi lỗi Ladipage: LPV/click 0% – kiểm tra trang/tracking ngay' : `Nghi lỗi Ladipage: LPV/click ${pct(lpvRatio)}`, 'page');
+  if (flags.d3 && flags.d7) add('red', 'Giá số 3N và 7N đều vượt hòa vốn', 'price');
+  else if (flags.d3) add('orange', 'Giá số 3N vượt hòa vốn', 'price');
   const rise = price.d3 !== null && price.d7 > 0 ? (price.d3 - price.d7) / price.d7 : null;
-  if (rise !== null && rise * 100 > L.risePct) add('orange', `Giá số 3N tăng ${Math.round(rise * 100)}% so với 7N`);
-  if (today.spend > 0 && today.leads < L.minLeads) add('info', `Chưa đủ ${L.minLeads} lead hôm nay để đánh giá giá số`);
+  if (rise !== null && rise * 100 > L.risePct) add('orange', `Giá số 3N tăng ${Math.round(rise * 100)}% so với 7N`, 'rise');
+  if (today.spend > 0 && today.leads < L.minLeads) add('info', `Chưa đủ ${L.minLeads} lead hôm nay để đánh giá giá số`, 'lead');
 
   const priceIssue = flags.d3 || flags.d7 || (rise !== null && rise * 100 > L.risePct);
   let hint = null;

@@ -543,3 +543,8 @@ button, input, select, textarea { font-family: inherit; }
 .pricesheet tr.lv-orange td:first-child { box-shadow: inset 3px 0 0 #f79009; }
 .pricesheet tr.lv-ok td:first-child { box-shadow: inset 3px 0 0 #12a150; }
 .pricesheet .id-chip { cursor: pointer; }
+
+.pricesheet .ps-w { display: flex; align-items: flex-start; gap: 6px; }
+.pricesheet .ps-w svg { width: 15px; height: 15px; flex: none; margin-top: 2px; }
+.pricesheet .ps-ok { display: inline-flex; align-items: center; gap: 5px; }
+.pricesheet .ps-ok svg { width: 14px; height: 14px; color: #1a7f4b; }

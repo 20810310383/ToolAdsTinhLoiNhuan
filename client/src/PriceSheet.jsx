@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Icon from './Icon.jsx';
 import { api, copyText, day, money } from './api.js';
 
 const REFRESH = 60;
@@ -101,8 +102,8 @@ export default function PriceSheet({ me }) {
                 <td data-label="Giá số 3 ngày" className={`num ${r.flags.d3 ? 'hot' : ''}`}>{money0(r.price3)}</td>
                 <td data-label="Giá số 7 ngày" className={`num ${r.flags.d7 ? 'hot' : ''}`}>{money0(r.price7)}</td>
                 <td data-label="Cảnh báo" className="ps-warn">
-                  {r.warnings.length === 0 && <span className="badge ok">Ổn</span>}
-                  {r.warnings.map((w, i) => <span key={i} className={`ps-w ${w.level}`}>{w.text}</span>)}
+                  {r.warnings.length === 0 && <span className="badge ok ps-ok"><Icon name="w_ok" /> Ổn</span>}
+                  {r.warnings.map((w, i) => <span key={i} className={`ps-w ${w.level}`}><Icon name={`w_${w.icon}`} /><span>{w.text}</span></span>)}
                   {r.hint && <small className="ps-hint">{r.hint}</small>}
                   {r.lpvRatio !== null && r.lpvRatio !== undefined && <small className="ps-hint">LPV/click: {Math.round(r.lpvRatio * 100)}% ({r.lpv}/{r.clicks})</small>}
                 </td>
