@@ -131,7 +131,7 @@ async function trendScope(ownerId, accountId) {
     .filter((a) => !accountId || String(a._id) === accountId);
   const [products, users] = await Promise.all([
     Product.find(all ? {} : { owner: ownerId }).lean(),
-    all ? User.find({}, 'username name').lean() : [],
+    User.find(all ? {} : { _id: ownerId }, 'username name').lean(),
   ]);
   const codesBy = new Map();
   const breakevenBy = new Map();
