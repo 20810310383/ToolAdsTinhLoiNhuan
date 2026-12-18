@@ -106,7 +106,7 @@ export default function App() {
           <div className={`menu${menu ? ' open' : ''}`}>
             <nav>
               {tabs.map(([key, label]) => (
-                <button key={key} className={key === current ? 'active' : ''} onClick={() => open(key)}><Icon name={key} />{label}</button>
+                <button key={key} title={label} className={key === current ? 'active' : ''} onClick={() => open(key)}><Icon name={key} /><span className="tl">{label}</span></button>
               ))}
             </nav>
             <div className="me">

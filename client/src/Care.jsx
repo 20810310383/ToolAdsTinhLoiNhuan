@@ -9,6 +9,8 @@ export default function Care({ me }) {
   const [users, setUsers] = useState(null);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(20);
 
   useEffect(() => { if (me.role === 'admin') api('/users').then(setUsers).catch(() => setUsers(null)); }, [me.role]);
 
@@ -27,16 +29,19 @@ export default function Care({ me }) {
 
   const rows = data?.rows || [];
   const total = rows.reduce((s, r) => ({ spend: s.spend + r.spend, leads: s.leads + r.leads, profit: s.profit + (r.profit || 0) }), { spend: 0, leads: 0, profit: 0 });
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const current = Math.min(page, pages);
+  const shown = rows.slice((current - 1) * size, current * size);
   const stale = data?.updatedAt && Date.now() - new Date(data.updatedAt).getTime() > 7 * 60000;
   const timeOf = (v) => (v ? new Date(v).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '');
 
   return (
     <>
       <section className="card filters">
-        <label>Ngày<input type="date" value={filter.date} max={day()} onChange={(e) => setFilter((f) => ({ ...f, date: e.target.value }))} /></label>
-        {users && (
+        <label>Ngày<input type="date" value={filter.date} max={day()} onChange={(e) => { setFilter((f) => ({ ...f, date: e.target.value })); setPage(1); }} /></label>
+        {me.role === 'admin' && users && (
           <label>Người dùng
-            <select value={filter.userId} onChange={(e) => setFilter((f) => ({ ...f, userId: e.target.value }))}>
+            <select value={filter.userId} onChange={(e) => { setFilter((f) => ({ ...f, userId: e.target.value })); setPage(1); }}>
               <option value="">Của tôi</option>
               <option value="all">Tất cả người dùng</option>
               {users.map((u) => <option key={u.id} value={u.id}>{u.name || u.username}</option>)}
@@ -53,7 +58,7 @@ export default function Care({ me }) {
             <tr><th>Ngày</th><th>Giờ</th><th>Nhân viên</th><th>Nền tảng</th><th>Mã sản phẩm</th><th className="num">Chi tiêu</th><th className="num">Số lead</th><th className="num">Giá số</th><th className="num">Hòa vốn</th><th className="num">Lợi nhuận</th><th className="num">Lợi nhuận/ngày</th></tr>
           </thead>
           <tbody>
-            {rows.map((r) => {
+            {shown.map((r) => {
               const bad = r.leads === 0 || (r.breakeven !== null && r.costPerLead > r.breakeven);
               return (
                 <tr key={`${r.staff}|${r.code}`}>
@@ -85,6 +90,23 @@ export default function Care({ me }) {
           )}
         </table>
       </section>
+      {rows.length > 0 && (
+        <div className="grid-foot">
+          <span className="muted-line">{rows.length} dòng · TỔNG tính trên tất cả các trang</span>
+          <span className="pager">
+            <select value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }} aria-label="Số dòng mỗi trang">
+              {[20, 30, 50, 100].map((n) => <option key={n} value={n}>{n} dòng/trang</option>)}
+            </select>
+          </span>
+          {pages > 1 && (
+            <span className="pager">
+              <button type="button" disabled={current <= 1} onClick={() => setPage(current - 1)}>‹</button>
+              <span>{current} / {pages}</span>
+              <button type="button" disabled={current >= pages} onClick={() => setPage(current + 1)}>›</button>
+            </span>
+          )}
+        </div>
+      )}
       <p className="hint">Tự cập nhật mỗi 2 phút. Ô Giá số đỏ = chưa có lead hoặc cao hơn giá hòa vốn. Lợi nhuận = Hòa vốn − Giá số (mỗi lead); Lợi nhuận/ngày = tổng cả ngày.</p>
     </>
   );
