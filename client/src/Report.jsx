@@ -9,6 +9,13 @@ const tone = (n) => (n === null ? '' : n >= 0 ? 'gain' : 'loss');
 const signed = (n) => (n === null ? '—' : `${n > 0 ? '+' : ''}${money(n)}`);
 const viDate = (d) => d.split('-').reverse().join('/');
 
+function stamp(value) {
+  if (!value) return '—';
+  const d = new Date(value);
+  const time = d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? time : `${time} ${d.toLocaleDateString('vi-VN')}`;
+}
+
 export default function Report({ me, reload }) {
   const [filter, setFilter] = useState({ from: day(), to: day(), group: 'daily', accountId: '' });
   const [accounts, setAccounts] = useState([]);
@@ -63,6 +70,13 @@ export default function Report({ me, reload }) {
   const { group } = filter;
   const show = { date: group === 'daily' || group === 'day', campaign: group !== 'day', product: group !== 'day' };
   const lastSync = accounts.map((a) => a.lastSyncAt).filter(Boolean).sort().at(-1);
+  const syncByName = Object.fromEntries(accounts.map((a) => [a.name, a.lastSyncAt]));
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const left = lastSync ? Math.round((new Date(lastSync).getTime() + (data?.refreshMinutes || 5) * 60000 - now) / 1000) : 0;
   const errors = accounts.filter((a) => a.lastError);
   const t = data?.total;
 
@@ -125,6 +139,7 @@ export default function Report({ me, reload }) {
                   {show.product && <th>Mã SP</th>}
                   <th className="num">Chi tiêu</th><th className="num">Số lead</th><th className="num">Giá số</th>
                   <th className="num">Hòa vốn</th><th className="num">Lãi/lead</th><th className="num">Tổng lợi nhuận</th>
+                  <th>Cập nhật lúc</th>
                 </tr>
               </thead>
               <tbody>
@@ -140,9 +155,10 @@ export default function Report({ me, reload }) {
                     <td data-label="Hòa vốn" className="num">{money(r.breakeven)}</td>
                     <td data-label="Lãi/lead" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>
                     <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}</td>
+                    <td data-label="Cập nhật lúc">{stamp(syncByName[r.account])}</td>
                   </tr>
                 ))}
-                {!data.rows.length && <tr><td colSpan="10" className="empty">Chưa có số trong khoảng này. Bấm "Lấy số mới".</td></tr>}
+                {!data.rows.length && <tr><td colSpan="11" className="empty">Chưa có số trong khoảng này. Bấm "Lấy số mới".</td></tr>}
               </tbody>
               {data.rows.length > 0 && (
                 <tfoot>
@@ -154,11 +170,18 @@ export default function Report({ me, reload }) {
                     <td />
                     <td data-label="Lãi/lead" className={`num ${tone(t.profitPerLead)}`}>{signed(t.profitPerLead)}</td>
                     <td data-label="Tổng lợi nhuận" className={`num ${tone(t.profit)}`}>{signed(t.profit)}</td>
+                    <td />
                   </tr>
                 </tfoot>
               )}
             </table>
           </section>
+          {lastSync && (
+            <p className="hint countdown">
+              {left > 0 ? `Cập nhật số mới sau ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Đang chờ số mới từ Meta…'}
+              {' · '}lần cuối {stamp(lastSync)}
+            </p>
+          )}
           <p className="hint">
             {lastSync ? `Lấy số lần cuối: ${new Date(lastSync).toLocaleString('vi-VN')}. Trang tự làm mới mỗi 20 giây.` : 'Chưa lấy số lần nào.'}
             {data.rows.some((r) => r.profit !== null && !r.complete) && ' * Dòng có một phần chi tiêu chưa rõ hòa vốn.'}

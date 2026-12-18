@@ -87,7 +87,8 @@ router.put('/me/password', async (req, res) => {
 
 // ---- Mỗi người (kể cả chủ web) tự cài và chỉ thấy dữ liệu của mình ----
 router.get('/report', async (req, res) => {
-  res.json(await loadReport({ ...reportParams(req.query), ownerId: req.user._id }));
+  const live = config.liveMinutes || config.syncMinutes;
+  res.json({ ...(await loadReport({ ...reportParams(req.query), ownerId: req.user._id })), refreshMinutes: live });
 });
 
 router.get('/advisor', async (req, res) => {
