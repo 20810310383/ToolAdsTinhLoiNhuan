@@ -60,6 +60,13 @@ export default function App() {
   const [me, setMe] = useState(undefined);
   const [tab, setTab] = useState(() => { try { return localStorage.getItem("adsTab") || null; } catch { return null; } });
   const [menu, setMenu] = useState(false);
+  const [sub, setSub] = useState(false);
+  useEffect(() => {
+    if (!sub) return;
+    const close = (e) => { if (!e.target.closest?.('.nav-group')) setSub(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [sub]);
   // Lần đầu vào: chưa nhập đủ key thì mở "Cài đặt", đủ rồi thì mở "Báo cáo"
   const load = () => api('/me').then((m) => {
     setMe(m);
@@ -84,7 +91,7 @@ export default function App() {
 
   const tabs = TABS.filter((t) => !t[3] || me.role === 'admin');
   const [current, title, Page, , about] = tabs.find((t) => t[0] === tab) ?? tabs[0];
-  const open = (key) => { try { localStorage.setItem("adsTab", key); } catch {} setTab(key); setMenu(false); window.scrollTo({ top: 0, behavior: 'instant' }); };
+  const open = (key) => { try { localStorage.setItem("adsTab", key); } catch {} setTab(key); setMenu(false); setSub(false); window.scrollTo({ top: 0, behavior: 'instant' }); };
 
   async function changePassword() {
     const password = window.prompt('Mật khẩu mới (ít nhất 8 ký tự):');
@@ -107,7 +114,17 @@ export default function App() {
           </button>
           <div className={`menu${menu ? ' open' : ''}`}>
             <nav>
-              {tabs.map(([key, label]) => (
+              {tabs.filter((t) => t[0] !== 'pricesheet').map(([key, label]) => key === 'trend' ? (
+                <div key="price" className="nav-group">
+                  <button type="button" title="Giá số" className={current === 'trend' || current === 'pricesheet' ? 'active' : ''} aria-haspopup="true" aria-expanded={sub} onClick={() => setSub(!sub)}><Icon name="trend" /><span className="tl">Giá số</span><span className="caret">▾</span></button>
+                  {sub && (
+                    <div className="nav-drop">
+                      <button type="button" className={current === 'trend' ? 'on' : ''} onClick={() => open('trend')}>Giá số</button>
+                      <button type="button" className={current === 'pricesheet' ? 'on' : ''} onClick={() => open('pricesheet')}>Loại đang thử nghiệm</button>
+                    </div>
+                  )}
+                </div>
+              ) : (
                 <button key={key} title={label} className={key === current ? 'active' : ''} onClick={() => open(key)}><Icon name={key} /><span className="tl">{label}</span></button>
               ))}
             </nav>
