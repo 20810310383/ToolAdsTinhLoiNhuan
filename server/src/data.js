@@ -231,3 +231,42 @@ export async function loadTrendGrid({ from, to, productCode, accountId, ownerId 
     accounts: accounts.map((a) => ({ id: String(a._id), name: a.name })),
   };
 }
+
+/** Bảng "Care ads": mỗi dòng = một nhân viên (chủ tài khoản) × một mã sản phẩm trong một ngày. */
+export async function loadCare({ date, ownerId, accountId }) {
+  const scope = await trendScope(ownerId, accountId);
+  const { accounts } = scope;
+  const byId = new Map(accounts.map((a) => [String(a._id), a]));
+  const [stats, campaigns] = await Promise.all([
+    DailyStat.find({ account: { $in: accounts.map((a) => a._id) }, date }).lean(),
+    Campaign.find({ account: { $in: accounts.map((a) => a._id) } }).lean(),
+  ]);
+  const campaignById = new Map(campaigns.map((c) => [c.campaignId, c]));
+  const groups = new Map();
+  for (const s of stats) {
+    const account = byId.get(String(s.account));
+    if (!account) continue;
+    const campaign = campaignById.get(s.campaignId);
+    const code = campaign?.productCode || detectProduct(campaign?.name ?? '', scope.codesOf(account)) || '';
+    const key = `${account.owner}|${code}`;
+    if (!groups.has(key)) groups.set(key, { staff: scope.ownerName(account), code, breakeven: scope.breakevenOf(account, code), spend: 0, leads: 0, at: null });
+    const g = groups.get(key);
+    g.spend += s.spend * account.spendFactor;
+    g.leads += s.actions.find((x) => x.type === account.leadAction)?.value ?? 0;
+    const t = account.lastSyncAt ? new Date(account.lastSyncAt).getTime() : 0;
+    if (t > (g.at ?? 0)) g.at = t;
+  }
+  const rows = [...groups.values()].map((g) => {
+    const spend = Math.round(g.spend);
+    const costPerLead = g.leads ? Math.round(g.spend / g.leads) : null;
+    const known = g.breakeven !== null && g.breakeven !== undefined;
+    return {
+      date, time: g.at ? new Date(g.at).toISOString() : null, staff: g.staff, platform: 'Facebook', code: g.code,
+      spend, leads: g.leads, costPerLead, breakeven: known ? g.breakeven : null,
+      profitPerLead: known && costPerLead !== null ? g.breakeven - costPerLead : null,
+      profit: known ? Math.round(g.breakeven * g.leads - g.spend) : null,
+    };
+  }).sort((a, b) => a.staff.localeCompare(b.staff, 'vi') || a.code.localeCompare(b.code, 'vi'));
+  const updatedAt = accounts.map((a) => a.lastSyncAt).filter(Boolean).sort().at(-1) ?? null;
+  return { date, updatedAt, rows };
+}

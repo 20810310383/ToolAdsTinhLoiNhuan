@@ -449,3 +449,6 @@ small.ids span+span{margin-left:8px}
 .setup-step.bad .setup-num { background: #e5484d; color: #fff; }
 .setup-step.bad .setup-head b, .setup-step.bad .setup-head .hint { color: #c62828; }
 .setup-step.bad input { border-color: #e5484d; background: var(--loss-bg); }
+
+/* Care ads */
+.care td.bad-cell { background: #fde2e1; color: #b42318; font-weight: 600; }
