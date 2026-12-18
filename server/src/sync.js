@@ -1,7 +1,7 @@
 import { config } from './config.js';
 import { addDays, chunks, today } from './dates.js';
 import { fetchInsights, fetchStatuses } from './meta.js';
-import { AdAccount, Adset, AdsetStat, Campaign, DailyStat, User } from './models.js';
+import { AdAccount, Adset, AdsetStat, Campaign, DailyStat, PriceSnapshot, User } from './models.js';
 import { decrypt } from './secret.js';
 import { pushAutoTabs } from './sheet.js';
 
@@ -134,6 +134,24 @@ const BACKOFF_MS = 10 * 60000;
 const blocked = new Map();
 const isTokenError = (message) => /\b190\b|token/i.test(message);
 
+const hourFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', hourCycle: 'h23' });
+
+// Chụp số lũy kế hôm nay vào giờ hiện tại để vẽ biểu đồ biến động giá số.
+async function snapshotToday(account) {
+  const date = today();
+  const hour = Number(hourFmt.format(new Date())) % 24;
+  const rows = await DailyStat.find({ account: account._id, date }).lean();
+  if (!rows.length) return;
+  const syncedAt = new Date();
+  await PriceSnapshot.bulkWrite(rows.map((r) => ({
+    updateOne: {
+      filter: { account: account._id, date, hour, campaignId: r.campaignId },
+      update: { $set: { spend: r.spend, actions: r.actions, syncedAt } },
+      upsert: true,
+    },
+  })));
+}
+
 export async function syncAll({ since, until, ownerId, auto = false } = {}) {
   until ||= today();
   since ||= addDays(until, 1 - config.syncDays);
@@ -152,6 +170,7 @@ export async function syncAll({ since, until, ownerId, auto = false } = {}) {
     running.add(id);
     try {
       await syncAccount(account, tokenFor(account, byId), since, until);
+      if (until >= today()) await snapshotToday(account).catch((err) => console.error('Không chụp được số theo giờ:', err.message));
       account.lastSyncAt = new Date();
       account.lastError = '';
       results.push({ account: account.name, error: '' });

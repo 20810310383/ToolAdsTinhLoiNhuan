@@ -108,3 +108,17 @@ export const AdvisorSetting = model('AdvisorSetting', new Schema({
   owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
   values: { type: Schema.Types.Mixed, default: {} },
 }, { timestamps: true }));
+
+// Ảnh chụp số lũy kế trong ngày theo từng giờ, để vẽ biểu đồ biến động giá số.
+// Mỗi lần đồng bộ trực tiếp ghi đè ảnh của giờ hiện tại.
+const snapshot = new Schema({
+  account: { type: Schema.Types.ObjectId, ref: 'AdAccount', required: true },
+  campaignId: { type: String, required: true },
+  date: { type: String, required: true },
+  hour: { type: Number, required: true },
+  spend: { type: Number, default: 0 },
+  actions: [{ _id: false, type: { type: String }, value: Number }],
+  syncedAt: Date,
+});
+snapshot.index({ account: 1, date: 1, hour: 1, campaignId: 1 }, { unique: true });
+export const PriceSnapshot = model('PriceSnapshot', snapshot);

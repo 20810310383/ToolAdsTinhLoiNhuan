@@ -348,3 +348,85 @@ small.ids span+span{margin-left:8px}
 #copy-toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:9999;max-width:90vw;word-break:break-all}
 #copy-toast.show{opacity:1;transform:translate(-50%,0)}
 #copy-toast.fail{background:#b91c1c}
+
+/* ---- Biến động giá số ---- */
+.notice.soft{background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.trend-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0}
+.trend-stats .card{padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.trend-stats span{font-size:12px;color:var(--muted)}
+.trend-stats b{font-size:20px;font-variant-numeric:tabular-nums}
+.trend-stats .hero{grid-column:span 2;background:var(--brand-soft)}
+.trend-stats .hero b{font-size:34px}
+.trend-stats b.good,.trend-stats .state.good{color:var(--gain)}
+.trend-stats b.bad,.trend-stats .state.bad{color:var(--loss)}
+.trend-stats .state{font-size:16px}
+.trend-body{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:14px;align-items:start}
+.trend-title{margin:0 0 6px;font-size:15px}
+.muted-line{margin:6px 0 0;font-size:12px;color:var(--muted)}
+.trend-chart{position:relative}
+.trend-chart svg{width:100%;height:auto;display:block;touch-action:pan-y}
+.trend-chart .grid{stroke:var(--line);stroke-width:1}
+.trend-chart .tick{font-size:11px;fill:var(--muted)}
+.trend-chart .axis{font-size:12px;fill:var(--muted)}
+.trend-chart .be-line{stroke:#d64545;stroke-width:2;stroke-dasharray:6 4}
+.trend-chart .price-line{fill:none;stroke:var(--brand);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:trend-draw 1.1s ease-out forwards}
+.trend-chart .dot{fill:var(--brand);stroke:var(--card);stroke-width:2;opacity:0;animation:trend-pop .3s ease-out forwards}
+.trend-chart .pulse{fill:none;stroke:var(--brand);stroke-width:2;transform-box:fill-box;transform-origin:center;animation:trend-pulse 1.8s ease-out infinite}
+.trend-chart .cross line{stroke:var(--muted);stroke-dasharray:3 3}
+.trend-chart .cross circle{fill:var(--card);stroke:var(--brand);stroke-width:2.5}
+.trend-chart .legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-bottom:4px}
+.trend-chart .sw{display:inline-block;width:18px;height:3px;margin-right:6px;vertical-align:middle;background:var(--brand);border-radius:2px}
+.trend-chart .sw.be{background:#d64545}
+.trend-tip{position:absolute;top:30px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;display:flex;flex-direction:column;pointer-events:none;white-space:nowrap;box-shadow:var(--shadow)}
+.trend-table{max-height:520px;overflow:auto}
+.trend-table td.num,.trend-table th.num{text-align:right}
+.trend-table tr.ok td:nth-child(2){color:var(--gain);font-weight:600}
+.trend-table tr.over td:nth-child(2){color:var(--loss);font-weight:600}
+@keyframes trend-draw{to{stroke-dashoffset:0}}
+@keyframes trend-pop{to{opacity:1}}
+@keyframes trend-pulse{0%{transform:scale(1);opacity:.8}100%{transform:scale(3);opacity:0}}
+@media (prefers-reduced-motion:reduce){.trend-chart .price-line{animation:none;stroke-dashoffset:0}.trend-chart .dot{animation:none;opacity:1}.trend-chart .pulse{display:none}}
+@media (max-width:860px){.trend-body{grid-template-columns:1fr}.trend-stats .hero{grid-column:1/-1}.trend-table{max-height:340px}}
+
+/* Bảng giá số theo giờ */
+.grid-card { padding: 0; overflow: hidden; }
+.grid-head { display: flex; flex-wrap: wrap; gap: 10px 20px; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.grid-sum, .grid-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 13px; color: var(--muted); }
+.grid-sum b { color: var(--ink); font-size: 15px; }
+.dot-ok, .dot-over, .cell-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.dot-ok, .cell-key.ok { background: #bfe8cf; }
+.dot-over, .cell-key.over { background: #f5b5b0; }
+.cell-key.warn { background: #fbe3a4; }
+.grid-legend .check { flex-direction: row; align-items: center; gap: 6px; }
+.grid-legend .check input { min-height: 0; width: 16px; height: 16px; }
+.quick { display: flex; gap: 4px; align-items: flex-end; }
+.quick button { min-height: 40px; padding: 6px 12px; font-size: 13px; }
+.quick button.on { background: var(--soft); font-weight: 700; }
+.grid-scroll { overflow: auto; max-height: 72vh; }
+.price-grid { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.price-grid th, .price-grid td { padding: 8px 6px; font-size: 12.5px; border-bottom: 1px solid var(--line); border-right: 1px solid #f0f3f9; }
+.price-grid thead th { position: sticky; top: 0; z-index: 3; text-align: center; }
+.price-grid .s1, .price-grid .s2, .price-grid .s3 { position: sticky; background: #fff; z-index: 2; text-align: left; padding: 8px 10px; }
+.price-grid thead .s1, .price-grid thead .s2, .price-grid thead .s3 { background: var(--soft); z-index: 4; }
+.price-grid .s1 { left: 0; min-width: 92px; }
+.price-grid .s2 { left: 92px; min-width: 110px; }
+.price-grid .s3 { left: 202px; min-width: 70px; box-shadow: 2px 0 0 var(--line); }
+.price-grid .day-start td { border-top: 2px solid #cfd8ea; }
+.price-grid .code { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #eef2ff; color: #3b4fd8; font-weight: 700; font-size: 12px; }
+.price-grid .be { color: var(--muted); font-weight: 600; }
+.price-grid .c { min-width: 54px; text-align: center; font-weight: 600; cursor: default; }
+.price-grid .c.ok, .price-grid .last.ok { background: #e3f6ea; color: #14683a; }
+.price-grid .c.warn, .price-grid .last.warn { background: #fdf1cf; color: #85600a; }
+.price-grid .c.over, .price-grid .last.over { background: #fbe0de; color: #a42a22; }
+.price-grid .last { font-weight: 800; position: sticky; right: 0; box-shadow: -2px 0 0 var(--line); }
+.price-grid th.now { background: #e8efff; color: #2747c8; }
+.price-grid td.now { box-shadow: inset 0 0 0 2px #4d73ff; }
+.price-grid .c:hover { filter: brightness(.95); outline: 2px solid #4d73ff; outline-offset: -2px; }
+.grid-foot { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); }
+.grid-foot .pager { display: flex; align-items: center; gap: 10px; }
+.grid-foot .pager button { min-height: 34px; padding: 4px 12px; }
+@media (max-width: 700px) {
+  .price-grid .s2 { display: none; }
+  .price-grid .s3 { left: 92px; }
+}
+.grid-foot .pager { margin: 0; } .grid-foot .pager > span { margin-right: 0; }

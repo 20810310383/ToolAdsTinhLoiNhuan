@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { hashPassword, login, logout, publicUser, requireAdmin, requireUser } from './auth.js';
 import { config } from './config.js';
 import { normalizeSettings } from './advisor.js';
-import { loadAdvisor, loadAdvisorSettings, loadReport } from './data.js';
+import { loadAdvisor, loadAdvisorSettings, loadReport, loadTrend, loadTrendGrid } from './data.js';
 import { addDays, isDate, today } from './dates.js';
 import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, Product, User } from './models.js';
 import { detectProduct, isGroup } from './report.js';
@@ -97,6 +97,23 @@ router.get('/advisor', async (req, res) => {
   const onlyActive = text(req.query.onlyActive) !== '0';
   const live = config.liveMinutes || config.syncMinutes;
   res.json({ ...(await loadAdvisor({ from, to, level, accountId, onlyActive, ownerId: req.user._id })), refreshMinutes: live });
+});
+
+router.get('/trend', async (req, res) => {
+  const date = isDate(req.query.date) ? req.query.date : today();
+  const live = config.liveMinutes || config.syncMinutes;
+  const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
+  res.json({ ...(await loadTrend({ date, productCode: text(req.query.productCode), accountId, ownerId: req.user._id })), refreshMinutes: live });
+});
+
+router.get('/trend-grid', async (req, res) => {
+  const to = isDate(req.query.to) ? text(req.query.to) : today();
+  const from = isDate(req.query.from) ? text(req.query.from) : addDays(to, -6);
+  if (from > to) throw fail(400, 'Khoảng ngày không hợp lệ');
+  if (to > addDays(from, 92)) throw fail(400, 'Chọn tối đa 3 tháng');
+  const live = config.liveMinutes || config.syncMinutes;
+  const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
+  res.json({ ...(await loadTrendGrid({ from, to, productCode: text(req.query.productCode), accountId, ownerId: req.user._id })), refreshMinutes: live });
 });
 
 router.get('/advisor/settings', async (req, res) => {

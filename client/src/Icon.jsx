@@ -3,6 +3,8 @@ const PATHS = {
   setup: 'M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4M16 4v4M8 10v4M14 16v4',
   report: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   advisor: 'M12 3a6 6 0 00-4 10.5V16h8v-2.5A6 6 0 0012 3zM9 20h6M10 22h4',
+  trend: 'M3 17l5-6 4 3 8-9M16 5h4v4M3 21h18',
+  grid: 'M4 4h16v16H4zM4 10h16M4 15h16M10 4v16M15 4v16',
   accounts: 'M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2zM3 10h18',
   products: 'M3 12V4h8l10 10-8 8zM7.5 8.5h.01',
   campaigns: 'M3 10v4h4l8 5V5L7 10zM19 9a4 4 0 010 6',

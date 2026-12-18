@@ -5,6 +5,8 @@ import Accounts from './Accounts.jsx';
 import Campaigns from './Campaigns.jsx';
 import Guide from './Guide.jsx';
 import Icon from './Icon.jsx';
+import PriceTrend from './PriceTrend.jsx';
+import PriceGrid from './PriceGrid.jsx';
 import Products from './Products.jsx';
 import Report from './Report.jsx';
 import Setup from './Setup.jsx';
@@ -15,6 +17,8 @@ const TABS = [
   ['setup', 'Cài đặt', Setup, false, 'Nhập các key một lần để số hiện lên Google Sheet của bạn.'],
   ['report', 'Báo cáo', Report, false, 'Chi tiêu, lead và lợi nhuận theo ngày, theo chiến dịch.'],
   ['advisor', 'Đề xuất', Advisor, false, 'Chiến dịch nào nên tắt, giữ hay nuôi, dựa trên CTR, CPM, tần suất và lãi lỗ.'],
+  ['trend', 'Giá số', PriceTrend, false, 'Biểu đồ biến động giá số theo giờ trong ngày, so với mức hòa vốn.'],
+  ['grid', 'Giá số theo giờ', PriceGrid, false, 'Bảng giá số từng giờ 00h-23h theo ngày, tài khoản và mã sản phẩm, tô màu so với hòa vốn.'],
   ['accounts', 'Tài khoản ads', Accounts, false, 'Các tài khoản quảng cáo cần thống kê.'],
   ['products', 'Hòa vốn', Products, false, 'Giá hòa vốn mỗi lead của từng mã sản phẩm.'],
   ['campaigns', 'Chiến dịch', Campaigns, false, 'Gán mã sản phẩm cho chiến dịch.'],
