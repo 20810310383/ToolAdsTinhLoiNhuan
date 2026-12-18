@@ -39,26 +39,28 @@ export default function Users({ me, reload }) {
       {error && <p className="notice error">{error}</p>}
       {editing && open.kind === 'token' && <TokenForm key={editing.id} title={`Token Meta của ${editing.username}`} hasToken={editing.hasToken} onSave={saveToken} onClose={close} />}
       {editing && open.kind === 'sheet' && <SheetForm key={editing.id} title={`Google Sheet của ${editing.username}`} hasSheet={editing.hasSheet} onSave={saveSheet} onClose={close} />}
-      <section className="card table stack">
+      <section className="card table stack users-table">
         <table>
           <thead><tr><th>Đăng nhập</th><th>Họ tên</th><th>Quyền</th><th>Token Meta</th><th>Google Sheet</th><th /></tr></thead>
           <tbody>
             {items.map((u) => (
               <tr key={u.id}>
-                <td className="name">{u.username}</td><td data-label="Họ tên">{u.name}</td><td data-label="Quyền">{u.role === 'admin' ? 'Chủ web' : 'Người dùng'}</td>
-                <td data-label="Token Meta">{u.hasToken ? 'Riêng' : 'Dùng chung'}</td>
-                <td data-label="Google Sheet">{u.hasSheet ? 'Đã cài' : u.role === 'admin' ? 'Dùng chung' : 'Chưa có'}</td>
+                <td className="name"><span className="who-cell"><span className="mini-avatar big">{(u.name || u.username).slice(0, 1)}</span><span className="user-id"><b>{u.username}</b>{u.id === me.id && <small>Bạn</small>}</span></span></td>
+                <td data-label="Họ tên">{u.name || <span className="muted">—</span>}</td>
+                <td data-label="Quyền"><span className={`badge ${u.role === 'admin' ? 'admin' : 'staff'}`}>{u.role === 'admin' ? 'Chủ web' : 'Người dùng'}</span></td>
+                <td data-label="Token Meta"><span className={`badge ${u.hasToken ? 'own' : 'shared'}`}>{u.hasToken ? 'Riêng' : 'Dùng chung'}</span></td>
+                <td data-label="Google Sheet"><span className={`badge ${u.hasSheet ? 'own' : u.role === 'admin' ? 'shared' : 'none'}`}>{u.hasSheet ? 'Đã cài' : u.role === 'admin' ? 'Dùng chung' : 'Chưa có'}</span></td>
                 <td>
                   <div className="row-actions">
-                  {u.id !== me.id && (
-                    <button onClick={() => window.confirm(u.role === 'admin' ? `Hạ ${u.username} xuống Người dùng?` : `Cấp quyền Admin cho ${u.username}?`) && send(`/users/${u.id}/role`, 'PUT', { role: u.role === 'admin' ? 'staff' : 'admin' })}>
-                      {u.role === 'admin' ? 'Hạ xuống người dùng' : 'Cấp quyền admin'}
-                    </button>
-                  )}
-                  <button onClick={() => setOpen({ id: u.id, kind: 'token' })}>Token Meta</button>
-                  <button onClick={() => setOpen({ id: u.id, kind: 'sheet' })}>Google Sheet</button>
-                  <button onClick={() => resetPassword(u)}>Đặt lại mật khẩu</button>
-                  {u.id !== me.id && <button className="danger" onClick={() => window.confirm(`Xóa ${u.username}?`) && send(`/users/${u.id}`, 'DELETE')}>Xóa</button>}
+                    <button onClick={() => setOpen({ id: u.id, kind: 'token' })}>Token Meta</button>
+                    <button onClick={() => setOpen({ id: u.id, kind: 'sheet' })}>Google Sheet</button>
+                    <button onClick={() => resetPassword(u)}>Đặt mật khẩu</button>
+                    {u.id !== me.id && (
+                      <button className="soft" onClick={() => window.confirm(u.role === 'admin' ? `Hạ ${u.username} xuống Người dùng?` : `Cấp quyền Admin cho ${u.username}?`) && send(`/users/${u.id}/role`, 'PUT', { role: u.role === 'admin' ? 'staff' : 'admin' })}>
+                        {u.role === 'admin' ? 'Hạ quyền' : 'Cấp admin'}
+                      </button>
+                    )}
+                    {u.id !== me.id && <button className="danger" onClick={() => window.confirm(`Xóa ${u.username}?`) && send(`/users/${u.id}`, 'DELETE')}>Xóa</button>}
                   </div>
                 </td>
               </tr>

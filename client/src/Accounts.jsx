@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import Pager, { usePaged } from './Pager.jsx';
 import { submitForm, useList } from './useList.js';
 
 const DEFAULT_ACTION = 'offsite_conversion.fb_pixel_complete_registration';
@@ -7,6 +9,10 @@ export default function Accounts() {
   const { items, error, send } = useList('/accounts');
   const seen = useList('/action-types').items;
   const actions = [...new Set([...COMMON, ...seen])];
+  const [q, setQ] = useState('');
+  const text = q.trim().toLowerCase();
+  const list = items.filter((a) => !text || `${a.name} ${a.actId}`.toLowerCase().includes(text));
+  const paged = usePaged(list, 6);
 
   const fields = (a = {}) => (
     <>
@@ -30,18 +36,28 @@ export default function Accounts() {
       </form>
       <p className="hint">Hệ số chi tiêu: 1 = giữ nguyên, 1.1 = cộng 10% thuế/phí. Tài khoản chạy bằng USD thì nhập tỷ giá (ví dụ 26000).</p>
       {error && <p className="notice error">{error}</p>}
-      {items.map((a) => (
-        <form className="card filters" key={a._id} onSubmit={(e) => { e.preventDefault(); send(`/accounts/${a._id}`, 'PUT', Object.fromEntries(new FormData(e.target))); }}>
-          <h3 className="card-title">{a.name}</h3>
+      <div className="list-head plain">
+        <b>Tài khoản đã thêm <span className="count">{items.length}</span></b>
+        <input className="search" type="search" placeholder="Tìm tên hoặc ID…" value={q} onChange={(e) => { setQ(e.target.value); paged.reset(); }} />
+      </div>
+      {paged.shown.map((a) => (
+        <form className="card filters acct" key={a._id} onSubmit={(e) => { e.preventDefault(); send(`/accounts/${a._id}`, 'PUT', Object.fromEntries(new FormData(e.target))); }}>
+          <div className="acct-head">
+            <span className="mini-avatar big">{(a.name || '?').slice(0, 1)}</span>
+            <span className="acct-title"><b>{a.name}</b><small>act_{a.actId}{a.currency ? ` · ${a.currency}` : ''}</small></span>
+            <span className={`badge ${a.lastError ? 'bad' : a.lastSyncAt ? 'own' : 'shared'}`}>{a.lastError ? 'Lỗi' : a.lastSyncAt ? 'Đã đồng bộ' : 'Chưa đồng bộ'}</span>
+          </div>
           <label>ID<input value={a.actId} readOnly /></label>
           {fields(a)}
           <div className="actions">
             <button className="primary">Lưu</button>
             <button type="button" className="danger" onClick={() => window.confirm(`Xóa ${a.name} và toàn bộ số đã lấy?`) && send(`/accounts/${a._id}`, 'DELETE')}>Xóa</button>
           </div>
-          <small>{a.lastError || (a.lastSyncAt ? `Đồng bộ ${new Date(a.lastSyncAt).toLocaleString('vi-VN')} ${a.currency}` : 'Chưa đồng bộ')}</small>
+          <small className={a.lastError ? 'err-line' : ''}>{a.lastError || (a.lastSyncAt ? `Đồng bộ lúc ${new Date(a.lastSyncAt).toLocaleString('vi-VN')}` : 'Bấm "Lấy số mới" ở mục Báo cáo để đồng bộ.')}</small>
         </form>
       ))}
+      {!list.length && <p className="notice">{items.length ? 'Không có tài khoản nào khớp.' : 'Chưa có tài khoản nào.'}</p>}
+      {list.length > 0 && <section className="card"><Pager paged={paged} sizes={[6, 10, 20, 50]} /></section>}
     </>
   );
 }
