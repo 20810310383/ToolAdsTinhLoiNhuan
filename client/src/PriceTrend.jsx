@@ -166,6 +166,7 @@ export default function PriceTrend() {
         <label>Nền tảng<input value="Facebook" disabled /></label>
       </section>
 
+      {data?.updatedAt && Date.now() - new Date(data.updatedAt).getTime() > 5 * 60000 && <p className="notice error">Chưa có số mới từ {updated} ({Math.round((Date.now() - new Date(data.updatedAt).getTime()) / 60000)} phút trước). Máy chủ không lấy được dữ liệu Meta — kiểm tra token Meta ở tab Tài khoản và log máy chủ.</p>}
       {message && <p className="notice">{message}</p>}
       {data && (
         <>
