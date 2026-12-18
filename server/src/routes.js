@@ -89,7 +89,7 @@ router.get('/me/telegram', (req, res) => {
   const u = req.user;
   res.json({
     hasToken: Boolean(u.tgToken), chatId: u.tgChatId || '', enabled: Boolean(u.tgEnabled), codes: u.tgCodes || [],
-    quietFrom: u.tgQuietFrom ?? null, quietTo: u.tgQuietTo ?? null, summaryHour: u.tgSummaryHour ?? 22,
+    quietFrom: u.tgQuietFrom ?? null, quietTo: u.tgQuietTo ?? null, summaryHour: u.tgSummaryHour ?? 22, alertOver: u.tgAlertOver !== false,
   });
 });
 
@@ -111,6 +111,7 @@ router.put('/me/telegram', async (req, res) => {
   u.tgQuietTo = hourOrNull(b.quietTo);
   const sh = b.summaryHour === -1 || b.summaryHour === '-1' ? -1 : hourOrNull(b.summaryHour);
   u.tgSummaryHour = sh ?? -1;
+  u.tgAlertOver = b.alertOver !== false;
   u.tgEnabled = Boolean(b.enabled) && Boolean(u.tgToken) && Boolean(u.tgChatId);
   // Bật lại thì ghi mốc mới, không báo dồn lead cũ.
   u.tgState = {};

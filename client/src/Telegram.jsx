@@ -17,7 +17,7 @@ export default function Telegram() {
       setHasToken(t.hasToken);
       setForm({
         token: '', chatId: t.chatId || '', enabled: !!t.enabled, codes: t.codes || [],
-        quietFrom: t.quietFrom ?? '', quietTo: t.quietTo ?? '', summaryHour: t.summaryHour ?? 22,
+        quietFrom: t.quietFrom ?? '', quietTo: t.quietTo ?? '', summaryHour: t.summaryHour ?? 22, alertOver: t.alertOver !== false,
       });
     }).catch((e) => { setBad(true); setMessage(e.message); });
   }
@@ -32,7 +32,7 @@ export default function Telegram() {
     token: form.token.trim(), chatId: form.chatId.trim(), enabled: form.enabled, codes: form.codes,
     quietFrom: form.quietFrom === '' ? null : Number(form.quietFrom),
     quietTo: form.quietTo === '' ? null : Number(form.quietTo),
-    summaryHour: Number(form.summaryHour),
+    summaryHour: Number(form.summaryHour), alertOver: form.alertOver,
   });
   async function run(name, job) {
     setBusy(name); setMessage(''); setBad(false);
@@ -92,6 +92,10 @@ export default function Telegram() {
             </label>
           ))}
         </div>
+        <label className="tg-code tg-on">
+          <input type="checkbox" checked={form.alertOver} onChange={(e) => setForm((f) => ({ ...f, alertOver: e.target.checked }))} />
+          Cảnh báo khi giá số hôm nay vượt hòa vốn (từ 2 lead, nhắc lại sau 3 giờ nếu còn vượt)
+        </label>
         <label className="tg-code tg-on">
           <input type="checkbox" checked={form.enabled} onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))} />
           Bật thông báo (lần đầu bật chỉ ghi nhận mốc, không báo lead cũ)

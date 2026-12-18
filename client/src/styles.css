@@ -582,7 +582,7 @@ button, input, select, textarea { font-family: inherit; }
 .tg-grid label { display: grid; gap: 4px; font-size: 13px; }
 .tg-sub { margin: 14px 0 8px; font-size: 14px; }
 .tg-codes { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; }
-.tg-code { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+label.tg-code { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--ink); }
 .tg-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
 .tg-guide ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 10px; line-height: 1.55; }
 .tg-guide code { background: var(--soft); padding: 1px 6px; border-radius: 6px; word-break: break-all; }

@@ -55,6 +55,41 @@ export function leadMessages(rows, prev, date, codes = []) {
   return { messages, next };
 }
 
+const OVER_MIN_LEADS = 2; // ít nhất 2 lead hôm nay mới đánh giá, tránh báo oan khi mới có 1 lead
+const OVER_REPEAT_MS = 3 * 3600 * 1000; // còn vượt thì nhắc lại sau 3 giờ
+
+/**
+ * Cảnh báo giá số hôm nay (theo mã sản phẩm) vượt hòa vốn.
+ * `prev` là { date, at: { <mã>: thời điểm đã báo (ms) } } hoặc null. Trả về { messages, next }.
+ * Báo khi mới vượt, nhắc lại sau 3 giờ nếu còn vượt, và báo khi đã về dưới hòa vốn.
+ */
+export function overMessages(rows, prev, date, codes = [], nowMs = Date.now()) {
+  const at = prev && prev.date === date ? { ...prev.at } : {};
+  const next = { date, at };
+  const messages = [];
+  const codeList = [...new Set(rows.map((r) => r.code))];
+  for (const code of codeList) {
+    if (codes.length && !codes.includes(code)) continue;
+    const same = rows.filter((r) => r.code === code);
+    const breakeven = same.find((r) => r.breakeven != null)?.breakeven ?? null;
+    const spend = same.reduce((s, r) => s + r.spend, 0);
+    const leads = same.reduce((s, r) => s + r.leads, 0);
+    if (breakeven == null || leads < OVER_MIN_LEADS) continue;
+    const price = Math.round(spend / leads);
+    const label = code || '(chưa gắn mã)';
+    const was = at[code];
+    if (price > breakeven) {
+      if (was && nowMs - was < OVER_REPEAT_MS) continue;
+      at[code] = nowMs;
+      messages.push([`⚠️ Giá số vượt hòa vốn · Mã ${label}`, `Giá số ${money(price)} > hòa vốn ${money(breakeven)} (vượt ${money(price - breakeven)}/lead)`, `Hôm nay: ${leads} lead, chi ${money(spend)}, lỗ khoảng ${money(Math.round((price - breakeven) * leads))}`].join('\n'));
+    } else if (was) {
+      delete at[code];
+      messages.push(`✅ Giá số đã về dưới hòa vốn · Mã ${label}\nGiá số ${money(price)} ≤ hòa vốn ${money(breakeven)}`);
+    }
+  }
+  return { messages, next };
+}
+
 /** Tóm tắt cuối ngày từ bảng Care (theo mã) và bảng nhóm quảng cáo. */
 export function summaryMessage(date, careRows, adsetRows) {
   const spend = careRows.reduce((s, r) => s + r.spend, 0);
@@ -110,6 +145,11 @@ export async function runNotifications(now = new Date()) {
         patch.leadDate = next.date; patch.leads = next.leads;
       } else if (state.leadDate !== date) {
         patch.leadDate = next.date; patch.leads = next.leads;
+      }
+      if (u.tgAlertOver !== false && !quiet) {
+        const o = overMessages(rows, state.overDate === date ? { date, at: state.over } : null, date, u.tgCodes || [], now.getTime());
+        for (const m of o.messages) await sendTelegram(token, u.tgChatId, m);
+        patch.overDate = date; patch.over = o.next.at;
       }
       const sh = u.tgSummaryHour;
       if (sh != null && sh >= 0 && hour >= sh && state.summaryDate !== date) {
