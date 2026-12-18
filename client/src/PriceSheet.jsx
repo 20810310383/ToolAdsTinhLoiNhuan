@@ -4,6 +4,7 @@ import { api, copyText, day, money } from './api.js';
 
 const REFRESH = 60;
 const viDate = (d) => d.split('-').reverse().join('/');
+const shift = (d, n) => { const t = new Date(d + 'T12:00:00'); t.setDate(t.getDate() + n); return t.toLocaleDateString('sv-SE'); };
 const LEVELS = [['red', 'Cần xử lý'], ['orange', 'Chú ý'], ['info', 'Theo dõi'], ['ok', 'Ổn']];
 
 export default function PriceSheet({ me }) {
@@ -49,6 +50,7 @@ export default function PriceSheet({ me }) {
   const stale = data?.updatedAt && Date.now() - new Date(data.updatedAt).getTime() > 7 * 60000;
   const timeOf = (v) => (v ? new Date(v).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '');
   const sum = data?.summary || {};
+  const pick = (patch) => { setFilter((f) => ({ ...f, ...patch })); setPage(1); };
   const money0 = (n) => (n === null || n === undefined ? '—' : money(n));
 
   return (
@@ -61,23 +63,52 @@ export default function PriceSheet({ me }) {
         ))}
       </section>
 
-      <section className="card filters care-filters">
-        <label>Ngày<input type="date" value={filter.date} max={day()} onChange={(e) => { setFilter((f) => ({ ...f, date: e.target.value })); setPage(1); }} /></label>
-        {me.role === 'admin' && users && (
-          <label>Người dùng
-            <select value={filter.userId} onChange={(e) => { setFilter((f) => ({ ...f, userId: e.target.value })); setPage(1); }}>
-              <option value="">Của tôi</option>
-              <option value="all">Tất cả người dùng</option>
-              {users.map((u) => <option key={u.id} value={u.id}>{u.name || u.username}</option>)}
-            </select>
-          </label>
-        )}
-        <label>Tìm<input type="search" placeholder="Tên nhóm, ID, mã SP, nhân viên" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></label>
-        <div className="actions">
-          <span className="live"><i className={stale ? 'dot off' : 'dot'} />{data?.updatedAt ? `Cập nhật ${timeOf(data.updatedAt)}` : 'Đang tải…'}</span>
-          <span className="countdown">Làm mới sau <b>{left}s</b></span>
-          <button onClick={load}>Làm mới</button>
+      <section className="card ps-filter">
+        <div className="ps-row">
+          <div className="ps-field">
+            <span className="ps-lbl">1. Xem số liệu của ngày nào?</span>
+            <div className="ps-chips">
+              {[0, 1, 2].map((n) => {
+                const d = shift(day(), -n);
+                return <button type="button" key={n} className={`chip-btn ${filter.date === d ? 'on' : ''}`} onClick={() => pick({ date: d })}>{['Hôm nay', 'Hôm qua', 'Hôm kia'][n]}</button>;
+              })}
+              <input type="date" value={filter.date} max={day()} onChange={(e) => e.target.value && pick({ date: e.target.value })} aria-label="Chọn ngày khác" />
+            </div>
+          </div>
+          {me.role === 'admin' && users && (
+            <div className="ps-field">
+              <span className="ps-lbl">2. Của ai?</span>
+              <select value={filter.userId} onChange={(e) => pick({ userId: e.target.value })}>
+                <option value="">Của tôi</option>
+                <option value="all">Tất cả nhân viên</option>
+                {users.map((u) => <option key={u.id} value={u.id}>{u.name || u.username}</option>)}
+              </select>
+            </div>
+          )}
+          <div className="ps-field grow">
+            <span className="ps-lbl">{me.role === 'admin' ? '3.' : '2.'} Tìm nhóm quảng cáo</span>
+            <input type="search" placeholder="Gõ tên nhóm, ID, mã sản phẩm…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+          </div>
         </div>
+        <div className="ps-row">
+          <div className="ps-field">
+            <span className="ps-lbl">Chỉ hiện nhóm ở mức</span>
+            <div className="ps-chips">
+              <button type="button" className={`chip-btn ${level === '' ? 'on' : ''}`} onClick={() => { setLevel(''); setPage(1); }}>Tất cả</button>
+              {LEVELS.map(([k, label]) => <button type="button" key={k} className={`chip-btn lv-${k} ${level === k ? 'on' : ''}`} onClick={() => { setLevel(level === k ? '' : k); setPage(1); }}>{label} ({sum[k] || 0})</button>)}
+            </div>
+          </div>
+          <div className="actions">
+            <span className="live"><i className={stale ? 'dot off' : 'dot'} />{data?.updatedAt ? `Cập nhật ${timeOf(data.updatedAt)}` : 'Đang tải…'}</span>
+            <span className="countdown">Tự làm mới sau <b>{left}s</b></span>
+            <button onClick={load}>Làm mới</button>
+          </div>
+        </div>
+        <p className="ps-note">
+          Đang xem <b>{filter.date === day() ? 'hôm nay' : viDate(filter.date)}</b>. Cột <b>hôm nay</b> = {viDate(filter.date)};
+          {' '}<b>3 ngày</b> = {viDate(shift(filter.date, -2))} → {viDate(filter.date)};
+          {' '}<b>7 ngày</b> = {viDate(shift(filter.date, -6))} → {viDate(filter.date)}.
+        </p>
       </section>
       {error && <p className="notice error">{error}</p>}
       {stale && <p className="notice error">Chưa có số mới từ {timeOf(data.updatedAt)}. Kiểm tra token Meta ở tab Cài đặt.</p>}

@@ -548,3 +548,18 @@ button, input, select, textarea { font-family: inherit; }
 .pricesheet .ps-w svg { width: 15px; height: 15px; flex: none; margin-top: 2px; }
 .pricesheet .ps-ok { display: inline-flex; align-items: center; gap: 5px; }
 .pricesheet .ps-ok svg { width: 14px; height: 14px; color: #1a7f4b; }
+
+.ps-filter { display: grid; gap: 14px; }
+.ps-filter .ps-row { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: flex-end; }
+.ps-filter .ps-field { display: grid; gap: 6px; }
+.ps-filter .ps-field.grow { flex: 1; min-width: 220px; }
+.ps-filter .ps-lbl { font-size: 12.5px; font-weight: 800; color: #4a5578; }
+.ps-filter .ps-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ps-filter .chip-btn { min-height: 36px; padding: 0 14px; border-radius: 999px; background: #fff; border: 1px solid #d6dcf0; color: #34406a; font-weight: 700; }
+.ps-filter .chip-btn.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.ps-filter .chip-btn.lv-red.on { background: #d92d20; border-color: #d92d20; }
+.ps-filter .chip-btn.lv-orange.on { background: #dc8a00; border-color: #dc8a00; }
+.ps-filter .chip-btn.lv-info.on { background: #1659c7; border-color: #1659c7; }
+.ps-filter .chip-btn.lv-ok.on { background: #1a7f4b; border-color: #1a7f4b; }
+.ps-filter .actions { margin-left: auto; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.ps-filter .ps-note { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--brand-soft); color: #2b3a78; font-size: 13px; line-height: 1.5; }
