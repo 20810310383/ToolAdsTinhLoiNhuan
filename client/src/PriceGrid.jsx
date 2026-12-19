@@ -169,10 +169,9 @@ export default function PriceGrid() {
                     {showAdsets && r.adsets.map((a) => (
                       <tr key={a.id} className="adset-row">
                         <td className="s1" />
-                        <td className="s2" colSpan={2} title={`Chiến dịch: ${a.campaignName} · ID nhóm: ${a.id}`}>↳ {a.name}<small className="muted-line"> · {a.campaignName}</small></td>
-                        <td className="num be">{r.breakeven == null ? '—' : money(r.breakeven)}</td>
+                        <td className="s2 adset-name" colSpan={3} title={`Chiến dịch: ${a.campaignName} · ID nhóm: ${a.id}`}><span className="an-name">↳ {a.name}</span><small className="an-camp">{a.campaignName}</small></td>
                         {a.prices.map((p, h) => (
-                          <td key={h} className={`c ${tone(p, r.breakeven)} ${r.date === today && h === hourNow ? 'now' : ''}`}
+                          <td key={h} className={`c ${tone(p, r.breakeven)}`}
                             title={p === null ? '' : `${a.name} · ${hh(h)} · giá số ${money(p)}`}>
                             {p === null ? '' : compact ? short(p) : money(p)}
                           </td>

@@ -4,7 +4,7 @@ import { fetchInsights, fetchStatuses } from './meta.js';
 import { AdAccount, Adset, AdsetStat, Campaign, DailyStat, PriceSnapshot, AdsetSnapshot, User } from './models.js';
 import { runNotifications } from './notify.js';
 import { decrypt } from './secret.js';
-import { pushAutoTabs } from './sheet.js';
+import { pushAutoTabs, pushDailyMatrix } from './sheet.js';
 
 const running = new Set();
 
@@ -203,6 +203,7 @@ export function startScheduler() {
   let busy = false;
   let lastFull = 0;
   let lastSheet = 0;
+  let lastDaily = '';
   const live = config.liveMinutes;
   const step = live ? Math.min(live, config.syncMinutes) : config.syncMinutes;
   const tick = async () => {
@@ -215,6 +216,15 @@ export function startScheduler() {
       if (full) lastFull = now;
       for (const r of results.filter((x) => x.error)) console.warn(`Đồng bộ ${r.account}: ${r.error}`);
       await runNotifications().catch((err) => console.warn('Thông báo Telegram lỗi:', err.message));
+      // 00:15 giờ Việt Nam: kéo lại số của hôm qua từ Meta rồi ghi bảng thống kê ngày (chạy lại nhiều lần vẫn đúng).
+      const vnNow = new Date(now + 7 * 3600000).toISOString();
+      const day = vnNow.slice(0, 10);
+      if (vnNow.slice(11, 16) >= '00:15' && lastDaily !== day) {
+        lastDaily = day;
+        const yesterday = addDays(day, -1);
+        await syncAll({ since: yesterday, until: yesterday, auto: true });
+        await pushDailyMatrix();
+      }
       if (now - lastSheet >= config.sheetMinutes * 60000 - 1000) {
         lastSheet = now;
         await pushAutoTabs();

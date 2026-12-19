@@ -11,7 +11,7 @@ import { detectProduct, isGroup } from './report.js';
 import { decrypt, encrypt } from './secret.js';
 import { fetchAdAccounts } from './meta.js';
 import { sendTelegram } from './notify.js';
-import { isScriptUrl, pushSheet, sheetEnabled, targetFor } from './sheet.js';
+import { isScriptUrl, pushMatrix, pushSheet, sheetEnabled, targetFor } from './sheet.js';
 import { resyncOwner, syncAll } from './sync.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -241,6 +241,13 @@ router.post('/sync', async (req, res) => {
 
 router.post('/sheet', async (req, res) => {
   await pushSheet(targetFor(req.user), { tab: 'Báo cáo', ...reportParams(req.body ?? {}) });
+  res.json({ ok: true });
+});
+
+router.post('/sheet/matrix', async (req, res) => {
+  const { from, to } = req.body ?? {};
+  if ((from && !isDate(from)) || (to && !isDate(to)) || (from && to && from > to)) throw fail(400, 'Khoảng ngày không hợp lệ');
+  await pushMatrix(targetFor(req.user), { from, to });
   res.json({ ok: true });
 });
 

@@ -29,7 +29,7 @@ function doPost(e) {
     var lock = LockService.getScriptLock();
     lock.waitLock(30000);
     try {
-      write(data);
+      if (data.mode === 'matrix') writeMatrix(data); else write(data);
     } finally {
       lock.releaseLock();
     }
@@ -66,6 +66,99 @@ function toDate(value) {
 function vn(value) {
   var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
   return m ? m[3] + '/' + m[2] + '/' + m[1] : value;
+}
+
+// Tab "Thống kê ngày": mỗi ngày một dòng, mỗi mã sản phẩm 4 cột (Chi tiêu, Số lead, Giá số, Hòa vốn).
+function writeMatrix(data) {
+  var book = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = book.getSheetByName(data.tab) || book.insertSheet(data.tab);
+  // Giữ lại các ô Hòa vốn người dùng đã tự nhập (theo ngày + mã) trước khi xóa bảng.
+  var kept = {};
+  try {
+    var oc = sheet.getLastColumn(), or = sheet.getLastRow();
+    if (oc >= 6 && or >= 5 && sheet.getRange(4, 3).getValue() === 'Chi tiêu') {
+      var oh = sheet.getRange(3, 1, 1, oc).getValues()[0];
+      var ov = sheet.getRange(5, 1, or - 4, oc).getValues();
+      for (var c = 2; c + 3 < oc; c += 4) {
+        var oldCode = oh[c];
+        if (!oldCode) continue;
+        ov.forEach(function (row) {
+          var d = row[1];
+          var v = row[c + 3];
+          if (d instanceof Date && v !== '' && v !== null) kept[Utilities.formatDate(d, 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd') + '|' + oldCode] = v;
+        });
+      }
+    }
+  } catch (err) {}
+  sheet.showRows(1, sheet.getMaxRows());
+  sheet.showColumns(1, sheet.getMaxColumns());
+  sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).breakApart().clearNote().clearDataValidations();
+  sheet.clear();
+  sheet.setConditionalFormatRules([]);
+
+  var P = data.products.length;
+  var width = 2 + P * 4;
+  var first = 5;
+  var last = first + data.days.length - 1;
+  var totalRow = last + 1;
+
+  var title = [['Thống kê theo ngày: ' + vn(data.from) + ' → ' + vn(data.to)]];
+  sheet.getRange(1, 1).setValue(title[0][0]);
+  sheet.getRange(2, 1).setValue('Cập nhật: ' + Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'dd/MM/yyyy HH:mm'));
+
+  var head1 = ['', 'Mã sản phẩm'];
+  var head2 = ['Nền tảng', 'Ngày'];
+  data.products.forEach(function (p) {
+    head1.push(p.code, '', '', '');
+    head2.push('Chi tiêu', 'Số lead', 'Giá số', 'Hòa vốn');
+  });
+  head1[1] = '';
+  head1[0] = 'Mã sản phẩm';
+  sheet.getRange(3, 1, 1, width).setValues([head1]);
+  sheet.getRange(4, 1, 1, width).setValues([head2]);
+  for (var i = 0; i < P; i++) sheet.getRange(3, 3 + i * 4, 1, 4).merge();
+  sheet.getRange(3, 1, 1, 2).merge();
+
+  var cell = function (c) {
+    return c ? [blank(c.spend), c.leads === null || c.leads === undefined ? '' : c.leads, blank(c.costPerLead)] : ['', '', ''];
+  };
+  var rows = data.days.map(function (d) {
+    var line = ['Facebook', toDate(d.date)];
+    d.cells.forEach(function (c, i) {
+      var key = d.date + '|' + data.products[i].code;
+      line = line.concat(cell(c), [kept[key] === undefined ? '' : kept[key]]); // Hòa vốn: để trống cho người dùng tự nhập
+    });
+    return line;
+  });
+  var totalLine = ['Tổng cộng', ''];
+  data.total.forEach(function (c, i) {
+    totalLine = totalLine.concat([blank(c.spend), c.leads, blank(c.costPerLead), '']);
+  });
+  var all = rows.concat([totalLine]);
+  if (all.length) sheet.getRange(first, 1, all.length, width).setValues(all);
+
+  // Định dạng
+  var body = sheet.getRange(1, 1, totalRow, width);
+  body.setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle');
+  sheet.getRange(1, 1).setFontSize(14).setFontWeight('bold').setFontColor('#1f3a5f');
+  sheet.getRange(2, 1).setFontColor('#666666').setFontStyle('italic');
+  sheet.getRange(3, 1, 2, width).setBackground('#2f5597').setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
+  sheet.getRange(first, 1, all.length, width).setBorder(true, true, true, true, true, true, '#d0d7e2', SpreadsheetApp.BorderStyle.SOLID);
+  sheet.getRange(3, 1, 2, width).setBorder(true, true, true, true, true, true, '#ffffff', SpreadsheetApp.BorderStyle.SOLID);
+  if (data.days.length) {
+    sheet.getRange(first, 2, data.days.length, 1).setNumberFormat('dd/MM/yyyy').setHorizontalAlignment('center');
+    sheet.getRange(first, 1, data.days.length, 1).setHorizontalAlignment('center');
+    for (var k = first + 1; k <= last; k += 2) sheet.getRange(k, 1, 1, width).setBackground('#f5f8fc');
+    sheet.getRange(first, 3, data.days.length, P * 4).setNumberFormat('#,##0').setHorizontalAlignment('right');
+  }
+  sheet.getRange(totalRow, 1, 1, width).setBackground('#dbe5f1').setFontWeight('bold');
+  sheet.getRange(totalRow, 3, 1, P * 4).setNumberFormat('#,##0').setHorizontalAlignment('right');
+  sheet.getRange(totalRow, 1, 1, 2).setHorizontalAlignment('center');
+  sheet.setFrozenRows(4);
+  sheet.setFrozenColumns(2);
+  sheet.setColumnWidth(1, 90);
+  sheet.setColumnWidth(2, 95);
+  sheet.setColumnWidths(3, P * 4, 90);
 }
 
 function write(data) {
