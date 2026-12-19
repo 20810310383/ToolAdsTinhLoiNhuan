@@ -247,8 +247,8 @@ router.post('/sheet', async (req, res) => {
 router.post('/sheet/matrix', async (req, res) => {
   const { from, to } = req.body ?? {};
   if ((from && !isDate(from)) || (to && !isDate(to)) || (from && to && from > to)) throw fail(400, 'Khoảng ngày không hợp lệ');
-  await pushMatrix(targetFor(req.user), { from, to });
-  res.json({ ok: true });
+  const url = await pushMatrix(targetFor(req.user), { from, to });
+  res.json({ ok: true, url });
 });
 
 router.get('/meta/adaccounts', async (req, res) => {

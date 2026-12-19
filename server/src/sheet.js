@@ -55,6 +55,7 @@ export async function pushMatrix(target, { from, to } = {}) {
   });
   const body = await res.json().catch(() => null);
   if (!body?.ok) throw new Error(`Google Sheet từ chối: ${body?.error || `HTTP ${res.status}`}`);
+  return typeof body.url === 'string' && body.url.startsWith('https://docs.google.com/') ? body.url : '';
 }
 
 /** 00:15 mỗi ngày: đẩy bảng thống kê ngày vào Sheet của từng người. */

@@ -28,12 +28,13 @@ function doPost(e) {
     if (!secret || data.secret !== secret) return reply({ ok: false, error: 'Sai mã bí mật' });
     var lock = LockService.getScriptLock();
     lock.waitLock(30000);
+    var url = '';
     try {
-      if (data.mode === 'matrix') writeMatrix(data); else write(data);
+      if (data.mode === 'matrix') url = writeMatrix(data); else write(data);
     } finally {
       lock.releaseLock();
     }
-    return reply({ ok: true });
+    return reply({ ok: true, url: url || '' });
   } catch (err) {
     return reply({ ok: false, error: String(err) });
   }
@@ -68,97 +69,137 @@ function vn(value) {
   return m ? m[3] + '/' + m[2] + '/' + m[1] : value;
 }
 
+function colName(n) {
+  var s = '';
+  while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
+  return s;
+}
+
 // Tab "Thống kê ngày": mỗi ngày một dòng, mỗi mã sản phẩm 4 cột (Chi tiêu, Số lead, Giá số, Hòa vốn).
+// Bảng cộng dồn: mỗi lần đẩy chỉ ghi đè các ngày trong khoảng vừa chọn, những ngày khác giữ nguyên.
 function writeMatrix(data) {
   var book = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = book.getSheetByName(data.tab) || book.insertSheet(data.tab);
-  // Giữ lại các ô Hòa vốn người dùng đã tự nhập (theo ngày + mã) trước khi xóa bảng.
-  var kept = {};
+  var tz = Session.getScriptTimeZone();
+  var FIRSTROW = 4;
+
+  // 1. Đọc bảng cũ: ngày → mã → {spend, leads, be}
+  var store = {};
+  var codes = {};
   try {
     var oc = sheet.getLastColumn(), or = sheet.getLastRow();
-    if (oc >= 6 && or >= 5 && sheet.getRange(4, 3).getValue() === 'Chi tiêu') {
-      var oh = sheet.getRange(3, 1, 1, oc).getValues()[0];
-      var ov = sheet.getRange(5, 1, or - 4, oc).getValues();
-      for (var c = 2; c + 3 < oc; c += 4) {
-        var oldCode = oh[c];
-        if (!oldCode) continue;
-        ov.forEach(function (row) {
-          var d = row[1];
-          var v = row[c + 3];
-          if (d instanceof Date && v !== '' && v !== null) kept[Utilities.formatDate(d, 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd') + '|' + oldCode] = v;
-        });
-      }
+    if (oc >= 6 && or >= FIRSTROW && sheet.getRange(3, 3).getValue() === 'Chi tiêu') {
+      var oh = sheet.getRange(2, 1, 1, oc).getValues()[0];
+      var ov = sheet.getRange(FIRSTROW, 1, or - FIRSTROW + 1, oc).getValues();
+      ov.forEach(function (row) {
+        if (!(row[1] instanceof Date)) return;
+        var dk = Utilities.formatDate(row[1], tz, 'yyyy-MM-dd');
+        for (var c = 2; c + 3 < oc; c += 4) {
+          var code = oh[c];
+          if (!code) continue;
+          codes[code] = true;
+          var sp = row[c], ld = row[c + 1], be = row[c + 3];
+          if (sp === '' && ld === '' && be === '') continue;
+          store[dk] = store[dk] || {};
+          store[dk][code] = { spend: sp === '' ? null : sp, leads: ld === '' ? null : ld, be: be === '' ? null : be };
+        }
+      });
     }
   } catch (err) {}
+
+  // 2. Các ngày trong khoảng vừa chọn: bỏ số cũ (giữ Hòa vốn đã nhập), rồi ghi số mới
+  Object.keys(store).forEach(function (dk) {
+    if (dk >= data.from && dk <= data.to) {
+      Object.keys(store[dk]).forEach(function (code) { store[dk][code].spend = null; store[dk][code].leads = null; });
+    }
+  });
+  data.products.forEach(function (p) { codes[p.code] = true; });
+  data.days.forEach(function (d) {
+    data.products.forEach(function (p, i) {
+      var c = d.cells[i];
+      if (!c || c.spend === null || c.spend === undefined) return;
+      store[d.date] = store[d.date] || {};
+      var old = store[d.date][p.code];
+      store[d.date][p.code] = { spend: Math.round(c.spend), leads: c.leads, be: old ? old.be : null };
+    });
+  });
+
+  var codeList = Object.keys(codes).sort(function (a, b) {
+    return (a === 'Khác') - (b === 'Khác') || (a < b ? -1 : a > b ? 1 : 0);
+  });
+  var dates = Object.keys(store).filter(function (dk) {
+    return Object.keys(store[dk]).some(function (code) {
+      var c = store[dk][code];
+      return c.spend !== null || c.leads !== null || c.be !== null;
+    });
+  }).sort();
+
+  // 3. Xóa và dựng lại
   sheet.showRows(1, sheet.getMaxRows());
   sheet.showColumns(1, sheet.getMaxColumns());
   sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).breakApart().clearNote().clearDataValidations();
   sheet.clear();
   sheet.setConditionalFormatRules([]);
 
-  var P = data.products.length;
+  var P = codeList.length;
   var width = 2 + P * 4;
-  var first = 5;
-  var last = first + data.days.length - 1;
-  var totalRow = last + 1;
+  var last = FIRSTROW + dates.length - 1;
+  var totalRow = Math.max(last, FIRSTROW - 1) + 1;
 
-  var title = [['Thống kê theo ngày: ' + vn(data.from) + ' → ' + vn(data.to)]];
-  sheet.getRange(1, 1).setValue(title[0][0]);
-  sheet.getRange(2, 1).setValue('Cập nhật: ' + Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'dd/MM/yyyy HH:mm'));
-
-  var head1 = ['', 'Mã sản phẩm'];
-  var head2 = ['Nền tảng', 'Ngày'];
-  data.products.forEach(function (p) {
-    head1.push(p.code, '', '', '');
-    head2.push('Chi tiêu', 'Số lead', 'Giá số', 'Hòa vốn');
+  var h1 = ['', ''], h2 = ['', ''], h3 = ['Nền tảng', 'Ngày'];
+  codeList.forEach(function (code) {
+    h2.push(code, '', '', '');
+    h3.push('Chi tiêu', 'Số lead', 'Giá số', 'Hòa Vốn');
   });
-  head1[1] = '';
-  head1[0] = 'Mã sản phẩm';
-  sheet.getRange(3, 1, 1, width).setValues([head1]);
-  sheet.getRange(4, 1, 1, width).setValues([head2]);
-  for (var i = 0; i < P; i++) sheet.getRange(3, 3 + i * 4, 1, 4).merge();
-  sheet.getRange(3, 1, 1, 2).merge();
+  h1[0] = ''; 
+  if (P) { h1.push('Mã sản phẩm', 'Giá trị'); while (h1.length < width) h1.push(''); }
+  sheet.getRange(1, 1, 1, width).setValues([h1.slice(0, width)]);
+  sheet.getRange(2, 1, 1, width).setValues([h2]);
+  sheet.getRange(3, 1, 1, width).setValues([h3]);
+  for (var i = 0; i < P; i++) sheet.getRange(2, 3 + i * 4, 1, 4).merge();
 
-  var cell = function (c) {
-    return c ? [blank(c.spend), c.leads === null || c.leads === undefined ? '' : c.leads, blank(c.costPerLead)] : ['', '', ''];
-  };
-  var rows = data.days.map(function (d) {
-    var line = ['Facebook', toDate(d.date)];
-    d.cells.forEach(function (c, i) {
-      var key = d.date + '|' + data.products[i].code;
-      line = line.concat(cell(c), [kept[key] === undefined ? '' : kept[key]]); // Hòa vốn: để trống cho người dùng tự nhập
+  var lines = dates.map(function (dk, r) {
+    var n = FIRSTROW + r;
+    var line = [r === 0 ? 'Facebook' : '', toDate(dk)];
+    codeList.forEach(function (code, i) {
+      var c = (store[dk] || {})[code] || { spend: null, leads: null, be: null };
+      var S = colName(3 + i * 4), L = colName(4 + i * 4);
+      var has = c.spend !== null || c.leads !== null;
+      line.push(c.spend === null ? '' : c.spend, c.leads === null ? '' : c.leads,
+        has ? '=IF(' + L + n + '>0,ROUND(' + S + n + '/' + L + n + ',0),0)' : '', c.be === null ? '' : c.be);
     });
     return line;
   });
-  var totalLine = ['Tổng cộng', ''];
-  data.total.forEach(function (c, i) {
-    totalLine = totalLine.concat([blank(c.spend), c.leads, blank(c.costPerLead), '']);
+  var tl = ['Tổng cộng', ''];
+  codeList.forEach(function (code, i) {
+    var S = colName(3 + i * 4), L = colName(4 + i * 4), H = colName(6 + i * 4);
+    var rng = function (col) { return dates.length ? '=SUM(' + col + FIRSTROW + ':' + col + last + ')' : 0; };
+    tl.push(rng(S), rng(L), '=IF(' + L + totalRow + '>0,ROUND(' + S + totalRow + '/' + L + totalRow + ',0),0)', rng(H));
   });
-  var all = rows.concat([totalLine]);
-  if (all.length) sheet.getRange(first, 1, all.length, width).setValues(all);
+  lines.push(tl);
+  sheet.getRange(FIRSTROW, 1, lines.length, width).setValues(lines);
 
-  // Định dạng
-  var body = sheet.getRange(1, 1, totalRow, width);
-  body.setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle');
-  sheet.getRange(1, 1).setFontSize(14).setFontWeight('bold').setFontColor('#1f3a5f');
-  sheet.getRange(2, 1).setFontColor('#666666').setFontStyle('italic');
-  sheet.getRange(3, 1, 2, width).setBackground('#2f5597').setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
-  sheet.getRange(first, 1, all.length, width).setBorder(true, true, true, true, true, true, '#d0d7e2', SpreadsheetApp.BorderStyle.SOLID);
-  sheet.getRange(3, 1, 2, width).setBorder(true, true, true, true, true, true, '#ffffff', SpreadsheetApp.BorderStyle.SOLID);
-  if (data.days.length) {
-    sheet.getRange(first, 2, data.days.length, 1).setNumberFormat('dd/MM/yyyy').setHorizontalAlignment('center');
-    sheet.getRange(first, 1, data.days.length, 1).setHorizontalAlignment('center');
-    for (var k = first + 1; k <= last; k += 2) sheet.getRange(k, 1, 1, width).setBackground('#f5f8fc');
-    sheet.getRange(first, 3, data.days.length, P * 4).setNumberFormat('#,##0').setHorizontalAlignment('right');
+  // 4. Định dạng giống bảng nhập tay
+  var YELLOW = '#ffe599';
+  sheet.getRange(1, 1, totalRow, width).setFontFamily('Times New Roman').setFontSize(11).setVerticalAlignment('middle').setHorizontalAlignment('center');
+  sheet.getRange(1, 1, 1, width).setFontStyle('italic');
+  sheet.getRange(2, 3, 2, width - 2).setBackground(YELLOW).setFontWeight('bold');
+  sheet.getRange(3, 1, 1, 2).setFontWeight('bold').setFontStyle('italic');
+  sheet.getRange(3, 1, 1, width).setBackground(YELLOW);
+  sheet.getRange(2, 1, totalRow - 1, width).setBorder(true, true, true, true, true, true, '#000000', SpreadsheetApp.BorderStyle.SOLID);
+  if (dates.length) {
+    sheet.getRange(FIRSTROW, 1, dates.length, 2).setFontWeight('bold');
+    sheet.getRange(FIRSTROW, 2, dates.length, 1).setNumberFormat('dd/MM/yyyy');
+    sheet.getRange(FIRSTROW, 3, dates.length, P * 4).setNumberFormat('#,##0');
   }
-  sheet.getRange(totalRow, 1, 1, width).setBackground('#dbe5f1').setFontWeight('bold');
-  sheet.getRange(totalRow, 3, 1, P * 4).setNumberFormat('#,##0').setHorizontalAlignment('right');
-  sheet.getRange(totalRow, 1, 1, 2).setHorizontalAlignment('center');
-  sheet.setFrozenRows(4);
+  sheet.getRange(totalRow, 1, 1, width).setFontWeight('bold').setBackground(YELLOW);
+  sheet.getRange(totalRow, 3, 1, P * 4).setNumberFormat('#,##0');
+  sheet.setFrozenRows(3);
   sheet.setFrozenColumns(2);
-  sheet.setColumnWidth(1, 90);
-  sheet.setColumnWidth(2, 95);
-  sheet.setColumnWidths(3, P * 4, 90);
+  sheet.setColumnWidth(1, 95);
+  sheet.setColumnWidth(2, 100);
+  if (P) sheet.setColumnWidths(3, P * 4, 85);
+  return book.getUrl() + '#gid=' + sheet.getSheetId();
 }
 
 function write(data) {

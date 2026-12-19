@@ -77,8 +77,11 @@ export default function Report({ me, reload }) {
     return 'Đã ghi vào tab "Báo cáo" của Google Sheet.';
   });
 
+  const [mktOpen, setMktOpen] = useState(false);
+  const [mktUrl, setMktUrl] = useState(() => localStorage.getItem('mktSheetUrl') || '');
   const pushMatrix = () => run('matrix', async () => {
-    await api('/sheet/matrix', { method: 'POST', body: { from: filter.from, to: filter.to } });
+    const r = await api('/sheet/matrix', { method: 'POST', body: { from: filter.from, to: filter.to } });
+    if (r?.url) { setMktUrl(r.url); localStorage.setItem('mktSheetUrl', r.url); }
     return `Đã ghi tab "Thống kê ngày" (${filter.from} → ${filter.to}) vào Google Sheet.`;
   });
 
@@ -180,7 +183,17 @@ export default function Report({ me, reload }) {
                 <option value="formula">Sheet: công thức (Sheet tự tính)</option>
               </select>
               <button disabled={!!busy} onClick={push}>{busy === 'sheet' ? 'Đang ghi…' : 'Đẩy sang Google Sheet'}</button>
-              <button disabled={!!busy} title={`Ghi bảng mỗi ngày một dòng, mỗi mã sản phẩm (chi tiêu, lead, giá số, hòa vốn) cho khoảng ${filter.from} → ${filter.to} đang chọn ở ô Từ ngày / Đến ngày. Tự ghi cả tháng lúc 00:15 hằng ngày.`} onClick={pushMatrix}>{busy === 'matrix' ? 'Đang ghi…' : 'Đẩy bảng ngày × mã'}</button>
+              <span className="mkt">
+                <button onClick={() => setMktOpen((v) => !v)}>Xem báo cáo MKT</button>
+                {mktOpen && (
+                  <div className="mkt-pop">
+                    <p>Bảng mỗi ngày một dòng, mỗi mã sản phẩm có chi tiêu, lead, giá số, hòa vốn. Tự cập nhật lúc 00:15 hằng ngày.</p>
+                    {mktUrl && <a className="button primary" href={mktUrl} target="_blank" rel="noreferrer">Mở Google Sheet</a>}
+                    <button disabled={!!busy} title="Ghi đè các ngày trong khoảng Từ ngày – Đến ngày, giữ nguyên các ngày khác" onClick={pushMatrix}>{busy === 'matrix' ? 'Đang ghi…' : `Cập nhật bảng (${filter.from} → ${filter.to})`}</button>
+                    {!mktUrl && <small>Bấm “Cập nhật bảng” một lần để hiện nút mở Google Sheet.</small>}
+                  </div>
+                )}
+              </span>
             </>
           )}
         </div>
