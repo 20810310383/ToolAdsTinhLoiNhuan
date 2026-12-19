@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 
 const vnd = (n) => `${Number(n || 0).toLocaleString('vi-VN')} ₫`;
@@ -35,14 +35,23 @@ export default function Orders() {
   const [msg, setMsg] = useState('');
   const [bad, setBad] = useState(false);
 
-  function loadList(p = page) {
-    const qs = new URLSearchParams({ page: p, size: 50 });
-    Object.entries(q).forEach(([k, v]) => { if (v) qs.set(k, v.trim()); });
-    api(`/orders?${qs}`).then(setData).catch((e) => { setBad(true); setMsg(e.message); });
+  const last = useRef(''); // truy vấn gần nhất đã bấm Tìm, để tự làm mới đúng bộ lọc đó
+  function loadList(p = page, silent = false) {
+    let qs = last.current;
+    if (!silent) {
+      const u = new URLSearchParams({ page: p, size: 50 });
+      Object.entries(q).forEach(([k, v]) => { if (v) u.set(k, v.trim()); });
+      qs = last.current = u.toString();
+    }
+    api(`/orders?${qs}`).then(setData).catch((e) => { if (!silent) { setBad(true); setMsg(e.message); } });
   }
   const loadInfo = () => api('/me/orders-api').then(setInfo).catch((e) => { setBad(true); setMsg(e.message); });
   useEffect(() => { loadInfo(); }, []);
   useEffect(() => { loadList(page); }, [page]);
+  useEffect(() => { // realtime: 5 giây tự tải lại danh sách đang xem
+    const t = setInterval(() => { if (!document.hidden) loadList(page, true); }, 5000);
+    return () => clearInterval(t);
+  }, [page]);
 
   const set = (k) => (e) => setQ((s) => ({ ...s, [k]: e.target.value }));
   const search = (e) => { e.preventDefault(); if (page === 1) loadList(1); else setPage(1); };
