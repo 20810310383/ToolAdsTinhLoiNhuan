@@ -163,10 +163,10 @@ function writeMatrix(data) {
     var line = [r === 0 ? 'Facebook' : '', toDate(dk)];
     codeList.forEach(function (code, i) {
       var c = (store[dk] || {})[code] || { spend: null, leads: null, be: null };
-      var S = colName(3 + i * 4), L = colName(4 + i * 4);
-      var has = c.spend !== null || c.leads !== null;
+      // Giá số là số cố định (Chi tiêu ÷ Số lead); không có lead thì để trống.
+      var cpl = c.spend !== null && c.leads > 0 ? Math.round(c.spend / c.leads) : '';
       line.push(c.spend === null ? '' : c.spend, c.leads === null ? '' : c.leads,
-        '', c.be === null ? '' : c.be);
+        cpl, c.be === null ? '' : c.be);
     });
     return line;
   });
@@ -174,30 +174,15 @@ function writeMatrix(data) {
   codeList.forEach(function (code, i) {
     var S = colName(3 + i * 4), L = colName(4 + i * 4), H = colName(6 + i * 4);
     var rng = function (col) { return dates.length ? '=SUM(' + col + FIRSTROW + ':' + col + last + ')' : 0; };
-    tl.push(rng(S), rng(L), '', rng(H));
+    var ts = 0, tlead = 0;
+    dates.forEach(function (dk) {
+      var c = (store[dk] || {})[code];
+      if (c) { ts += c.spend || 0; tlead += c.leads || 0; }
+    });
+    tl.push(rng(S), rng(L), tlead > 0 ? Math.round(ts / tlead) : '', rng(H));
   });
   lines.push(tl);
   sheet.getRange(FIRSTROW, 1, lines.length, width).setValues(lines);
-  // Cột Giá số: ghi bằng setFormulas (luôn dùng cú pháp tiếng Anh, không phụ thuộc ngôn ngữ của Sheet).
-  // Sheet đặt ngôn ngữ kiểu Việt/Đức dùng dấu ; giữa các đối số: thử dấu , trước, lỗi thì dùng ;.
-  var sep = ',';
-  var probe = sheet.getRange(1, 1);
-  probe.setFormula('=IF(TRUE,1,2)');
-  SpreadsheetApp.flush();
-  if (probe.getValue() !== 1) sep = ';';
-  probe.clearContent();
-  codeList.forEach(function (code, i) {
-    var S = colName(3 + i * 4), L = colName(4 + i * 4);
-    var fs = [];
-    for (var r = 0; r < lines.length; r++) {
-      var n = FIRSTROW + r;
-      var isTotal = n === totalRow;
-      var d = (store[dates[r]] || {})[code] || {};
-      var has = isTotal ? dates.length > 0 : (d.spend !== null && d.spend !== undefined) || (d.leads !== null && d.leads !== undefined);
-      fs.push([has ? '=IF(N(' + L + n + ')>0' + sep + 'N(' + S + n + ')/N(' + L + n + ')' + sep + '"")' : '']);
-    }
-    sheet.getRange(FIRSTROW, 5 + i * 4, lines.length, 1).setFormulas(fs);
-  });
 
   // 4. Định dạng giống bảng nhập tay
   var YELLOW = '#ffe599';
