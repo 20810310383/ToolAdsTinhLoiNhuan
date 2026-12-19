@@ -44,6 +44,18 @@ export const vnDate = (d) => VN_DATE.format(d);
 
 const isNumId = (v) => /^\d{5,}$/.test(String(v ?? '').trim());
 
+/** Gói mua kiểu LadiPage: "✔ 2 ĐÔI : 318K + FREE SHIP (159K/1 ĐÔI)" → số lượng, tạm tính, ship, đơn giá. */
+export function parsePackage(v) {
+  const m = String(v ?? '').match(/(\d+)\s*[^\s:]+\s*:\s*(\d+)\s*K\s*\+\s*(?:FREE\s*SHIP|(\d+)\s*K\s*SHIP)(?:\s*\((\d+)\s*K\s*\/)?/i);
+  if (!m) return null;
+  const qty = Number(m[1]);
+  const subtotal = Number(m[2]) * 1000;
+  return { qty, subtotal, ship: m[3] ? Number(m[3]) * 1000 : 0, unitPrice: m[4] ? Number(m[4]) * 1000 : Math.round(subtotal / qty) };
+}
+
+/** Tiền mua kèm từ nhãn "1 DÂY THẮT LƯNG DA: 75K" (cộng mọi số có đuôi K). */
+export const addonAmount = (v) => [...String(v ?? '').matchAll(/(\d+)\s*K\b/gi)].reduce((s, m) => s + Number(m[1]) * 1000, 0);
+
 /** Chuẩn hóa dữ liệu thô từ web khách thành một đơn. Trả về null nếu không có gì dùng được. */
 export function normalizeOrder(body = {}, { ip = '', now = new Date() } = {}) {
   const t = { ...(body.tracking && typeof body.tracking === 'object' ? body.tracking : {}), ...body };
@@ -52,26 +64,32 @@ export function normalizeOrder(body = {}, { ip = '', now = new Date() } = {}) {
   const name = str(first(body, 'name', 'full_name', 'customer_name'), 200);
   if (!phone && !name) return null;
   const content = first(t, 'utm_content');
-  const qty = Math.max(1, money(first(body, 'qty', 'quantity', 'so_luong')) || 1);
-  const unitPrice = money(first(body, 'unitPrice', 'unit_price', 'price', 'don_gia'));
-  const ship = money(first(body, 'ship', 'shipping', 'phi_ship'));
-  const bundleAmount = money(first(body, 'bundleAmount', 'bundle_amount', 'tien_mua_kem'));
-  const subtotal = money(first(body, 'subtotal', 'tam_tinh')) || unitPrice * qty;
+  const pkg = parsePackage(body.form_item555) || {};
+  const bundleText = first(body, 'bundle', 'form_item100', 'mua_kem');
+  const qty = Math.max(1, money(first(body, 'qty', 'quantity', 'so_luong')) || pkg.qty || 1);
+  const unitPrice = money(first(body, 'unitPrice', 'unit_price', 'price', 'don_gia')) || pkg.unitPrice || 0;
+  const ship = money(first(body, 'ship', 'shipping', 'phi_ship')) || pkg.ship || 0;
+  const bundleAmount = money(first(body, 'bundleAmount', 'addonTotal', 'bundle_amount', 'tien_mua_kem')) || addonAmount(bundleText);
+  const subtotalGiven = money(first(body, 'subtotal', 'tam_tinh')) || pkg.subtotal || 0;
+  // message của Sandbox: "SP: <sản phẩm khác> | <ghi chú>"
+  const msg = String(first(body, 'note', 'customerNote', 'message', 'ghi_chu') ?? '');
+  const sp = !first(body, 'product', 'productName', 'product_name', 'san_pham') && msg.match(/^SP:\s*([^|]*?)\s*(?:\|\s*(.*))?$/s);
+  const subtotal = subtotalGiven || unitPrice * qty;
   const total = money(first(body, 'total', 'cod', 'tong_thu', 'amount')) || subtotal + ship + bundleAmount;
   return {
     time,
     date: vnDate(time),
     name,
     phone,
-    address: str(first(body, 'address', 'dia_chi'), 500),
-    note: str(first(body, 'note', 'message', 'ghi_chu'), 1000),
-    product: str(first(body, 'product', 'product_name', 'san_pham'), 300),
+    address: str([first(body, 'address', 'dia_chi', 'street'), first(body, 'ward'), first(body, 'district'), first(body, 'state', 'province'), String(first(body, 'state|district|ward') || '').split('|').map((x) => x.trim()).reverse().join(', ')].filter(Boolean).join(', '), 500),
+    note: str(sp ? sp[2] : msg, 1000),
+    product: str(sp ? sp[1] : first(body, 'product', 'productName', 'product_name', 'san_pham'), 300),
     sku: str(first(body, 'sku', 'ma_sku'), 100),
-    color: str(first(body, 'color', 'mau'), 100),
-    size: str(first(body, 'size'), 100),
+    color: str(first(body, 'color', 'form_item573', 'mau'), 100),
+    size: str(String(first(body, 'size', 'form_item574') ?? '').replace(/^\s*size\s*/i, ''), 100),
     qty,
     unitPrice,
-    bundle: str(first(body, 'bundle', 'mua_kem'), 300),
+    bundle: str(bundleText, 300),
     subtotal,
     ship,
     bundleAmount,
@@ -99,6 +117,13 @@ export function withCode(o) {
  * Trả về null nếu người này chưa chọn tính lead theo đơn, để chỗ gọi dùng số của Meta.
  * Khóa: `${chủ}|${ngày}|${id}`.
  */
+/** SĐT chuẩn hóa để so trùng: chỉ giữ số, +84/84 đầu → 0. */
+export function phoneKey(p) {
+  const d = String(p ?? '').replace(/\D/g, '');
+  return d.startsWith('84') && d.length >= 11 ? `0${d.slice(2)}` : d;
+}
+
+/** Lead = số SĐT khác nhau theo ngày + nhóm quảng cáo (đơn không có SĐT thì mỗi đơn tính 1). */
 export async function loadOrderLeads(ownerId, from, to) {
   const users = ownerId === 'all'
     ? await User.find({ leadSource: 'orders' }, '_id').lean()
@@ -106,19 +131,21 @@ export async function loadOrderLeads(ownerId, from, to) {
   if (!users.length) return null;
   const rows = await Order.aggregate([
     { $match: { owner: { $in: users.map((u) => u._id) }, date: { $gte: from, $lte: to } } },
-    { $group: { _id: { owner: '$owner', date: '$date', adsetId: '$adsetId', campaignId: '$campaignId' }, n: { $sum: 1 } } },
+    { $group: { _id: { owner: '$owner', date: '$date', adsetId: '$adsetId', campaignId: '$campaignId', phone: '$phone', id: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$phone', ''] } }, 0] }, null, '$_id'] } }, n: { $sum: 1 } } },
   ]);
   const own = new Set(users.map((u) => String(u._id)));
   const byAdset = new Map();
   const byCampaign = new Map();
+  const add = (map, key, who) => { if (!map.has(key)) map.set(key, new Set()); map.get(key).add(who); };
   for (const r of rows) {
-    const { owner, date, adsetId, campaignId } = r._id;
-    if (adsetId) byAdset.set(`${owner}|${date}|${adsetId}`, (byAdset.get(`${owner}|${date}|${adsetId}`) ?? 0) + r.n);
-    if (campaignId) byCampaign.set(`${owner}|${date}|${campaignId}`, (byCampaign.get(`${owner}|${date}|${campaignId}`) ?? 0) + r.n);
+    const { owner, date, adsetId, campaignId, phone, id } = r._id;
+    const who = phoneKey(phone) || String(id);
+    if (adsetId) add(byAdset, `${owner}|${date}|${adsetId}`, who);
+    if (campaignId) add(byCampaign, `${owner}|${date}|${campaignId}`, who);
   }
   return {
     owns: (account) => own.has(String(account.owner)),
-    adset: (account, date, id) => byAdset.get(`${account.owner}|${date}|${id}`) ?? 0,
-    campaign: (account, date, id) => byCampaign.get(`${account.owner}|${date}|${id}`) ?? 0,
+    adset: (account, date, id) => byAdset.get(`${account.owner}|${date}|${id}`)?.size ?? 0,
+    campaign: (account, date, id) => byCampaign.get(`${account.owner}|${date}|${id}`)?.size ?? 0,
   };
 }

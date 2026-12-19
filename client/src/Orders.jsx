@@ -9,6 +9,8 @@ function fmtTime(t) {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
+const NUM = new Set(['Số lượng', 'Đơn giá', 'Tạm tính', 'Phí ship', 'Tiền mua kèm', 'TỔNG THU (COD)']);
+const CUT = new Set(['Địa chỉ', 'Ghi chú của khách', 'Sản phẩm', 'Mua kèm', 'Tên chiến dịch', 'Link khách vào']);
 const GROUPS = [
   ['ĐƠN HÀNG', [['Thời gian', (o) => fmtTime(o.time)]]],
   ['KHÁCH HÀNG', [['Họ tên', (o) => o.name], ['Số điện thoại', (o) => o.phone], ['Địa chỉ', (o) => o.address], ['Ghi chú của khách', (o) => o.note]]],
@@ -19,9 +21,9 @@ const GROUPS = [
 ];
 
 const FIELDS = [
-  ['name', 'Họ tên'], ['phone', 'Số điện thoại'], ['address', 'Địa chỉ'], ['note', 'Ghi chú của khách'],
-  ['product', 'Sản phẩm'], ['sku', 'Mã SKU'], ['color', 'Màu'], ['size', 'Size'], ['qty', 'Số lượng'], ['unitPrice', 'Đơn giá'],
-  ['bundle', 'Mua kèm'], ['subtotal', 'Tạm tính'], ['ship', 'Phí ship'], ['bundleAmount', 'Tiền mua kèm'], ['total', 'Tổng thu'],
+  ['name', 'Họ tên'], ['phone', 'Số điện thoại'], ['address', 'Địa chỉ'], ['state|district|ward', 'Tỉnh|Quận|Phường (ghép vào địa chỉ)'], ['message', 'Ghi chú của khách (dạng "SP: sản phẩm khác | ghi chú" thì tách cả sản phẩm)'],
+  ['product', 'Sản phẩm'], ['sku', 'Mã SKU'], ['color', 'Màu (hoặc form_item573)'], ['size', 'Size (hoặc form_item574)'], ['qty', 'Số lượng (hoặc form_item555 – gói "✔ 2 ĐÔI : 318K + FREE SHIP", tự tách số lượng/tạm tính/ship)'], ['unitPrice', 'Đơn giá'],
+  ['bundle', 'Mua kèm (hoặc form_item100)'], ['subtotal', 'Tạm tính'], ['ship', 'Phí ship (hoặc shipping)'], ['bundleAmount', 'Tiền mua kèm (hoặc addonTotal)'], ['total', 'Tổng thu'],
   ['orderCode', 'Mã đơn (chống trùng)'], ['systemId', 'ID hệ thống'], ['time', 'Thời gian đặt'], ['landingUrl', 'Link khách vào'],
 ];
 
@@ -78,9 +80,10 @@ export default function Orders() {
             </div>
             <div className="tg-actions">
               <span>Nguồn lead cho báo cáo:</span>
-              <button type="button" className={info.leadSource === 'meta' ? 'primary' : ''} onClick={() => setSource('meta')}>Meta (pixel)</button>
-              <button type="button" className={info.leadSource === 'orders' ? 'primary' : ''} onClick={() => setSource('orders')}>Đơn hàng (API này)</button>
+              <button type="button" className={info.leadSource === 'orders' ? 'primary' : ''} onClick={() => setSource('orders')}>Đơn hàng (API này) – khuyến nghị</button>
+              <button type="button" className={info.leadSource === 'meta' ? 'primary' : ''} onClick={() => setSource('meta')}>Meta – không khuyến khích</button>
             </div>
+            <p className="hint"><b>Đơn hàng (khuyến nghị):</b> lead là số đơn thật đổ về qua URL API ở trên, đếm theo ngày, số điện thoại và ID nhóm quảng cáo (cùng SĐT trong cùng ngày + nhóm chỉ tính 1 lead). Sát thực tế hơn, nhưng chỉ đúng khi web bán hàng đã gửi đơn về đây.<br /><b>Meta (không khuyến khích):</b> lead đếm theo số Meta trả về, có thể lệch so với đơn thật.</p>
           </>
         )}
         {msg && <p className={bad ? 'error' : 'hint'}>{msg}</p>}
@@ -104,20 +107,25 @@ export default function Orders() {
         <p className="hint"><b>{data.total}</b> đơn · <b>{data.qty}</b> sản phẩm · Tổng thu <b>{vnd(data.cod)}</b></p>
       </section>
 
-      <section className="card table ord-table">
-        <table>
+      <section className="card ord-sheet">
+        <table className="ord-table">
           <thead>
             <tr>
               {GROUPS.map(([g, cols]) => <th key={g} colSpan={cols.length} className="ord-group">{g}</th>)}
-              <th rowSpan={2} />
+              <th rowSpan={2} className="ord-act" />
             </tr>
-            <tr>{GROUPS.flatMap(([, cols]) => cols.map(([n]) => <th key={n}>{n}</th>))}</tr>
+            <tr>{GROUPS.flatMap(([, cols]) => cols.map(([n]) => <th key={n} className={NUM.has(n) ? 'ord-num' : ''}>{n}</th>))}</tr>
           </thead>
           <tbody>
             {data.items.map((o) => (
               <tr key={o._id}>
-                {GROUPS.flatMap(([, cols]) => cols.map(([n, f]) => <td key={n} className={n === 'Địa chỉ' || n === 'Link khách vào' ? 'ord-wide' : ''}>{f(o)}</td>))}
-                <td><button type="button" onClick={() => remove(o)}>Xóa</button></td>
+                {GROUPS.flatMap(([, cols]) => cols.map(([n, f]) => {
+                  const v = f(o);
+                  const s = v === undefined || v === null || v === '' || v === 0 || v === '0 ₫' ? '' : String(v);
+                  const cls = (NUM.has(n) ? 'ord-num ' : '') + (CUT.has(n) ? 'ord-cut ' : '') + (n === 'TỔNG THU (COD)' ? 'ord-total' : '') + (n === 'Họ tên' ? ' ord-strong' : '');
+                  return <td key={n} className={cls.trim()} title={CUT.has(n) ? s : undefined}>{s || <i className="ord-empty">–</i>}</td>;
+                }))}
+                <td><button type="button" className="ord-del" onClick={() => remove(o)} title="Xóa đơn">✕</button></td>
               </tr>
             ))}
             {!data.items.length && <tr><td colSpan={30} className="hint">Chưa có đơn nào.</td></tr>}

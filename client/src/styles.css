@@ -587,11 +587,34 @@ label.tg-code { display: inline-flex; flex-direction: row; align-items: center; 
 .tg-guide ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 10px; line-height: 1.55; }
 .tg-guide code { background: var(--soft); padding: 1px 6px; border-radius: 6px; word-break: break-all; }
 
-/* Đơn hàng */
+/* Đơn hàng: bảng kiểu Google Sheet */
 .ord-url { flex: 1 1 320px; min-width: 240px; font-family: monospace; }
 .ord-doc { margin-top: 12px; }
 .ord-doc code { margin: 2px 6px 2px 0; display: inline-block; }
 .ord-code { overflow-x: auto; white-space: pre-wrap; word-break: break-all; font-size: 12px; background: rgba(127,127,127,.1); padding: 10px; border-radius: 8px; }
-.ord-table th, .ord-table td { white-space: nowrap; font-size: 13px; }
-.ord-table .ord-group { text-align: center; border-bottom: 1px solid rgba(127,127,127,.3); }
-.ord-table .ord-wide { white-space: normal; min-width: 220px; max-width: 320px; word-break: break-word; }
+.ord-sheet { padding: 0; overflow: auto; max-height: 70vh; }
+.ord-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 13px; }
+.ord-table th, .ord-table td { padding: 6px 10px; white-space: nowrap; border-right: 1px solid rgba(127,127,127,.22); border-bottom: 1px solid rgba(127,127,127,.22); text-align: left; }
+.ord-table thead th { position: sticky; background: #eef1f6; color: #3c4658; font-weight: 600; z-index: 2; }
+.ord-table thead tr:first-child th { top: 0; text-align: center; letter-spacing: .04em; font-size: 12px; }
+.ord-table thead tr:nth-child(2) th { top: 31px; font-size: 12px; }
+.ord-table thead tr:first-child th:nth-child(1) { background: #dbe7fb; }
+.ord-table thead tr:first-child th:nth-child(2) { background: #dff3e4; }
+.ord-table thead tr:first-child th:nth-child(3) { background: #fdf0d2; }
+.ord-table thead tr:first-child th:nth-child(4) { background: #fbe0e0; }
+.ord-table thead tr:first-child th:nth-child(5) { background: #e8dff7; }
+.ord-table thead tr:first-child th:nth-child(6) { background: #e6e8ec; }
+.ord-table tbody tr:nth-child(even) td { background: rgba(127,127,127,.06); }
+.ord-table tbody tr:hover td { background: rgba(47,84,209,.09); }
+.ord-table .ord-num { text-align: right; font-variant-numeric: tabular-nums; }
+.ord-table .ord-cut { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.ord-table .ord-total { font-weight: 700; color: #1a7f45; }
+.ord-table .ord-strong { font-weight: 600; }
+.ord-table .ord-empty { color: rgba(127,127,127,.5); font-style: normal; }
+.ord-table .ord-act { width: 34px; }
+.ord-del { padding: 2px 7px; font-size: 12px; line-height: 1; opacity: .55; }
+.ord-del:hover { opacity: 1; color: var(--loss); }
+/* cố định cột Thời gian + Họ tên khi cuộn ngang */
+.ord-table th:nth-child(1), .ord-table td:nth-child(1) { position: sticky; left: 0; z-index: 1; background: #fff; }
+.ord-table thead th:nth-child(1) { z-index: 3; }
+.ord-table tbody tr:nth-child(even) td:nth-child(1) { background: #f6f7f9; }

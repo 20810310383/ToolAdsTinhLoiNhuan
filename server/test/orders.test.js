@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { money, normalizeOrder, parseTime, vnDate, withCode } from '../src/orders.js';
+import { money, normalizeOrder, phoneKey, parseTime, vnDate, withCode } from '../src/orders.js';
 
 test('money đọc được số tiền kiểu Việt Nam', () => {
   assert.equal(money('159.000 ₫'), 159000);
@@ -40,4 +40,32 @@ test('normalizeOrder: lấy trường, tracking và tính tiền', () => {
 
 test('normalizeOrder: không có tên lẫn số điện thoại thì bỏ', () => {
   assert.equal(normalizeOrder({ address: 'x' }), null);
+});
+
+test('normalizeOrder: nhận đúng tên trường Sandbox/LadiPage', () => {
+  const o = normalizeOrder({
+    name: 'A', phone: '09', address: '12 Lê Lợi',
+    'state|district|ward': 'Hà Nội|Ba Đình|Phúc Xá',
+    form_item573: 'ĐEN', form_item574: 'SIZE 40',
+    form_item555: '✔ 2 ĐÔI : 318K + FREE SHIP (159K/1 ĐÔI)',
+    form_item100: '1 DÂY THẮT LƯNG DA: 75K',
+    message: 'SP: Dép K255 | giao tối',
+  });
+  assert.equal(o.address, '12 Lê Lợi, Phúc Xá, Ba Đình, Hà Nội');
+  assert.equal(o.color, 'ĐEN');
+  assert.equal(o.size, '40');
+  assert.equal(o.qty, 2);
+  assert.equal(o.unitPrice, 159000);
+  assert.equal(o.subtotal, 318000);
+  assert.equal(o.ship, 0);
+  assert.equal(o.bundleAmount, 75000);
+  assert.equal(o.total, 393000);
+  assert.equal(o.product, 'Dép K255');
+  assert.equal(o.note, 'giao tối');
+});
+
+test('phoneKey: so trùng SĐT dù khác định dạng', () => {
+  assert.equal(phoneKey('+84 900 000 000'), '0900000000');
+  assert.equal(phoneKey('0900.000.000'), '0900000000');
+  assert.equal(phoneKey(''), '');
 });
