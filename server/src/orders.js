@@ -136,6 +136,7 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
   const own = new Set(users.map((u) => String(u._id)));
   const byAdset = new Map();
   const byCampaign = new Map();
+  const lost = new Set();
   const add = (map, key, who) => { if (!map.has(key)) map.set(key, new Set()); map.get(key).add(who); };
   for (const r of rows) {
     const { owner, date, adsetId, campaignId, phone, id } = r._id;
@@ -143,8 +144,11 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
     if (adsetId) add(byAdset, `${owner}|${date}|${adsetId}`, who);
     const camp = campaignId || (adsetId ? campaignOfAdset(adsetId) : '');
     if (camp) add(byCampaign, `${owner}|${date}|${camp}`, who);
+    else lost.add(`${owner}|${date}|${who}`);
   }
   return {
+    /** Số lead (SĐT khác nhau theo ngày) của đơn không gắn được vào chiến dịch nào (thiếu ID). */
+    unattributed: lost.size,
     owns: (account) => own.has(String(account.owner)),
     adset: (account, date, id) => byAdset.get(`${account.owner}|${date}|${id}`)?.size ?? 0,
     campaign: (account, date, id) => byCampaign.get(`${account.owner}|${date}|${id}`)?.size ?? 0,

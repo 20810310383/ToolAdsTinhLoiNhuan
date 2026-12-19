@@ -138,7 +138,7 @@ export async function loadAdvisor({ from, to, level = 'campaign', ownerId, accou
     totals.impressions += r.impressions;
     totals.clicks += r.clicks;
   }
-  return { level, settings, summary, totals: { ...totals, ...metrics(totals) }, rows };
+  return { level, settings, summary, totals: { ...totals, ...metrics(totals) }, rows, unattributed: ol?.unattributed ?? null };
 }
 
 /**

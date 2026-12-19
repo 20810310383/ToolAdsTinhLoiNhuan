@@ -191,6 +191,9 @@ export default function Report({ me, reload }) {
             <div className="card"><span>Giá số</span><b>{money(t.costPerLead)}</b></div>
             <div className={`card ${tone(t.profit)}`}><span>Tổng lợi nhuận</span><b>{signed(t.profit)}</b></div>
           </section>
+          {data.unattributed > 0 && (
+            <p className="notice">Có {money(data.unattributed)} đơn chưa rõ nguồn (thiếu ID chiến dịch / nhóm quảng cáo, ví dụ đơn đặt thử) nên không tính vào chiến dịch nào ở bảng dưới.</p>
+          )}
           {t.missingSpend > 0 && (
             <p className="notice">Có {money(t.missingSpend)} đ chi tiêu chưa xác định được giá hòa vốn nên chưa tính vào lợi nhuận (khai báo ở mục Hòa vốn hoặc gán ở mục Chiến dịch).</p>
           )}
