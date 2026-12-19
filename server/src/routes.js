@@ -25,7 +25,8 @@ function reportParams(source) {
   if (!isDate(from) || !isDate(to) || from > to) throw fail(400, 'Khoảng ngày không hợp lệ');
   if (to > addDays(from, 366)) throw fail(400, 'Chọn tối đa 1 năm');
   if (!isGroup(group)) throw fail(400, 'Kiểu gộp không hợp lệ');
-  const accountId = isId(source.accountId) ? text(source.accountId) : '';
+  // Một hoặc nhiều tài khoản, cách nhau bằng dấu phẩy.
+  const accountId = text(source.accountId).split(',').map((x) => x.trim()).filter(isId).join(',');
   return { from, to, group, accountId };
 }
 

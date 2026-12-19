@@ -19,6 +19,7 @@ function stamp(value) {
 export default function Report({ me, reload }) {
   const [filter, setFilter] = useState({ from: day(), to: day(), group: 'daily', accountId: '' });
   const [accounts, setAccounts] = useState([]);
+  const pickedAcc = filter.accountId ? filter.accountId.split(',') : [];
   const [data, setData] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState('');
@@ -154,10 +155,21 @@ export default function Report({ me, reload }) {
             {GROUPS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </label>
-        <label>Tài khoản
-          <select value={filter.accountId} onChange={(e) => set({ accountId: e.target.value })}>
-            <option value="">Tất cả</option>
-            {accounts.map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
+        <div className="field">Tài khoản
+          <details className="multi">
+            <summary>{pickedAcc.length === 0 || pickedAcc.length === accounts.length ? 'Tất cả' : pickedAcc.length === 1 ? (accounts.find((a) => a._id === pickedAcc[0])?.name || '1 tài khoản') : `${pickedAcc.length} tài khoản`}</summary>
+            <div className="multi-list">
+              <label><input type="checkbox" checked={pickedAcc.length === 0} onChange={() => set({ accountId: '' })} /> Tất cả</label>
+              {accounts.map((a) => (
+                <label key={a._id}><input type="checkbox" checked={pickedAcc.includes(a._id)} onChange={() => set({ accountId: (pickedAcc.includes(a._id) ? pickedAcc.filter((x) => x !== a._id) : [...pickedAcc, a._id]).join(',') })} /> {a.name}</label>
+              ))}
+            </div>
+          </details>
+        </div>
+        <label>Lead lấy từ
+          <select value={me.leadSource || 'meta'} title="Nguồn tính số lead trong báo cáo" onChange={async (e) => { try { await api('/me/lead-source', { method: 'PUT', body: { leadSource: e.target.value } }); await reload?.(); await load(true); } catch (err) { setMessage(err.message); } }}>
+            <option value="meta">Meta (số Meta trả về)</option>
+            <option value="orders">Đơn hàng (đếm theo SĐT, ngày, nhóm QC)</option>
           </select>
         </label>
         <div className="actions">

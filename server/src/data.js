@@ -7,10 +7,13 @@ import { addDays } from './dates.js';
 import { loadOrderLeads } from './orders.js';
 
 /** Lấy số trong database rồi tính báo cáo. Mỗi người chỉ thấy số của chính mình (`ownerId`). */
+/** accountId rỗng = tất cả; có thể là nhiều id cách nhau bằng dấu phẩy. */
+const inAccounts = (accountId, a) => !accountId || String(accountId).split(',').includes(String(a._id));
+
 export async function loadReport({ from, to, group, ownerId, accountId }) {
   if (!ownerId) throw new Error('Thiếu người dùng');
   const accounts = (await AdAccount.find({ owner: ownerId }).lean())
-    .filter((a) => !accountId || String(a._id) === accountId);
+    .filter((a) => inAccounts(accountId, a));
   const byId = new Map(accounts.map((a) => [String(a._id), a]));
   const ids = accounts.map((a) => a._id);
 
@@ -52,7 +55,7 @@ export async function loadAdvisor({ from, to, level = 'campaign', ownerId, accou
   if (!ownerId) throw new Error('Thiếu người dùng');
   const adset = level === 'adset';
   const accounts = (await AdAccount.find({ owner: ownerId }).lean())
-    .filter((a) => !accountId || String(a._id) === accountId);
+    .filter((a) => inAccounts(accountId, a));
   const byId = new Map(accounts.map((a) => [String(a._id), a]));
   const ids = accounts.map((a) => a._id);
   const days = Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1);
@@ -135,7 +138,7 @@ async function trendScope(ownerId, accountId) {
   if (!ownerId) throw new Error('Thiếu người dùng');
   const all = ownerId === 'all';
   const accounts = (await AdAccount.find(all ? {} : { owner: ownerId }).lean())
-    .filter((a) => !accountId || String(a._id) === accountId);
+    .filter((a) => inAccounts(accountId, a));
   const [products, users] = await Promise.all([
     Product.find(all ? {} : { owner: ownerId }).lean(),
     User.find(all ? {} : { _id: ownerId }, 'username name').lean(),
