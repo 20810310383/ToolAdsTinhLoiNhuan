@@ -166,7 +166,7 @@ function writeMatrix(data) {
       var S = colName(3 + i * 4), L = colName(4 + i * 4);
       var has = c.spend !== null || c.leads !== null;
       line.push(c.spend === null ? '' : c.spend, c.leads === null ? '' : c.leads,
-        has ? '=IF(' + L + n + '>0,ROUND(' + S + n + '/' + L + n + ',0),0)' : '', c.be === null ? '' : c.be);
+        has ? '=IF(' + L + n + '>0,' + S + n + '/' + L + n + ',"")' : '', c.be === null ? '' : c.be);
     });
     return line;
   });
@@ -174,7 +174,7 @@ function writeMatrix(data) {
   codeList.forEach(function (code, i) {
     var S = colName(3 + i * 4), L = colName(4 + i * 4), H = colName(6 + i * 4);
     var rng = function (col) { return dates.length ? '=SUM(' + col + FIRSTROW + ':' + col + last + ')' : 0; };
-    tl.push(rng(S), rng(L), '=IF(' + L + totalRow + '>0,ROUND(' + S + totalRow + '/' + L + totalRow + ',0),0)', rng(H));
+    tl.push(rng(S), rng(L), '=IF(' + L + totalRow + '>0,' + S + totalRow + '/' + L + totalRow + ',"")', rng(H));
   });
   lines.push(tl);
   sheet.getRange(FIRSTROW, 1, lines.length, width).setValues(lines);
