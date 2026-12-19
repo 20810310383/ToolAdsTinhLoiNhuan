@@ -5,7 +5,8 @@ import { config } from './config.js';
 import { normalizeSettings } from './advisor.js';
 import { loadAdvisor, loadAdvisorSettings, loadReport, loadTrend, loadTrendGrid, loadCare, loadPriceSheet } from './data.js';
 import { addDays, isDate, today } from './dates.js';
-import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, Product, User } from './models.js';
+import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, Order, Product, User } from './models.js';
+import { newOrderKey, normalizeOrder, withCode } from './orders.js';
 import { detectProduct, isGroup } from './report.js';
 import { decrypt, encrypt } from './secret.js';
 import { fetchAdAccounts } from './meta.js';
@@ -32,6 +33,29 @@ export const router = express.Router();
 
 router.post('/login', login);
 router.post('/logout', logout);
+
+// Web khách đẩy đơn về bằng khóa riêng của từng người, không cần đăng nhập. Cho phép gọi từ trình duyệt (CORS).
+router.options('/orders/ingest/:key', (req, res) => {
+  res.set({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' });
+  res.sendStatus(204);
+});
+router.post('/orders/ingest/:key', async (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  const key = text(req.params.key);
+  const user = key.length >= 16 ? await User.findOne({ orderKey: key }) : null;
+  if (!user) throw fail(401, 'Khóa không đúng');
+  const data = normalizeOrder(req.body, { ip: req.ip });
+  if (!data) throw fail(400, 'Thiếu tên hoặc số điện thoại');
+  const fields = withCode(data);
+  try {
+    const order = await Order.create({ ...fields, owner: user._id });
+    res.json({ ok: true, id: String(order._id), code: order.orderCode });
+  } catch (err) {
+    if (err.code !== 11000) throw err;
+    res.json({ ok: true, duplicate: true });
+  }
+});
+
 router.use(requireUser);
 
 router.get('/me', async (req, res) => {
@@ -315,6 +339,59 @@ router.put('/campaigns/:id', async (req, res) => {
       { _id: req.params.id, account: { $in: await myAccountIds(req.user) } },
       { productCode: text(req.body?.productCode).toUpperCase() });
   }
+  res.json({ ok: true });
+});
+
+// ---- Đơn hàng từ web khách ----
+function publicBase(req) {
+  return (config.publicUrl || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+}
+async function ensureKey(user) {
+  if (!user.orderKey) { user.orderKey = newOrderKey(); await user.save(); }
+}
+
+router.get('/me/orders-api', async (req, res) => {
+  await ensureKey(req.user);
+  res.json({ url: `${publicBase(req)}/api/orders/ingest/${req.user.orderKey}`, leadSource: req.user.leadSource || 'meta' });
+});
+
+router.post('/me/orders-api/regenerate', async (req, res) => {
+  req.user.orderKey = newOrderKey();
+  await req.user.save();
+  res.json({ url: `${publicBase(req)}/api/orders/ingest/${req.user.orderKey}`, leadSource: req.user.leadSource || 'meta' });
+});
+
+router.put('/me/lead-source', async (req, res) => {
+  if (!['meta', 'orders'].includes(req.body?.leadSource)) throw fail(400, 'Nguồn lead không hợp lệ');
+  req.user.leadSource = req.body.leadSource;
+  await req.user.save();
+  res.json({ ok: true });
+});
+
+router.get('/orders', async (req, res) => {
+  const from = text(req.query.from);
+  const to = text(req.query.to) || from;
+  const q = { owner: req.user._id };
+  if (isDate(from) && isDate(to)) q.date = { $gte: from, $lte: to };
+  const adsetId = text(req.query.adsetId);
+  if (adsetId) q.adsetId = adsetId;
+  const search = text(req.query.search).slice(0, 100);
+  if (search) {
+    const re = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    q.$or = ['name', 'phone', 'address', 'product', 'sku', 'orderCode', 'campaignName', 'adsetId', 'campaignId'].map((f) => ({ [f]: re }));
+  }
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const size = Math.min(200, Math.max(1, Number(req.query.size) || 50));
+  const [items, total, sum] = await Promise.all([
+    Order.find(q).sort({ time: -1 }).skip((page - 1) * size).limit(size).lean(),
+    Order.countDocuments(q),
+    Order.aggregate([{ $match: q }, { $group: { _id: null, cod: { $sum: '$total' }, qty: { $sum: '$qty' } } }]),
+  ]);
+  res.json({ items, total, page, size, cod: sum[0]?.cod ?? 0, qty: sum[0]?.qty ?? 0 });
+});
+
+router.delete('/orders/:id', async (req, res) => {
+  if (isId(req.params.id)) await Order.deleteOne({ _id: req.params.id, owner: req.user._id });
   res.json({ ok: true });
 });
 

@@ -4,6 +4,7 @@ import { buildReport, detectProduct } from './report.js';
 import { buildTrend } from './trend.js';
 import { buildPriceRow } from './priceSheet.js';
 import { addDays } from './dates.js';
+import { loadOrderLeads } from './orders.js';
 
 /** Lấy số trong database rồi tính báo cáo. Mỗi người chỉ thấy số của chính mình (`ownerId`). */
 export async function loadReport({ from, to, group, ownerId, accountId }) {
@@ -21,6 +22,7 @@ export async function loadReport({ from, to, group, ownerId, accountId }) {
   const campaignById = new Map(campaigns.map((c) => [c.campaignId, c]));
   const breakeven = new Map(products.map((p) => [p.code, p.breakeven]));
   const codes = [...breakeven.keys()];
+  const ol = await loadOrderLeads(ownerId, from, to);
 
   const facts = stats.map((s) => {
     const account = byId.get(String(s.account));
@@ -34,7 +36,7 @@ export async function loadReport({ from, to, group, ownerId, accountId }) {
       productCode: code,
       breakeven: breakeven.get(code) ?? null,
       spend: s.spend * account.spendFactor,
-      leads: s.actions.find((a) => a.type === account.leadAction)?.value ?? 0,
+      leads: ol?.owns(account) ? ol.campaign(account, s.date, s.campaignId) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0,
     };
   });
   return buildReport(facts, group);
@@ -68,6 +70,7 @@ export async function loadAdvisor({ from, to, level = 'campaign', ownerId, accou
   const breakeven = new Map(products.map((p) => [p.code, p.breakeven]));
   const codes = [...breakeven.keys()];
 
+  const ol = await loadOrderLeads(ownerId, from, to);
   const groups = new Map();
   for (const s of stats) {
     const account = byId.get(String(s.account));
@@ -93,7 +96,9 @@ export async function loadAdvisor({ from, to, level = 'campaign', ownerId, accou
       groups.set(key, g);
     }
     g.spend += s.spend * account.spendFactor;
-    g.leads += s.actions.find((a) => a.type === account.leadAction)?.value ?? 0;
+    g.leads += ol?.owns(account)
+      ? (adset ? ol.adset(account, s.date, s.adsetId) : ol.campaign(account, s.date, s.campaignId))
+      : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0;
     g.impressions += s.impressions || 0;
     g.clicks += s.clicks || 0;
     g.freqWeighted += (s.frequency || 0) * (s.impressions || 0);
@@ -244,6 +249,7 @@ export async function loadCare({ date, ownerId, accountId }) {
     Campaign.find({ account: { $in: accounts.map((a) => a._id) } }).lean(),
   ]);
   const campaignById = new Map(campaigns.map((c) => [c.campaignId, c]));
+  const ol = await loadOrderLeads(ownerId, date, date);
   const groups = new Map();
   for (const s of stats) {
     const account = byId.get(String(s.account));
@@ -254,7 +260,7 @@ export async function loadCare({ date, ownerId, accountId }) {
     if (!groups.has(key)) groups.set(key, { staff: scope.ownerName(account), code, breakeven: scope.breakevenOf(account, code), spend: 0, leads: 0, at: null });
     const g = groups.get(key);
     g.spend += s.spend * account.spendFactor;
-    g.leads += s.actions.find((x) => x.type === account.leadAction)?.value ?? 0;
+    g.leads += ol?.owns(account) ? ol.campaign(account, s.date, s.campaignId) : s.actions.find((x) => x.type === account.leadAction)?.value ?? 0;
     const t = account.lastSyncAt ? new Date(account.lastSyncAt).getTime() : 0;
     if (t > (g.at ?? 0)) g.at = t;
   }
@@ -289,6 +295,7 @@ export async function loadPriceSheet({ date, ownerId, accountId }) {
   const campaignById = new Map(campaigns.map((c) => [`${c.account}:${c.campaignId}`, c]));
   const adsetById = new Map(adsets.map((a) => [`${a.account}:${a.adsetId}`, a]));
   const empty = () => ({ spend: 0, leads: 0 });
+  const ol = await loadOrderLeads(ownerId, from7, date);
   const groups = new Map();
   for (const s of stats) {
     const account = byId.get(String(s.account));
@@ -306,7 +313,7 @@ export async function loadPriceSheet({ date, ownerId, accountId }) {
       };
       groups.set(key, g);
     }
-    const leads = s.actions.find((x) => x.type === account.leadAction)?.value ?? 0;
+    const leads = ol?.owns(account) ? ol.adset(account, s.date, s.adsetId) : s.actions.find((x) => x.type === account.leadAction)?.value ?? 0;
     g.d7.spend += s.spend; g.d7.leads += leads;
     if (s.date >= from3) { g.d3.spend += s.spend; g.d3.leads += leads; }
     if (s.date === date) {

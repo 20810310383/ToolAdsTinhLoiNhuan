@@ -25,7 +25,31 @@ export const User = model('User', new Schema({
   tgAlertOver: { type: Boolean, default: true },
   tgSummaryHour: { type: Number, default: 22 },
   tgState: { type: Schema.Types.Mixed, default: {} },
+  // Khóa để web khách đẩy đơn hàng về (POST /api/orders/ingest/:khóa) và nguồn tính lead: 'meta' hoặc 'orders'.
+  orderKey: { type: String, default: '', index: true },
+  leadSource: { type: String, enum: ['meta', 'orders'], default: 'meta' },
 }, { timestamps: true, minimize: false }));
+
+const order = new Schema({
+  owner: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  time: { type: Date, required: true },
+  // Ngày theo giờ Việt Nam (YYYY-MM-DD) để gộp lead theo ngày.
+  date: { type: String, required: true },
+  name: String, phone: String, address: String, note: String,
+  product: String, sku: String, color: String, size: String,
+  qty: Number, unitPrice: Number, bundle: String,
+  subtotal: Number, ship: Number, bundleAmount: Number, total: Number,
+  campaignId: { type: String, default: '' }, campaignName: String,
+  adsetId: { type: String, default: '' }, adId: String,
+  source: String, type: String, landingUrl: String,
+  ip: String, systemId: String,
+  orderCode: { type: String, default: '' },
+}, { timestamps: true });
+order.index({ owner: 1, date: 1, adsetId: 1 });
+order.index({ owner: 1, time: -1 });
+// Cùng một mã đơn gửi lại thì không tạo thêm (chỉ áp dụng khi có mã).
+order.index({ owner: 1, orderCode: 1 }, { unique: true, partialFilterExpression: { orderCode: { $gt: '' } } });
+export const Order = model('Order', order);
 
 export const AdAccount = model('AdAccount', new Schema({
   actId: { type: String, required: true, unique: true },
