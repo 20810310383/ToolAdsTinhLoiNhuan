@@ -76,16 +76,27 @@ function colName(n) {
 }
 
 // Tab "Thống kê ngày": mỗi ngày một dòng, mỗi mã sản phẩm 4 cột (Chi tiêu, Số lead, Giá số, Hòa vốn).
-// Bảng cộng dồn: mỗi lần đẩy chỉ ghi đè các ngày trong khoảng vừa chọn, những ngày khác giữ nguyên.
+// Dữ liệu cộng dồn trong tab ẩn "_Dữ liệu thống kê"; tab này chỉ hiển thị các ngày trong khoảng vừa chọn.
 function writeMatrix(data) {
   var book = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = book.getSheetByName(data.tab) || book.insertSheet(data.tab);
   var tz = Session.getScriptTimeZone();
   var FIRSTROW = 4;
 
-  // 1. Đọc bảng cũ: ngày → mã → {spend, leads, be}
+  // 1. Kho đầy đủ nằm ở tab ẩn (ngày → mã → {spend, leads, be}); Hòa vốn gõ tay ở tab hiển thị được gộp vào.
+  var STORE_TAB = '_Dữ liệu thống kê';
   var store = {};
   var codes = {};
+  var hidden = book.getSheetByName(STORE_TAB);
+  if (hidden && hidden.getLastRow() >= 2) {
+    hidden.getRange(2, 1, hidden.getLastRow() - 1, 5).getValues().forEach(function (r) {
+      if (!r[0] || !r[1]) return;
+      var hk = String(r[0]);
+      codes[r[1]] = true;
+      store[hk] = store[hk] || {};
+      store[hk][r[1]] = { spend: r[2] === '' ? null : r[2], leads: r[3] === '' ? null : r[3], be: r[4] === '' ? null : r[4] };
+    });
+  }
   try {
     var oc = sheet.getLastColumn(), or = sheet.getLastRow();
     if (oc >= 6 && or >= FIRSTROW && sheet.getRange(3, 3).getValue() === 'Chi tiêu') {
@@ -99,6 +110,7 @@ function writeMatrix(data) {
           if (!code) continue;
           codes[code] = true;
           var sp = row[c], ld = row[c + 1], be = row[c + 3];
+          if (store[dk] && store[dk][code]) { store[dk][code].be = be === '' ? null : be; continue; }
           if (sp === '' && ld === '' && be === '') continue;
           store[dk] = store[dk] || {};
           store[dk][code] = { spend: sp === '' ? null : sp, leads: ld === '' ? null : ld, be: be === '' ? null : be };
@@ -128,6 +140,7 @@ function writeMatrix(data) {
     return (a === 'Khác') - (b === 'Khác') || (a < b ? -1 : a > b ? 1 : 0);
   });
   var dates = Object.keys(store).filter(function (dk) {
+    if (dk < data.from || dk > data.to) return false;
     return Object.keys(store[dk]).some(function (code) {
       var c = store[dk][code];
       return c.spend !== null || c.leads !== null || c.be !== null;
@@ -204,6 +217,25 @@ function writeMatrix(data) {
   sheet.setColumnWidth(1, 95);
   sheet.setColumnWidth(2, 100);
   if (P) sheet.setColumnWidths(3, P * 4, 85);
+
+  // 4. Lưu kho đầy đủ vào tab ẩn
+  var rows = [];
+  Object.keys(store).sort().forEach(function (dk) {
+    Object.keys(store[dk]).forEach(function (code) {
+      var c = store[dk][code];
+      if (c.spend === null && c.leads === null && c.be === null) return;
+      rows.push([dk, code, c.spend === null ? '' : c.spend, c.leads === null ? '' : c.leads, c.be === null ? '' : c.be]);
+    });
+  });
+  if (!hidden) hidden = book.insertSheet(STORE_TAB);
+  hidden.clear();
+  hidden.getRange(1, 1, 1, 5).setValues([['Ngày', 'Mã', 'Chi tiêu', 'Số lead', 'Hòa vốn']]);
+  if (rows.length) {
+    hidden.getRange(2, 1, rows.length, 1).setNumberFormat('@');
+    hidden.getRange(2, 1, rows.length, 5).setValues(rows);
+  }
+  hidden.hideSheet();
+  book.setActiveSheet(sheet);
   return book.getUrl() + '#gid=' + sheet.getSheetId();
 }
 
