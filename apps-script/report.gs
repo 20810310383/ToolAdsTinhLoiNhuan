@@ -179,6 +179,13 @@ function writeMatrix(data) {
   lines.push(tl);
   sheet.getRange(FIRSTROW, 1, lines.length, width).setValues(lines);
   // Cột Giá số: ghi bằng setFormulas (luôn dùng cú pháp tiếng Anh, không phụ thuộc ngôn ngữ của Sheet).
+  // Sheet đặt ngôn ngữ kiểu Việt/Đức dùng dấu ; giữa các đối số: thử dấu , trước, lỗi thì dùng ;.
+  var sep = ',';
+  var probe = sheet.getRange(1, 1);
+  probe.setFormula('=IF(TRUE,1,2)');
+  SpreadsheetApp.flush();
+  if (probe.getValue() !== 1) sep = ';';
+  probe.clearContent();
   codeList.forEach(function (code, i) {
     var S = colName(3 + i * 4), L = colName(4 + i * 4);
     var fs = [];
@@ -187,7 +194,7 @@ function writeMatrix(data) {
       var isTotal = n === totalRow;
       var d = (store[dates[r]] || {})[code] || {};
       var has = isTotal ? dates.length > 0 : (d.spend !== null && d.spend !== undefined) || (d.leads !== null && d.leads !== undefined);
-      fs.push([has ? '=IF(N(' + L + n + ')>0,N(' + S + n + ')/N(' + L + n + '),"")' : '']);
+      fs.push([has ? '=IF(N(' + L + n + ')>0' + sep + 'N(' + S + n + ')/N(' + L + n + ')' + sep + '"")' : '']);
     }
     sheet.getRange(FIRSTROW, 5 + i * 4, lines.length, 1).setFormulas(fs);
   });
