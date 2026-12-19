@@ -195,7 +195,7 @@ router.get('/trend', async (req, res) => {
   const date = isDate(req.query.date) ? req.query.date : today();
   const live = config.liveMinutes || config.syncMinutes;
   const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
-  res.json({ ...(await loadTrend({ date, productCode: text(req.query.productCode), accountId, ownerId: trendOwner(req) })), refreshMinutes: live });
+  res.json({ ...(await loadTrend({ date, productCode: text(req.query.productCode), accountId, campaignId: /^\d+$/.test(text(req.query.campaignId)) ? text(req.query.campaignId) : '', ownerId: trendOwner(req) })), refreshMinutes: live });
 });
 
 router.get('/care', async (req, res) => {

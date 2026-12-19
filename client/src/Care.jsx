@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { api, day, money } from './api.js';
 
 const viDate = (d) => d.split('-').reverse().join('/');
@@ -14,6 +14,8 @@ export default function Care({ me }) {
   const [size, setSize] = useState(20);
   const [left, setLeft] = useState(120);
   const nextAt = useRef(Date.now() + 120000);
+  const [open, setOpen] = useState(() => new Set());
+  const toggle = (k) => setOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
 
   useEffect(() => { if (me.role === 'admin') api('/users').then(setUsers).catch(() => setUsers(null)); }, [me.role]);
 
@@ -83,13 +85,15 @@ export default function Care({ me }) {
             {shown.map((r) => {
               const none = r.leads === 0;
               const bad = none || (r.breakeven !== null && r.costPerLead > r.breakeven);
+              const k = `${r.staff}|${r.code}`;
               return (
-                <tr key={`${r.staff}|${r.code}`} className={bad ? 'row-bad' : 'row-ok'}>
+                <Fragment key={k}>
+                <tr className={bad ? 'row-bad' : 'row-ok'}>
                   <td data-label="Ngày" className="muted">{viDate(r.date)}</td>
                   <td data-label="Giờ" className="muted">{timeOf(r.time)}</td>
                   <td data-label="Nhân viên"><span className="who-cell"><span className="mini-avatar">{(r.staff || '?').slice(0, 1)}</span>{r.staff}</span></td>
                   <td data-label="Nền tảng"><span className="chip fb">{r.platform}</span></td>
-                  <td data-label="Mã sản phẩm">{r.code ? <span className="chip">{r.code}</span> : <em>chưa rõ</em>}</td>
+                  <td data-label="Mã sản phẩm">{r.code ? <span className="chip">{r.code}</span> : <em>chưa rõ</em>}{r.adsets?.length > 0 && <button type="button" className="camp-toggle" onClick={() => toggle(k)}>{open.has(k) ? 'Ẩn nhóm' : `${r.adsets.length} nhóm`}</button>}</td>
                   <td data-label="Chi tiêu" className="num">{money(r.spend)}</td>
                   <td data-label="Số lead" className="num">{money(r.leads)}</td>
                   <td data-label="Giá số" className="num">{r.costPerLead === null ? <span className="pill none">chưa có lead</span> : <span className={`pill ${bad ? 'bad' : 'good'}`}>{money(r.costPerLead)}</span>}</td>
@@ -97,6 +101,21 @@ export default function Care({ me }) {
                   <td data-label="Lợi nhuận" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>
                   <td data-label="Lợi nhuận/ngày" className={`num strong ${tone(r.profit)}`}>{signed(r.profit)}</td>
                 </tr>
+                {open.has(k) && r.adsets.map((a) => {
+                  const abad = a.leads === 0 || (r.breakeven !== null && a.costPerLead > r.breakeven);
+                  return (
+                    <tr key={a.id} className={`adset-row ${abad ? 'row-bad' : 'row-ok'}`}>
+                      <td colSpan="5" data-label="Nhóm QC" title={`ID ${a.id}`}>↳ {a.name} <span className="muted">· {a.campaignName}</span></td>
+                      <td data-label="Chi tiêu" className="num">{money(a.spend)}</td>
+                      <td data-label="Số lead" className="num">{money(a.leads)}</td>
+                      <td data-label="Giá số" className="num">{a.costPerLead === null ? <span className="pill none">chưa có lead</span> : <span className={`pill ${abad ? 'bad' : 'good'}`}>{money(a.costPerLead)}</span>}</td>
+                      <td data-label="Hòa vốn" className="num">{r.breakeven === null ? '' : money(r.breakeven)}</td>
+                      <td data-label="Lợi nhuận" className={`num ${tone(a.profitPerLead)}`}>{signed(a.profitPerLead)}</td>
+                      <td data-label="Lợi nhuận/ngày" className={`num strong ${tone(a.profit)}`}>{signed(a.profit)}</td>
+                    </tr>
+                  );
+                })}
+                </Fragment>
               );
             })}
             {!rows.length && <tr><td colSpan="11" className="empty">Chưa có số trong ngày này.</td></tr>}

@@ -1,7 +1,7 @@
 import { config } from './config.js';
 import { addDays, chunks, today } from './dates.js';
 import { fetchInsights, fetchStatuses } from './meta.js';
-import { AdAccount, Adset, AdsetStat, Campaign, DailyStat, PriceSnapshot, User } from './models.js';
+import { AdAccount, Adset, AdsetStat, Campaign, DailyStat, PriceSnapshot, AdsetSnapshot, User } from './models.js';
 import { runNotifications } from './notify.js';
 import { decrypt } from './secret.js';
 import { pushAutoTabs } from './sheet.js';
@@ -142,8 +142,18 @@ async function snapshotToday(account) {
   const date = today();
   const hour = Number(hourFmt.format(new Date())) % 24;
   const rows = await DailyStat.find({ account: account._id, date }).lean();
-  if (!rows.length) return;
+  const adsetRows = await AdsetStat.find({ account: account._id, date }).lean();
   const syncedAt = new Date();
+  if (adsetRows.length) {
+    await AdsetSnapshot.bulkWrite(adsetRows.map((r) => ({
+      updateOne: {
+        filter: { account: account._id, date, hour, adsetId: r.adsetId },
+        update: { $set: { campaignId: r.campaignId, spend: r.spend, actions: r.actions, syncedAt } },
+        upsert: true,
+      },
+    })));
+  }
+  if (!rows.length) return;
   await PriceSnapshot.bulkWrite(rows.map((r) => ({
     updateOne: {
       filter: { account: account._id, date, hour, campaignId: r.campaignId },

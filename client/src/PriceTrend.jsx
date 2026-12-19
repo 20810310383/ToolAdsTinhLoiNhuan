@@ -117,7 +117,7 @@ function UserSelect({ users, value, onChange }) {
 
 export default function PriceTrend() {
   const users = useUsers();
-  const [filter, setFilter] = useState({ date: day(), productCode: '', accountId: '', userId: '' });
+  const [filter, setFilter] = useState({ date: day(), productCode: '', accountId: '', campaignId: '', userId: '' });
   const [data, setData] = useState(null);
   const [message, setMessage] = useState('');
   const set = (patch) => setFilter((f) => ({ ...f, ...patch }));
@@ -144,23 +144,29 @@ export default function PriceTrend() {
   const title = `${account} - Facebook - ${filter.productCode || 'Tất cả sản phẩm'} - ${viDate(filter.date)}`;
   const [tone, label] = STATUS[s?.status || 'empty'];
   const updated = useMemo(() => (data?.updatedAt ? new Date(data.updatedAt).toLocaleTimeString('vi-VN') : '—'), [data]);
-  const chartKey = `${filter.date}|${filter.productCode}|${filter.accountId}`;
+  const chartKey = `${filter.date}|${filter.productCode}|${filter.accountId}|${filter.campaignId}`;
 
   return (
     <>
       <section className="card filters">
         <label>Ngày theo dõi<input type="date" value={filter.date} max={day()} onChange={(e) => set({ date: e.target.value })} /></label>
-        <UserSelect users={users} value={filter.userId} onChange={(v) => set({ userId: v, accountId: '', productCode: '' })} />
+        <UserSelect users={users} value={filter.userId} onChange={(v) => set({ userId: v, accountId: '', productCode: '', campaignId: '' })} />
         <label>Mã sản phẩm
-          <select value={filter.productCode} onChange={(e) => set({ productCode: e.target.value })}>
+          <select value={filter.productCode} onChange={(e) => set({ productCode: e.target.value, campaignId: '' })}>
             <option value="">Tất cả</option>
             {(data?.products || []).map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
         <label>Tài khoản ads
-          <select value={filter.accountId} onChange={(e) => set({ accountId: e.target.value })}>
+          <select value={filter.accountId} onChange={(e) => set({ accountId: e.target.value, campaignId: '' })}>
             <option value="">Tất cả</option>
             {(data?.accounts || []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </label>
+        <label>Chiến dịch
+          <select value={filter.campaignId} onChange={(e) => set({ campaignId: e.target.value })}>
+            <option value="">Tất cả chiến dịch</option>
+            {(data?.campaigns || []).map((c) => <option key={`${c.account}:${c.id}`} value={c.id}>{c.name}</option>)}
           </select>
         </label>
         <label>Nền tảng<input value="Facebook" disabled /></label>
@@ -202,6 +208,31 @@ export default function PriceTrend() {
               </table>
             </div>
           </section>
+          {filter.campaignId && (
+            <section className="card table">
+              <h3 className="trend-title">Giá số theo nhóm quảng cáo ({data.adsets?.length || 0})</h3>
+              {data.adsets?.length ? (
+                <div className="grid-scroll">
+                  <table className="price-grid">
+                    <thead><tr><th className="s2">Nhóm</th><th className="num">Mới nhất</th>{Array.from({ length: 24 }, (_, h) => <th key={h} className="h">{hh(h)}</th>)}</tr></thead>
+                    <tbody>
+                      {data.adsets.map((a) => (
+                        <tr key={a.id}>
+                          <td className="s2" title={`ID nhóm: ${a.id}`}>{a.name}</td>
+                          <td className={`num last ${a.stats.latest === null || data.breakeven === null ? '' : a.stats.latest <= data.breakeven ? 'ok' : 'over'}`}>{a.stats.latest === null ? '—' : money(a.stats.latest)}</td>
+                          {a.prices.map((p, h) => (
+                            <td key={h} className={`c ${p === null ? 'none' : data.breakeven == null ? 'neutral' : p <= data.breakeven ? 'ok' : p <= data.breakeven * 1.15 ? 'warn' : 'over'}`} title={p === null ? '' : `${a.name} · ${hh(h)} · giá số ${money(p)}`}>
+                              {p === null ? '' : p >= 1000 ? `${(p / 1000).toFixed(p >= 100000 ? 0 : 1).replace('.', ',')}k` : Math.round(p)}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : <p className="muted-line">Chưa có số theo nhóm cho chiến dịch này trong ngày (chỉ ghi từ lúc bật tính năng).</p>}
+            </section>
+          )}
           {data.campaigns?.length > 0 && (
             <section className="card camp-list">
               <h3 className="trend-title">Chiến dịch trong biểu đồ ({data.campaigns.length})</h3>

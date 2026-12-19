@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { api, copyText, day, money } from './api.js';
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
@@ -47,6 +47,8 @@ export default function PriceGrid() {
   const [message, setMessage] = useState('');
   const [size, setSize] = useState(30);
   const [open, setOpen] = useState(null);
+  const [adsetOpen, setAdsetOpen] = useState(() => new Set());
+  const toggleAdsets = (k) => setAdsetOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const set = (patch) => { setFilter((f) => ({ ...f, ...patch })); setPage(1); };
 
   const load = useCallback(async () => {
@@ -147,11 +149,14 @@ export default function PriceGrid() {
                   const prev = shown[i - 1];
                   const newDay = !prev || prev.date !== r.date;
                   const latest = r.stats.latest;
+                  const k = rowKey(r);
+                  const showAdsets = adsetOpen.has(k);
                   return (
-                    <tr key={rowKey(r)} className={newDay ? 'day-start' : ''}>
+                    <Fragment key={k}>
+                    <tr className={newDay ? 'day-start' : ''}>
                       <td className="s1">{newDay ? <b>{viDate(r.date)}</b> : ''}</td>
                       <td className="s2">{filter.userId === 'all' && r.owner ? `${r.owner} · ${r.account}` : r.account}</td>
-                      <td className="s3"><span className="code">{r.productCode || '—'}</span>{rowKey(r) === open && <div className="camp-ids">{r.campaigns.map((c) => <span key={c.id} title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(c.id, 'ID chiến dịch')}>{c.name}<small>ID: {c.id}</small></span>)}</div>}{r.campaigns?.length > 0 && <button type="button" className="camp-toggle" onClick={() => setOpen(rowKey(r) === open ? null : rowKey(r))}>{rowKey(r) === open ? 'Ẩn' : `${r.campaigns.length} chiến dịch`}</button>}</td>
+                      <td className="s3"><span className="code">{r.productCode || '—'}</span>{rowKey(r) === open && <div className="camp-ids">{r.campaigns.map((c) => <span key={c.id} title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(c.id, 'ID chiến dịch')}>{c.name}<small>ID: {c.id}</small></span>)}</div>}{r.campaigns?.length > 0 && <button type="button" className="camp-toggle" onClick={() => setOpen(rowKey(r) === open ? null : rowKey(r))}>{rowKey(r) === open ? 'Ẩn' : `${r.campaigns.length} chiến dịch`}</button>}{r.adsets?.length > 0 && <button type="button" className="camp-toggle" onClick={() => toggleAdsets(k)}>{showAdsets ? 'Ẩn nhóm' : `${r.adsets.length} nhóm`}</button>}</td>
                       <td className="num be">{r.breakeven == null ? '—' : money(r.breakeven)}</td>
                       {r.prices.map((p, h) => (
                         <td key={h} className={`c ${tone(p, r.breakeven)} ${r.date === today && h === hourNow ? 'now' : ''}`}
@@ -161,6 +166,21 @@ export default function PriceGrid() {
                       ))}
                       <td className={`num last ${tone(latest, r.breakeven)}`}>{latest === null ? '—' : money(latest)}</td>
                     </tr>
+                    {showAdsets && r.adsets.map((a) => (
+                      <tr key={a.id} className="adset-row">
+                        <td className="s1" />
+                        <td className="s2" colSpan={2} title={`Chiến dịch: ${a.campaignName} · ID nhóm: ${a.id}`}>↳ {a.name}<small className="muted-line"> · {a.campaignName}</small></td>
+                        <td className="num be">{r.breakeven == null ? '—' : money(r.breakeven)}</td>
+                        {a.prices.map((p, h) => (
+                          <td key={h} className={`c ${tone(p, r.breakeven)} ${r.date === today && h === hourNow ? 'now' : ''}`}
+                            title={p === null ? '' : `${a.name} · ${hh(h)} · giá số ${money(p)}`}>
+                            {p === null ? '' : compact ? short(p) : money(p)}
+                          </td>
+                        ))}
+                        <td className={`num last ${tone(a.stats.latest, r.breakeven)}`}>{a.stats.latest === null ? '—' : money(a.stats.latest)}</td>
+                      </tr>
+                    ))}
+                    </Fragment>
                   );
                 })}
                 {!shown.length && <tr><td colSpan={29} className="empty">Chưa có dữ liệu trong khoảng này. Số được ghi mỗi lần hệ thống lấy số mới, từ lúc bật tính năng.</td></tr>}

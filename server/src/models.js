@@ -157,3 +157,17 @@ const snapshot = new Schema({
 });
 snapshot.index({ account: 1, date: 1, hour: 1, campaignId: 1 }, { unique: true });
 export const PriceSnapshot = model('PriceSnapshot', snapshot);
+
+// Như PriceSnapshot nhưng theo nhóm quảng cáo (adset).
+const adsetSnapshot = new Schema({
+  account: { type: Schema.Types.ObjectId, ref: 'AdAccount', required: true },
+  adsetId: { type: String, required: true },
+  campaignId: { type: String, default: '' },
+  date: { type: String, required: true },
+  hour: { type: Number, required: true },
+  spend: { type: Number, default: 0 },
+  actions: [{ _id: false, type: { type: String }, value: Number }],
+  syncedAt: Date,
+});
+adsetSnapshot.index({ account: 1, date: 1, hour: 1, adsetId: 1 }, { unique: true });
+export const AdsetSnapshot = model('AdsetSnapshot', adsetSnapshot);
