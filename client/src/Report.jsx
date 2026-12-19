@@ -78,8 +78,8 @@ export default function Report({ me, reload }) {
   });
 
   const pushMatrix = () => run('matrix', async () => {
-    await api('/sheet/matrix', { method: 'POST', body: {} });
-    return 'Đã ghi tab "Thống kê ngày" (cả tháng) vào Google Sheet.';
+    await api('/sheet/matrix', { method: 'POST', body: { from: filter.from, to: filter.to } });
+    return `Đã ghi tab "Thống kê ngày" (${filter.from} → ${filter.to}) vào Google Sheet.`;
   });
 
   const { group } = filter;
@@ -180,7 +180,7 @@ export default function Report({ me, reload }) {
                 <option value="formula">Sheet: công thức (Sheet tự tính)</option>
               </select>
               <button disabled={!!busy} onClick={push}>{busy === 'sheet' ? 'Đang ghi…' : 'Đẩy sang Google Sheet'}</button>
-              <button disabled={!!busy} title="Bảng mỗi ngày một dòng, mỗi mã sản phẩm: chi tiêu, lead, giá số, hòa vốn. Tự ghi lúc 00:15 hằng ngày." onClick={pushMatrix}>{busy === 'matrix' ? 'Đang ghi…' : 'Đẩy bảng ngày × mã'}</button>
+              <button disabled={!!busy} title={`Ghi bảng mỗi ngày một dòng, mỗi mã sản phẩm (chi tiêu, lead, giá số, hòa vốn) cho khoảng ${filter.from} → ${filter.to} đang chọn ở ô Từ ngày / Đến ngày. Tự ghi cả tháng lúc 00:15 hằng ngày.`} onClick={pushMatrix}>{busy === 'matrix' ? 'Đang ghi…' : 'Đẩy bảng ngày × mã'}</button>
             </>
           )}
         </div>
