@@ -10,6 +10,17 @@ import { loadOrderLeads } from './orders.js';
 /** accountId rỗng = tất cả; có thể là nhiều id cách nhau bằng dấu phẩy. */
 const inAccounts = (accountId, a) => !accountId || String(accountId).split(',').includes(String(a._id));
 
+/** Lead từ đơn; đơn chỉ có ID nhóm (không có ID chiến dịch) thì suy ra chiến dịch từ dữ liệu nhóm của Meta. */
+async function orderLeadsFor(ownerId, from, to, accountIds) {
+  const [a, b] = await Promise.all([
+    Adset.find({ account: { $in: accountIds } }, 'adsetId campaignId').lean(),
+    AdsetStat.find({ account: { $in: accountIds } }, 'adsetId campaignId').lean(),
+  ]);
+  const map = new Map();
+  for (const x of [...b, ...a]) if (x.campaignId) map.set(x.adsetId, x.campaignId);
+  return loadOrderLeads(ownerId, from, to, (id) => map.get(id) || '');
+}
+
 export async function loadReport({ from, to, group, ownerId, accountId }) {
   if (!ownerId) throw new Error('Thiếu người dùng');
   const accounts = (await AdAccount.find({ owner: ownerId }).lean())
@@ -25,7 +36,7 @@ export async function loadReport({ from, to, group, ownerId, accountId }) {
   const campaignById = new Map(campaigns.map((c) => [c.campaignId, c]));
   const breakeven = new Map(products.map((p) => [p.code, p.breakeven]));
   const codes = [...breakeven.keys()];
-  const ol = await loadOrderLeads(ownerId, from, to);
+  const ol = await orderLeadsFor(ownerId, from, to, ids);
 
   const facts = stats.map((s) => {
     const account = byId.get(String(s.account));
@@ -73,7 +84,7 @@ export async function loadAdvisor({ from, to, level = 'campaign', ownerId, accou
   const breakeven = new Map(products.map((p) => [p.code, p.breakeven]));
   const codes = [...breakeven.keys()];
 
-  const ol = await loadOrderLeads(ownerId, from, to);
+  const ol = await orderLeadsFor(ownerId, from, to, ids);
   const groups = new Map();
   for (const s of stats) {
     const account = byId.get(String(s.account));
@@ -252,7 +263,7 @@ export async function loadCare({ date, ownerId, accountId }) {
     Campaign.find({ account: { $in: accounts.map((a) => a._id) } }).lean(),
   ]);
   const campaignById = new Map(campaigns.map((c) => [c.campaignId, c]));
-  const ol = await loadOrderLeads(ownerId, date, date);
+  const ol = await orderLeadsFor(ownerId, date, date, accounts.map((a) => a._id));
   const groups = new Map();
   for (const s of stats) {
     const account = byId.get(String(s.account));
@@ -298,7 +309,7 @@ export async function loadPriceSheet({ date, ownerId, accountId }) {
   const campaignById = new Map(campaigns.map((c) => [`${c.account}:${c.campaignId}`, c]));
   const adsetById = new Map(adsets.map((a) => [`${a.account}:${a.adsetId}`, a]));
   const empty = () => ({ spend: 0, leads: 0 });
-  const ol = await loadOrderLeads(ownerId, from7, date);
+  const ol = await orderLeadsFor(ownerId, from7, date, ids);
   const groups = new Map();
   for (const s of stats) {
     const account = byId.get(String(s.account));

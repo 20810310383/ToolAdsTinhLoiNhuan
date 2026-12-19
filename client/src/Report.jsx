@@ -166,12 +166,6 @@ export default function Report({ me, reload }) {
             </div>
           </details>
         </div>
-        <label>Lead lấy từ
-          <select value={me.leadSource || 'meta'} title="Nguồn tính số lead trong báo cáo" onChange={async (e) => { try { await api('/me/lead-source', { method: 'PUT', body: { leadSource: e.target.value } }); await reload?.(); await load(true); } catch (err) { setMessage(err.message); } }}>
-            <option value="meta">Meta (số Meta trả về)</option>
-            <option value="orders">Đơn hàng (đếm theo SĐT, ngày, nhóm QC)</option>
-          </select>
-        </label>
         <div className="actions">
           <button className="primary" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Đang lấy…' : 'Lấy số mới'}</button>
           {me.sheet && (

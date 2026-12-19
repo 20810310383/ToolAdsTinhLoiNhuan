@@ -34,6 +34,9 @@ const TABS = [
   ['guide', 'Hướng dẫn', Guide, false, 'Cách lấy key và sử dụng.'],
 ];
 
+// Các trang có số lead: đổi nguồn lead ở đây thì cả trang tải lại.
+const LEAD_PAGES = ['report', 'advisor', 'trend', 'care', 'pricesheet'];
+
 function Login({ onDone }) {
   const [error, setError] = useState('');
   async function submit(e) {
@@ -145,8 +148,16 @@ export default function App() {
         <div className={`page-head${current === 'setup' || current === 'guide' ? ' narrow' : ''}`}>
           <h1>{title}</h1>
           <p>{about}</p>
+          {LEAD_PAGES.includes(current) && (
+            <label className="lead-pick">Số lead lấy từ
+              <select value={me.leadSource || 'meta'} title="Nguồn tính số lead cho các trang báo cáo" onChange={async (e) => { try { await api('/me/lead-source', { method: 'PUT', body: { leadSource: e.target.value } }); await load(); } catch (err) { alert(err.message); } }}>
+                <option value="meta">Meta (số Meta trả về)</option>
+                <option value="orders">Đơn hàng (đếm từ đơn, khuyến nghị)</option>
+              </select>
+            </label>
+          )}
         </div>
-        <Page me={me} reload={load} goTo={open} />
+        <Page key={LEAD_PAGES.includes(current) ? me.leadSource : current} me={me} reload={load} goTo={open} />
       </main>
     </>
   );

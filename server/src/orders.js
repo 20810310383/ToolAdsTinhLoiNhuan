@@ -124,7 +124,7 @@ export function phoneKey(p) {
 }
 
 /** Lead = số SĐT khác nhau theo ngày + nhóm quảng cáo (đơn không có SĐT thì mỗi đơn tính 1). */
-export async function loadOrderLeads(ownerId, from, to) {
+export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => '') {
   const users = ownerId === 'all'
     ? await User.find({ leadSource: 'orders' }, '_id').lean()
     : await User.find({ _id: ownerId, leadSource: 'orders' }, '_id').lean();
@@ -141,7 +141,8 @@ export async function loadOrderLeads(ownerId, from, to) {
     const { owner, date, adsetId, campaignId, phone, id } = r._id;
     const who = phoneKey(phone) || String(id);
     if (adsetId) add(byAdset, `${owner}|${date}|${adsetId}`, who);
-    if (campaignId) add(byCampaign, `${owner}|${date}|${campaignId}`, who);
+    const camp = campaignId || (adsetId ? campaignOfAdset(adsetId) : '');
+    if (camp) add(byCampaign, `${owner}|${date}|${camp}`, who);
   }
   return {
     owns: (account) => own.has(String(account.owner)),
