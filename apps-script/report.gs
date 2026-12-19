@@ -166,7 +166,7 @@ function writeMatrix(data) {
       var S = colName(3 + i * 4), L = colName(4 + i * 4);
       var has = c.spend !== null || c.leads !== null;
       line.push(c.spend === null ? '' : c.spend, c.leads === null ? '' : c.leads,
-        has ? '=IF(' + L + n + '>0,' + S + n + '/' + L + n + ',"")' : '', c.be === null ? '' : c.be);
+        '', c.be === null ? '' : c.be);
     });
     return line;
   });
@@ -174,10 +174,23 @@ function writeMatrix(data) {
   codeList.forEach(function (code, i) {
     var S = colName(3 + i * 4), L = colName(4 + i * 4), H = colName(6 + i * 4);
     var rng = function (col) { return dates.length ? '=SUM(' + col + FIRSTROW + ':' + col + last + ')' : 0; };
-    tl.push(rng(S), rng(L), '=IF(' + L + totalRow + '>0,' + S + totalRow + '/' + L + totalRow + ',"")', rng(H));
+    tl.push(rng(S), rng(L), '', rng(H));
   });
   lines.push(tl);
   sheet.getRange(FIRSTROW, 1, lines.length, width).setValues(lines);
+  // Cột Giá số: ghi bằng setFormulas (luôn dùng cú pháp tiếng Anh, không phụ thuộc ngôn ngữ của Sheet).
+  codeList.forEach(function (code, i) {
+    var S = colName(3 + i * 4), L = colName(4 + i * 4);
+    var fs = [];
+    for (var r = 0; r < lines.length; r++) {
+      var n = FIRSTROW + r;
+      var isTotal = n === totalRow;
+      var d = (store[dates[r]] || {})[code] || {};
+      var has = isTotal ? dates.length > 0 : (d.spend !== null && d.spend !== undefined) || (d.leads !== null && d.leads !== undefined);
+      fs.push([has ? '=IF(N(' + L + n + ')>0,N(' + S + n + ')/N(' + L + n + '),"")' : '']);
+    }
+    sheet.getRange(FIRSTROW, 5 + i * 4, lines.length, 1).setFormulas(fs);
+  });
 
   // 4. Định dạng giống bảng nhập tay
   var YELLOW = '#ffe599';
