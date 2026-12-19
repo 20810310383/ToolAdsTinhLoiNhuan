@@ -640,3 +640,11 @@ label.tg-code { display: inline-flex; flex-direction: row; align-items: center; 
 
 .lead-pick { display: inline-flex; align-items: center; gap: 10px; margin-top: 12px; font-weight: 600; font-size: 15px; }
 .lead-pick select { height: 40px; font-size: 15px; padding: 0 12px; min-width: 260px; }
+
+/* bảng giá số theo nhóm (trang Giá số): cột tên dính trái, cột Mới nhất dính phải */
+.adset-title { margin: 0; padding: 14px 16px 10px; }
+.adset-empty { padding: 0 16px 16px; }
+.price-grid.adset-grid .s2 { left: 0; min-width: 260px; max-width: 320px; white-space: normal; box-shadow: 2px 0 0 var(--line); font-weight: 500; }
+.price-grid.adset-grid thead .last-h { position: sticky; right: 0; z-index: 4; background: var(--soft); min-width: 86px; box-shadow: -2px 0 0 var(--line); }
+.price-grid.adset-grid .last { min-width: 86px; text-align: center; }
+@media (max-width: 760px) { .price-grid.adset-grid .s2 { display: table-cell; min-width: 150px; } }

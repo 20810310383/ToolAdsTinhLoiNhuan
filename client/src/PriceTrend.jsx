@@ -210,27 +210,27 @@ export default function PriceTrend() {
           </section>
           {filter.campaignId && (
             <section className="card table">
-              <h3 className="trend-title">Giá số theo nhóm quảng cáo ({data.adsets?.length || 0})</h3>
+              <h3 className="trend-title adset-title">Giá số theo nhóm quảng cáo ({data.adsets?.length || 0})</h3>
               {data.adsets?.length ? (
                 <div className="grid-scroll">
-                  <table className="price-grid">
-                    <thead><tr><th className="s2">Nhóm</th><th className="num">Mới nhất</th>{Array.from({ length: 24 }, (_, h) => <th key={h} className="h">{hh(h)}</th>)}</tr></thead>
+                  <table className="price-grid adset-grid">
+                    <thead><tr><th className="s2">Nhóm quảng cáo</th>{Array.from({ length: 24 }, (_, h) => <th key={h} className="h">{hh(h)}</th>)}<th className="last-h">Mới nhất</th></tr></thead>
                     <tbody>
                       {data.adsets.map((a) => (
                         <tr key={a.id}>
                           <td className="s2" title={`ID nhóm: ${a.id}`}>{a.name}</td>
-                          <td className={`num last ${a.stats.latest === null || data.breakeven === null ? '' : a.stats.latest <= data.breakeven ? 'ok' : 'over'}`}>{a.stats.latest === null ? '—' : money(a.stats.latest)}</td>
                           {a.prices.map((p, h) => (
                             <td key={h} className={`c ${p === null ? 'none' : data.breakeven == null ? 'neutral' : p <= data.breakeven ? 'ok' : p <= data.breakeven * 1.15 ? 'warn' : 'over'}`} title={p === null ? '' : `${a.name} · ${hh(h)} · giá số ${money(p)}`}>
                               {p === null ? '' : p >= 1000 ? `${(p / 1000).toFixed(p >= 100000 ? 0 : 1).replace('.', ',')}k` : Math.round(p)}
                             </td>
                           ))}
+                          <td className={`num last ${a.stats.latest === null || data.breakeven === null ? '' : a.stats.latest <= data.breakeven ? 'ok' : 'over'}`}>{a.stats.latest === null ? '—' : money(a.stats.latest)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              ) : <p className="muted-line">Chưa có số theo nhóm cho chiến dịch này trong ngày (chỉ ghi từ lúc bật tính năng).</p>}
+              ) : <p className="muted-line adset-empty">Chưa có số theo nhóm cho chiến dịch này trong ngày (chỉ ghi từ lúc bật tính năng).</p>}
             </section>
           )}
           {data.campaigns?.length > 0 && (
