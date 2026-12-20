@@ -77,11 +77,28 @@ function colName(n) {
 
 // Tab "Thống kê ngày": mỗi ngày một dòng, mỗi mã sản phẩm 4 cột (Chi tiêu, Số lead, Giá số, Hòa vốn).
 // Dữ liệu cộng dồn trong tab ẩn "_Dữ liệu thống kê"; tab này chỉ hiển thị các ngày trong khoảng vừa chọn.
+// Bảng giá hòa vốn mặc định (sau thuế). Giá lưu trên web, nếu có, sẽ thay giá ở đây.
+var BREAKEVEN_DEFAULT = [['K226', 80000], ['K236', 72000], ['K251', 60000], ['K255', 60000], ['K259', 60000], ['K290', 90000], ['K292', 92000], ['K281', 116000], ['K318', 130000], ['K321', 118000], ['K342', 96000], ['K271', 77000], ['K324', 110000], ['K276', 57000], ['K326', 100000], ['K337', 80000], ['K333', 100000], ['AK03', 70000], ['K347', 75000], ['K346', 95000], ['K202', 64000], ['K310', 120000], ['K349', 100000], ['K293', 80000], ['K350', 99000], ['K343', 86000]];
+
+function allBreakevens(data) {
+  var map = {}; var order = [];
+  BREAKEVEN_DEFAULT.forEach(function (b) { map[b[0]] = b[1]; order.push(b[0]); });
+  (data.breakevens || []).forEach(function (b) {
+    if (!b || !b.code || !(b.breakeven > 0)) return;
+    if (!(b.code in map)) order.push(b.code);
+    map[b.code] = Math.round(b.breakeven);
+  });
+  return order.map(function (c) { return { code: c, breakeven: map[c] }; });
+}
+
 function writeMatrix(data) {
   var book = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = book.getSheetByName(data.tab) || book.insertSheet(data.tab);
   var tz = Session.getScriptTimeZone();
   var FIRSTROW = 4;
+
+  var defaultBe = {};
+  allBreakevens(data).forEach(function (b) { defaultBe[b.code] = b.breakeven; });
 
   // 1. Kho đầy đủ nằm ở tab ẩn (ngày → mã → {spend, leads, be}); Hòa vốn gõ tay ở tab hiển thị được gộp vào.
   var STORE_TAB = '_Dữ liệu thống kê';
@@ -132,7 +149,7 @@ function writeMatrix(data) {
       if (!c || c.spend === null || c.spend === undefined) return;
       store[d.date] = store[d.date] || {};
       var old = store[d.date][p.code];
-      var be = old && old.be !== null ? old.be : (p.breakeven > 0 ? p.breakeven : null); // chưa nhập tay thì lấy giá hòa vốn đã lưu trên web
+      var be = old && old.be !== null ? old.be : (p.breakeven > 0 ? p.breakeven : (defaultBe[p.code] || null)); // chưa nhập tay thì lấy giá hòa vốn đã lưu trên web
       store[d.date][p.code] = { spend: Math.round(c.spend), leads: c.leads, be: be };
     });
   });
@@ -238,16 +255,16 @@ function writeMatrix(data) {
   hidden.hideSheet();
 
   // 5. Tab "Giá hoà vốn": danh sách mã và giá hòa vốn đang lưu trên web
-  var list = (data.breakevens || []).filter(function (b) { return b && b.code; });
+  var list = allBreakevens(data);
   var BE_TAB = 'Giá hoà vốn';
   var beSheet = book.getSheetByName(BE_TAB) || book.insertSheet(BE_TAB);
   beSheet.clear();
-  var beRows = [['Mã', 'Giá hòa vốn (sau thuế)']].concat(list.map(function (b) { return [b.code, Math.round(b.breakeven)]; }));
+  var beRows = [['Mã', 'Giá hòa vốn (sau thuế)']].concat(list.map(function (b) { return [b.code, b.breakeven]; }));
   var beRange = beSheet.getRange(1, 1, beRows.length, 2);
   beRange.setValues(beRows).setFontFamily('Times New Roman').setFontSize(11).setHorizontalAlignment('center')
     .setBorder(true, true, true, true, true, true, '#000000', SpreadsheetApp.BorderStyle.SOLID);
   beSheet.getRange(1, 1, 1, 2).setFontWeight('bold').setBackground('#ffe599');
-  if (list.length) beSheet.getRange(2, 2, list.length, 1).setNumberFormat('#,##0');
+  if (list.length) beSheet.getRange(2, 2, list.length, 1).setNumberFormat('0');
   beSheet.setFrozenRows(1);
   beSheet.setColumnWidth(1, 100);
   beSheet.setColumnWidth(2, 170);
