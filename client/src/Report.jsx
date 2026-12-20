@@ -182,7 +182,7 @@ export default function Report({ me, reload }) {
                 <option value="server">Sheet: số cố định (máy chủ tính)</option>
                 <option value="formula">Sheet: công thức (Sheet tự tính)</option>
               </select>
-              <button disabled={!!busy} onClick={push}>{busy === 'sheet' ? 'Đang ghi…' : 'Đẩy sang Google Sheet'}</button>
+              {/* Tạm ẩn nút đẩy báo cáo: <button disabled={!!busy} onClick={push}>{busy === 'sheet' ? 'Đang ghi…' : 'Đẩy sang Google Sheet'}</button> */}
               <span className="mkt">
                 <button onClick={() => setMktOpen((v) => !v)}>Xem báo cáo MKT</button>
                 {mktOpen && (
