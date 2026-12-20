@@ -118,6 +118,21 @@ export default function Setup({ me, reload, goTo }) {
   const [editing, setEditing] = useState(null);
   const saveProduct = (e) => submitForm(e, (data) => products.send('/products', 'PUT', data).then((r) => { setEditing(null); return r; }));
 
+  const [bulk, setBulk] = useState('');
+  const importBulk = (e) => {
+    e.preventDefault();
+    run('bulk', async () => {
+      const lines = bulk.split(/\r?\n/).map((l) => l.trim().split(/[\s,;\t]+/)).filter((p) => p.length >= 2);
+      let n = 0;
+      for (const [code, price] of lines) {
+        const breakeven = Number(String(price).replace(/[.,]/g, ''));
+        if (code && breakeven > 0 && await products.send('/products', 'PUT', { code, breakeven })) n += 1;
+      }
+      setBulk('');
+      setMessage(`Đã lưu ${n} mã. Bấm “Cập nhật bảng” để đẩy sang Sheet.`);
+    });
+  };
+
   const copyScript = () => run('script', async () => {
     const code = await fetch('/api/report.gs').then((r) => (r.ok ? r.text() : Promise.reject(new Error('Không tải được đoạn mã'))));
     if (!code.includes(SECRET_LINE)) throw new Error('Đoạn mã không đúng định dạng');
@@ -201,6 +216,10 @@ export default function Setup({ me, reload, goTo }) {
           <input name="code" placeholder="Mã, ví dụ K226" defaultValue={editing?.code} required />
           <MoneyInput key={editing?._id ?? 'new'} name="breakeven" placeholder="Hòa vốn (đồng)" defaultValue={editing?.breakeven} required />
           <button className="primary">Lưu mã</button>
+        </form>
+        <form onSubmit={importBulk}>
+          <textarea rows={4} value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={'Nhập nhanh nhiều mã, mỗi dòng một mã:\nK226 80000\nK236 72000'} />
+          <button type="submit" disabled={!bulk.trim()}>Lưu nhiều mã</button>
         </form>
         {products.error && <p className="notice error">{products.error}</p>}
         {done[2] && (

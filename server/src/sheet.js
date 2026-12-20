@@ -2,7 +2,7 @@ import { config } from './config.js';
 import { loadReport } from './data.js';
 import { addDays, today } from './dates.js';
 import { buildMatrix } from './matrix.js';
-import { User } from './models.js';
+import { Product, User } from './models.js';
 import { decrypt } from './secret.js';
 
 // Người dùng tự nhập URL, nên chỉ nhận đúng Apps Script để máy chủ không bị dùng gọi địa chỉ khác.
@@ -47,10 +47,11 @@ export async function pushMatrix(target, { from, to } = {}) {
   const end = to || addDays(today(), -1);
   const start = from || `${end.slice(0, 8)}01`;
   const report = await loadReport({ from: start, to: end, group: 'daily', ownerId: target.ownerId });
+  const breakevens = (await Product.find({ owner: target.ownerId }).sort('code').lean()).map((p) => ({ code: p.code, breakeven: p.breakeven }));
   const res = await fetch(target.url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ secret: target.secret, mode: 'matrix', tab: 'Thống kê ngày', from: start, to: end, ...buildMatrix(report.rows) }),
+    body: JSON.stringify({ secret: target.secret, mode: 'matrix', tab: 'Thống kê ngày', from: start, to: end, breakevens, ...buildMatrix(report.rows) }),
     signal: AbortSignal.timeout(60000),
   });
   const body = await res.json().catch(() => null);

@@ -132,7 +132,8 @@ function writeMatrix(data) {
       if (!c || c.spend === null || c.spend === undefined) return;
       store[d.date] = store[d.date] || {};
       var old = store[d.date][p.code];
-      store[d.date][p.code] = { spend: Math.round(c.spend), leads: c.leads, be: old ? old.be : null };
+      var be = old && old.be !== null ? old.be : (p.breakeven > 0 ? p.breakeven : null); // chưa nhập tay thì lấy giá hòa vốn đã lưu trên web
+      store[d.date][p.code] = { spend: Math.round(c.spend), leads: c.leads, be: be };
     });
   });
 
@@ -235,6 +236,22 @@ function writeMatrix(data) {
     hidden.getRange(2, 1, rows.length, 5).setValues(rows);
   }
   hidden.hideSheet();
+
+  // 5. Tab "Giá hoà vốn": danh sách mã và giá hòa vốn đang lưu trên web
+  var list = (data.breakevens || []).filter(function (b) { return b && b.code; });
+  var BE_TAB = 'Giá hoà vốn';
+  var beSheet = book.getSheetByName(BE_TAB) || book.insertSheet(BE_TAB);
+  beSheet.clear();
+  var beRows = [['Mã', 'Giá hòa vốn (sau thuế)']].concat(list.map(function (b) { return [b.code, Math.round(b.breakeven)]; }));
+  var beRange = beSheet.getRange(1, 1, beRows.length, 2);
+  beRange.setValues(beRows).setFontFamily('Times New Roman').setFontSize(11).setHorizontalAlignment('center')
+    .setBorder(true, true, true, true, true, true, '#000000', SpreadsheetApp.BorderStyle.SOLID);
+  beSheet.getRange(1, 1, 1, 2).setFontWeight('bold').setBackground('#ffe599');
+  if (list.length) beSheet.getRange(2, 2, list.length, 1).setNumberFormat('#,##0');
+  beSheet.setFrozenRows(1);
+  beSheet.setColumnWidth(1, 100);
+  beSheet.setColumnWidth(2, 170);
+
   book.setActiveSheet(sheet);
   return book.getUrl() + '#gid=' + sheet.getSheetId();
 }
