@@ -45,8 +45,8 @@ async function syncAccount(account, token, since, until) {
     if (rows.length) {
       await Campaign.bulkWrite(rows.map((r) => ({
         updateOne: {
-          filter: { campaignId: r.campaignId },
-          update: { $set: { account: account._id, name: r.campaignName } },
+          filter: { account: account._id, campaignId: r.campaignId },
+          update: { $set: { name: r.campaignName } },
           upsert: true,
         },
       })));
@@ -72,8 +72,8 @@ async function syncAccount(account, token, since, until) {
     if (adsets.length) {
       await Adset.bulkWrite(adsets.map((r) => ({
         updateOne: {
-          filter: { adsetId: r.adsetId },
-          update: { $set: { account: account._id, campaignId: r.campaignId, name: r.adsetName } },
+          filter: { account: account._id, adsetId: r.adsetId },
+          update: { $set: { campaignId: r.campaignId, name: r.adsetName } },
           upsert: true,
         },
       })));

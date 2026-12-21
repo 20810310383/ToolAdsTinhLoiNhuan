@@ -51,8 +51,8 @@ order.index({ owner: 1, time: -1 });
 order.index({ owner: 1, orderCode: 1 }, { unique: true, partialFilterExpression: { orderCode: { $gt: '' } } });
 export const Order = model('Order', order);
 
-export const AdAccount = model('AdAccount', new Schema({
-  actId: { type: String, required: true, unique: true },
+const adAccount = new Schema({
+  actId: { type: String, required: true },
   name: { type: String, required: true, trim: true },
   owner: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   // Nền tảng quảng cáo của tài khoản: facebook | google | zalo ... (hiện chỉ Facebook có kéo số).
@@ -64,7 +64,10 @@ export const AdAccount = model('AdAccount', new Schema({
   currency: { type: String, default: '' },
   lastSyncAt: Date,
   lastError: { type: String, default: '' },
-}, { timestamps: true }));
+}, { timestamps: true });
+// Mỗi người tự thêm tài khoản của mình, hai người được cùng có một tài khoản quảng cáo.
+adAccount.index({ owner: 1, actId: 1 }, { unique: true });
+export const AdAccount = model('AdAccount', adAccount);
 
 const product = new Schema({
   owner: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -82,10 +85,12 @@ export async function migrateOwners() {
   await Product.updateMany({ owner: null }, { owner: admin._id });
   await AdAccount.updateMany({ owner: null }, { owner: admin._id });
   await Product.syncIndexes();
+  // Bỏ chỉ mục duy nhất toàn cục cũ của tài khoản / chiến dịch / nhóm quảng cáo, thay bằng duy nhất theo chủ.
+  await Promise.all([AdAccount, Campaign, Adset].map((m) => m.syncIndexes()));
 }
 
-export const Campaign = model('Campaign', new Schema({
-  campaignId: { type: String, required: true, unique: true },
+const campaign = new Schema({
+  campaignId: { type: String, required: true },
   account: { type: Schema.Types.ObjectId, ref: 'AdAccount', required: true, index: true },
   name: { type: String, default: '' },
   // Người dùng gán tay; để trống thì tự nhận diện theo tên chiến dịch.
@@ -95,17 +100,21 @@ export const Campaign = model('Campaign', new Schema({
   // Ngân sách hiện tại trên Meta: số tiền và loại ('daily' | 'lifetime'); trống nếu ngân sách nằm ở nhóm quảng cáo.
   budget: { type: Number, default: 0 },
   budgetType: { type: String, default: '' },
-}));
+});
+campaign.index({ account: 1, campaignId: 1 }, { unique: true });
+export const Campaign = model('Campaign', campaign);
 
-export const Adset = model('Adset', new Schema({
-  adsetId: { type: String, required: true, unique: true },
+const adset = new Schema({
+  adsetId: { type: String, required: true },
   campaignId: { type: String, default: '' },
   account: { type: Schema.Types.ObjectId, ref: 'AdAccount', required: true, index: true },
   name: { type: String, default: '' },
   status: { type: String, default: '' },
   budget: { type: Number, default: 0 },
   budgetType: { type: String, default: '' },
-}));
+});
+adset.index({ account: 1, adsetId: 1 }, { unique: true });
+export const Adset = model('Adset', adset);
 
 const dailyStat = new Schema({
   account: { type: Schema.Types.ObjectId, ref: 'AdAccount', required: true },

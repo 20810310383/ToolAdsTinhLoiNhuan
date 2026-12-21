@@ -304,13 +304,9 @@ router.post('/accounts', async (req, res) => {
   const actId = text(req.body?.actId).replace(/^act_/, '');
   if (!/^\d{5,25}$/.test(actId)) throw fail(400, 'ID tài khoản quảng cáo là dãy số');
   const fields = { ...accountFields(req.body), owner: req.user._id };
-  const existing = await AdAccount.findOne({ actId });
-  if (!existing) return res.status(201).json(await AdAccount.create({ actId, ...fields }));
-  if (existing.owner) throw fail(409, 'Tài khoản quảng cáo này đã được thêm rồi');
-  // Tài khoản của người đã bị xóa: bỏ số cũ, lấy lại bằng token của người mới.
-  await forgetStats(existing._id);
-  existing.set({ ...fields, lastSyncAt: undefined, lastError: '' });
-  res.status(201).json(await existing.save());
+  // Chỉ báo trùng khi chính người này đã thêm; tài khoản của người khác không liên quan.
+  if (await AdAccount.exists({ actId, owner: req.user._id })) throw fail(409, 'Tài khoản quảng cáo này đã được thêm rồi');
+  res.status(201).json(await AdAccount.create({ actId, ...fields }));
 });
 
 // Đổi hệ số chi tiêu (x%) cho nhiều tài khoản một lúc, bất kể nền tảng nào.
