@@ -39,7 +39,7 @@ function UserSelect({ users, value, onChange }) {
 
 export default function PriceGrid() {
   const users = useUsers();
-  const [filter, setFilter] = useState({ from: day(-6), to: day(), productCode: '', accountId: '', userId: '' });
+  const [filter, setFilter] = useState({ from: day(-6), to: day(), productCode: '', accountId: '', userId: '', leadSource: '' });
   const [status, setStatus] = useState('');
   const [compact, setCompact] = useState(true);
   const [page, setPage] = useState(1);
@@ -102,6 +102,7 @@ export default function PriceGrid() {
             {(data?.products || []).map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
+        <label>Nguồn lead<select value={filter.leadSource} onChange={(e) => set({ leadSource: e.target.value })}><option value="">Mặc định (theo cài đặt)</option><option value="meta">Meta</option><option value="orders">Đơn hàng</option></select></label>
         <label>Trạng thái
           <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
             <option value="">Tất cả</option>

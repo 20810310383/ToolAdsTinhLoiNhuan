@@ -4,21 +4,42 @@ import { buildReport, detectProduct } from './report.js';
 import { buildTrend } from './trend.js';
 import { buildPriceRow } from './priceSheet.js';
 import { addDays } from './dates.js';
-import { loadOrderLeads } from './orders.js';
+import { loadOrderLeadHours, loadOrderLeads } from './orders.js';
 
 /** Lấy số trong database rồi tính báo cáo. Mỗi người chỉ thấy số của chính mình (`ownerId`). */
 /** accountId rỗng = tất cả; có thể là nhiều id cách nhau bằng dấu phẩy. */
 const inAccounts = (accountId, a) => !accountId || String(accountId).split(',').includes(String(a._id));
 
 /** Lead từ đơn; đơn chỉ có ID nhóm (không có ID chiến dịch) thì suy ra chiến dịch từ dữ liệu nhóm của Meta. */
-async function orderLeadsFor(ownerId, from, to, accountIds) {
+async function orderLeadsFor(ownerId, from, to, accountIds, force = '') {
   const [a, b] = await Promise.all([
     Adset.find({ account: { $in: accountIds } }, 'adsetId campaignId').lean(),
     AdsetStat.find({ account: { $in: accountIds } }, 'adsetId campaignId').lean(),
   ]);
   const map = new Map();
   for (const x of [...b, ...a]) if (x.campaignId) map.set(x.adsetId, x.campaignId);
-  return loadOrderLeads(ownerId, from, to, (id) => map.get(id) || '');
+  return loadOrderLeads(ownerId, from, to, (id) => map.get(id) || '', force);
+}
+
+/** Lead lũy kế theo giờ từ đơn cho các tài khoản đang xem; null nếu không ai tính theo đơn. force: 'meta' | 'orders' | ''. */
+async function trendOrderLeads(scope, from, to, force) {
+  const owners = new Map();
+  for (const a of scope.accounts) {
+    if (!a.owner) continue;
+    const id = String(a.owner);
+    const on = force === 'orders' ? true : force === 'meta' ? false : scope.leadOf(id) === 'orders';
+    if (on) owners.set(id, a.owner);
+  }
+  if (!owners.size) return null;
+  const ids = scope.accounts.map((a) => a._id);
+  const [a, b] = await Promise.all([
+    Adset.find({ account: { $in: ids } }, 'adsetId campaignId').lean(),
+    AdsetStat.find({ account: { $in: ids } }, 'adsetId campaignId').lean(),
+  ]);
+  const map = new Map();
+  for (const x of [...b, ...a]) if (x.campaignId) map.set(x.adsetId, x.campaignId);
+  const ol = await loadOrderLeadHours([...owners.values()], from, to, (id) => map.get(id) || '');
+  return { owns: (account) => owners.has(String(account.owner)), adset: ol.adset, campaign: ol.campaign };
 }
 
 export async function loadReport({ from, to, group, ownerId, accountId, product = '', adset = '' }) {
@@ -180,7 +201,7 @@ async function trendScope(ownerId, accountId) {
     .filter((a) => inAccounts(accountId, a));
   const [products, users] = await Promise.all([
     Product.find(all ? {} : { owner: ownerId }).lean(),
-    User.find(all ? {} : { _id: ownerId }, 'username name').lean(),
+    User.find(all ? {} : { _id: ownerId }, 'username name leadSource').lean(),
   ]);
   const codesBy = new Map();
   const breakevenBy = new Map();
@@ -191,8 +212,10 @@ async function trendScope(ownerId, accountId) {
     breakevenBy.set(`${o}|${p.code}`, p.breakeven);
   }
   const names = new Map(users.map((u) => [String(u._id), u.name || u.username]));
+  const leads = new Map(users.map((u) => [String(u._id), u.leadSource]));
   return {
     accounts,
+    leadOf: (owner) => leads.get(String(owner)) ?? 'meta',
     codes: [...new Set(products.map((p) => p.code))].sort(),
     codesOf: (account) => codesBy.get(String(account.owner)) ?? [],
     breakevenOf: (account, code) => breakevenBy.get(`${account.owner}|${code}`) ?? null,
@@ -201,8 +224,9 @@ async function trendScope(ownerId, accountId) {
 }
 
 /** Biến động giá số theo giờ của một mã sản phẩm trong một ngày (từ các ảnh chụp lũy kế). */
-export async function loadTrend({ date, productCode, accountId, campaignId = '', ownerId }) {
+export async function loadTrend({ date, productCode, accountId, campaignId = '', ownerId, leadSource = '' }) {
   const scope = await trendScope(ownerId, accountId);
+  const ol = await trendOrderLeads(scope, date, date, leadSource);
   const { accounts } = scope;
   const byId = new Map(accounts.map((a) => [String(a._id), a]));
   const ids = accounts.map((a) => a._id);
@@ -232,7 +256,7 @@ export async function loadTrend({ date, productCode, accountId, campaignId = '',
         campaignId: `${s.account}:${s.campaignId}`,
         hour: s.hour,
         spend: s.spend,
-        leads: s.actions.find((a) => a.type === account.leadAction)?.value ?? 0,
+        leads: ol?.owns(account) ? ol.campaign(account, date, s.campaignId, s.hour) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0,
       };
     });
   const updatedAt = snaps.reduce((m, s) => (s.syncedAt > m ? s.syncedAt : m), 0) || null;
@@ -249,7 +273,7 @@ export async function loadTrend({ date, productCode, accountId, campaignId = '',
       const account = byId.get(String(s.account));
       const id = String(s.adsetId);
       if (!by.has(id)) by.set(id, []);
-      by.get(id).push({ campaignId: id, hour: s.hour, spend: s.spend, leads: s.actions.find((a) => a.type === account.leadAction)?.value ?? 0 });
+      by.get(id).push({ campaignId: id, hour: s.hour, spend: s.spend, leads: ol?.owns(account) ? ol.adset(account, date, id, s.hour) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0 });
     }
     adsetRows = [...by].map(([id, list]) => {
       const t = buildTrend(list, breakeven);
@@ -265,8 +289,9 @@ export async function loadTrend({ date, productCode, accountId, campaignId = '',
 }
 
 /** Ma trận giá số theo giờ: mỗi dòng = (ngày, tài khoản, mã sản phẩm), 24 cột giờ. */
-export async function loadTrendGrid({ from, to, productCode, accountId, ownerId }) {
+export async function loadTrendGrid({ from, to, productCode, accountId, ownerId, leadSource = '' }) {
   const scope = await trendScope(ownerId, accountId);
+  const ol = await trendOrderLeads(scope, from, to, leadSource);
   const { accounts } = scope;
   const ids = accounts.map((a) => a._id);
   const byId = new Map(accounts.map((a) => [String(a._id), a]));
@@ -292,7 +317,7 @@ export async function loadTrendGrid({ from, to, productCode, accountId, ownerId 
       campaignId: String(s.campaignId),
       hour: s.hour,
       spend: s.spend,
-      leads: s.actions.find((a) => a.type === account.leadAction)?.value ?? 0,
+      leads: ol?.owns(account) ? ol.campaign(account, s.date, s.campaignId, s.hour) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0,
     });
     if (s.syncedAt > updatedAt) updatedAt = s.syncedAt;
   }
@@ -309,7 +334,7 @@ export async function loadTrendGrid({ from, to, productCode, accountId, ownerId 
       campaignId: id,
       hour: s.hour,
       spend: s.spend,
-      leads: s.actions.find((a) => a.type === account.leadAction)?.value ?? 0,
+      leads: ol?.owns(account) ? ol.adset(account, s.date, id, s.hour) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0,
     });
   }
   const rows = [...groups.values()].map((g) => {
@@ -395,7 +420,7 @@ export async function loadCare({ date, ownerId, accountId }) {
 }
 
 /** Bảng "Giá số (đang thử nghiệm)": mỗi dòng = một nhóm quảng cáo, giá số hôm nay / 3 ngày / 7 ngày kèm cảnh báo. */
-export async function loadPriceSheet({ date, ownerId, accountId }) {
+export async function loadPriceSheet({ date, ownerId, accountId, leadSource = '' }) {
   const scope = await trendScope(ownerId, accountId);
   const { accounts } = scope;
   const byId = new Map(accounts.map((a) => [String(a._id), a]));
@@ -410,7 +435,7 @@ export async function loadPriceSheet({ date, ownerId, accountId }) {
   const campaignById = new Map(campaigns.map((c) => [`${c.account}:${c.campaignId}`, c]));
   const adsetById = new Map(adsets.map((a) => [`${a.account}:${a.adsetId}`, a]));
   const empty = () => ({ spend: 0, leads: 0 });
-  const ol = await orderLeadsFor(ownerId, from7, date, ids);
+  const ol = await orderLeadsFor(ownerId, from7, date, ids, leadSource);
   const groups = new Map();
   for (const s of stats) {
     const account = byId.get(String(s.account));

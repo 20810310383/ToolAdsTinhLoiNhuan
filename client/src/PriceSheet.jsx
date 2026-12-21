@@ -8,7 +8,7 @@ const shift = (d, n) => { const t = new Date(d + 'T12:00:00'); t.setDate(t.getDa
 const LEVELS = [['red', 'Cần xử lý'], ['orange', 'Chú ý'], ['info', 'Theo dõi'], ['ok', 'Ổn']];
 
 export default function PriceSheet({ me }) {
-  const [filter, setFilter] = useState({ date: day(), userId: '' });
+  const [filter, setFilter] = useState({ date: day(), userId: '', leadSource: '' });
   const [users, setUsers] = useState(null);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -85,6 +85,10 @@ export default function PriceSheet({ me }) {
               </select>
             </div>
           )}
+          <div className="ps-field">
+            <span className="ps-lbl">Nguồn lead</span>
+            <select value={filter.leadSource} onChange={(e) => pick({ leadSource: e.target.value })}><option value="">Mặc định (theo cài đặt)</option><option value="meta">Meta</option><option value="orders">Đơn hàng</option></select>
+          </div>
           <div className="ps-field grow">
             <span className="ps-lbl">{me.role === 'admin' ? '3.' : '2.'} Tìm nhóm quảng cáo</span>
             <input type="search" placeholder="Gõ tên nhóm, ID, mã sản phẩm…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />

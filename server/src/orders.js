@@ -123,11 +123,51 @@ export function phoneKey(p) {
   return d.startsWith('84') && d.length >= 11 ? `0${d.slice(2)}` : d;
 }
 
+/**
+ * Lead lũy kế theo giờ (giờ VN) từ đơn hàng, để tính giá số theo giờ: đếm SĐT khác nhau có đơn từ 0h đến hết giờ `hour`.
+ * ownerIds: danh sách _id (ObjectId) của những người tính lead theo đơn.
+ */
+export async function loadOrderLeadHours(ownerIds, from, to, campaignOfAdset = () => '') {
+  const rows = await Order.aggregate([
+    { $match: { owner: { $in: ownerIds }, date: { $gte: from, $lte: to } } },
+    { $group: {
+      _id: { owner: '$owner', date: '$date', adsetId: '$adsetId', campaignId: '$campaignId', phone: '$phone', id: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$phone', ''] } }, 0] }, null, '$_id'] } },
+      h: { $min: { $hour: { date: '$time', timezone: 'Asia/Ho_Chi_Minh' } } },
+    } },
+  ]);
+  const byAdset = new Map();
+  const byCampaign = new Map();
+  const add = (map, key, who, h) => {
+    let m = map.get(key);
+    if (!m) { m = new Map(); map.set(key, m); }
+    if (!m.has(who) || h < m.get(who)) m.set(who, h);
+  };
+  for (const r of rows) {
+    const { owner, date, adsetId, campaignId, phone, id } = r._id;
+    const who = phoneKey(phone) || String(id);
+    if (adsetId) add(byAdset, `${owner}|${date}|${adsetId}`, who, r.h);
+    const camp = campaignId || (adsetId ? campaignOfAdset(adsetId) : '');
+    if (camp) add(byCampaign, `${owner}|${date}|${camp}`, who, r.h);
+  }
+  const count = (map, key, hour) => {
+    let n = 0;
+    for (const h of map.get(key)?.values() ?? []) if (h <= hour) n++;
+    return n;
+  };
+  return {
+    adset: (account, date, id, hour) => count(byAdset, `${account.owner}|${date}|${id}`, hour),
+    campaign: (account, date, id, hour) => count(byCampaign, `${account.owner}|${date}|${id}`, hour),
+  };
+}
+
 /** Lead = số SĐT khác nhau theo ngày + nhóm quảng cáo (đơn không có SĐT thì mỗi đơn tính 1). */
-export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => '') {
+export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => '', force = '') {
+  // force: 'meta' = bỏ qua đơn hàng; 'orders' = luôn tính theo đơn; rỗng = theo cài đặt của từng người.
+  if (force === 'meta') return null;
+  const byUser = force === 'orders' ? {} : { leadSource: 'orders' };
   const users = ownerId === 'all'
-    ? await User.find({ leadSource: 'orders' }, '_id').lean()
-    : await User.find({ _id: ownerId, leadSource: 'orders' }, '_id').lean();
+    ? await User.find(byUser, '_id').lean()
+    : await User.find({ _id: ownerId, ...byUser }, '_id').lean();
   if (!users.length) return null;
   const rows = await Order.aggregate([
     { $match: { owner: { $in: users.map((u) => u._id) }, date: { $gte: from, $lte: to } } },

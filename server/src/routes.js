@@ -193,11 +193,14 @@ const trendOwner = (req) => {
   return u;
 };
 
+/** Nguồn lead người dùng chọn trên màn hình: 'meta' | 'orders'; rỗng = theo cài đặt mặc định. */
+const leadSourceOf = (req) => (['meta', 'orders'].includes(req.query.leadSource) ? req.query.leadSource : '');
+
 router.get('/trend', async (req, res) => {
   const date = isDate(req.query.date) ? req.query.date : today();
   const live = config.liveMinutes || config.syncMinutes;
   const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
-  res.json({ ...(await loadTrend({ date, productCode: text(req.query.productCode), accountId, campaignId: /^\d+$/.test(text(req.query.campaignId)) ? text(req.query.campaignId) : '', ownerId: trendOwner(req) })), refreshMinutes: live });
+  res.json({ ...(await loadTrend({ date, productCode: text(req.query.productCode), accountId, campaignId: /^\d+$/.test(text(req.query.campaignId)) ? text(req.query.campaignId) : '', ownerId: trendOwner(req), leadSource: leadSourceOf(req) })), refreshMinutes: live });
 });
 
 router.get('/care', async (req, res) => {
@@ -210,7 +213,7 @@ router.get('/price-sheet', async (req, res) => {
   const date = isDate(req.query.date) ? req.query.date : today();
   const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
   const live = config.liveMinutes || config.syncMinutes;
-  res.json({ ...(await loadPriceSheet({ date, accountId, ownerId: trendOwner(req) })), refreshMinutes: live });
+  res.json({ ...(await loadPriceSheet({ date, accountId, ownerId: trendOwner(req), leadSource: leadSourceOf(req) })), refreshMinutes: live });
 });
 
 router.get('/trend-grid', async (req, res) => {
@@ -220,7 +223,7 @@ router.get('/trend-grid', async (req, res) => {
   if (to > addDays(from, 92)) throw fail(400, 'Chọn tối đa 3 tháng');
   const live = config.liveMinutes || config.syncMinutes;
   const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
-  res.json({ ...(await loadTrendGrid({ from, to, productCode: text(req.query.productCode), accountId, ownerId: trendOwner(req) })), refreshMinutes: live });
+  res.json({ ...(await loadTrendGrid({ from, to, productCode: text(req.query.productCode), accountId, ownerId: trendOwner(req), leadSource: leadSourceOf(req) })), refreshMinutes: live });
 });
 
 router.get('/advisor/settings', async (req, res) => {
