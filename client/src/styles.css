@@ -669,3 +669,22 @@ label.tg-code { display: inline-flex; flex-direction: row; align-items: center; 
 .edit-be:hover { background: #eef2ff; border-color: #c7d2fe; color: #4338ca; }
 
 .pc{display:block;color:var(--muted,#8a94a6);font-size:10.5px;font-weight:400;line-height:1.1;margin-top:1px}
+
+/* Báo cáo chi tiêu hàng ngày: đỏ = lỗ, tím = hơi lỗ */
+table.daily th.grp { text-align: center; border-left: 2px solid #d5dae3; }
+table.daily td.dl:nth-child(4n+2) { border-left: 2px solid #d5dae3; }
+table.daily td.dl.bad { background: #fde2e2; color: #b42318; font-weight: 600; }
+table.daily td.dl.warn { background: #ece3fb; color: #6b3fb8; font-weight: 600; }
+table.daily tr.total td { font-weight: 700; border-top: 2px solid #d5dae3; }
+.daily-legend { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #555; }
+.daily-legend .lg { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.daily-legend .lg.bad { background: #fde2e2; border: 1px solid #b42318; }
+.daily-legend .lg.warn { background: #ece3fb; border: 1px solid #6b3fb8; }
+
+/* Bộ lọc to, dễ đọc hơn */
+.filters { gap: 16px; }
+.filters > label, .filters > .field { font-size: 14px; font-weight: 600; flex: 1 1 200px; max-width: 360px; }
+.filters input, .filters select, .filters button, .filters .multi > summary { min-height: 48px; font-size: 16px; padding: 10px 14px; }
+.filters .quick button { min-height: 48px; font-size: 15px; padding: 8px 16px; }
+.filters .multi > summary { font-size: 16px; }
+.filters .multi-list label { font-size: 15px; }

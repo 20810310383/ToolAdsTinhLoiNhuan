@@ -16,7 +16,7 @@ function stamp(value) {
   return d.toDateString() === new Date().toDateString() ? time : `${time} ${d.toLocaleDateString('vi-VN')}`;
 }
 
-export default function Report({ me, reload }) {
+export default function Report({ me, reload, goTo }) {
   const [filter, setFilter] = useState({ from: day(), to: day(), group: 'adset', accountId: '', product: '', adset: '' });
   const [accounts, setAccounts] = useState([]);
   const pickedAcc = filter.accountId ? filter.accountId.split(',') : [];
@@ -77,6 +77,12 @@ export default function Report({ me, reload }) {
     }
   }, [filter]);
 
+  // Bấm ra ngoài thì đóng các ô chọn nhiều (details.multi).
+  useEffect(() => {
+    const close = (e) => document.querySelectorAll('details.multi[open]').forEach((d) => { if (!d.contains(e.target)) d.removeAttribute('open'); });
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, []);
   useEffect(() => {
     load();
     const timer = setInterval(() => load(true), 20000);
@@ -294,6 +300,7 @@ export default function Report({ me, reload }) {
                 {mktOpen && (
                   <div className="mkt-pop">
                     <p>Bảng mỗi ngày một dòng, mỗi mã sản phẩm có chi tiêu, lead, giá số, hòa vốn. Tự cập nhật lúc 00:15 hằng ngày.</p>
+                    {goTo && <button className="primary" onClick={() => goTo('daily')}>Xem trên web</button>}
                     {mktUrl && <a className="button primary" href={mktUrl} target="_blank" rel="noreferrer">Mở Google Sheet</a>}
                     <button disabled={!!busy} title="Ghi đè các ngày trong khoảng Từ ngày – Đến ngày, giữ nguyên các ngày khác" onClick={pushMatrix}>{busy === 'matrix' ? 'Đang ghi…' : `Cập nhật bảng (${filter.from} → ${filter.to})`}</button>
                     {!mktUrl && <small>Bấm “Cập nhật bảng” một lần để hiện nút mở Google Sheet.</small>}

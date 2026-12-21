@@ -3,6 +3,7 @@ import { api } from './api.js';
 import Advisor from './Advisor.jsx';
 import Accounts from './Accounts.jsx';
 import Care from './Care.jsx';
+import Daily from './Daily.jsx';
 import PriceSheet from './PriceSheet.jsx';
 import Campaigns from './Campaigns.jsx';
 import Guide from './Guide.jsx';
@@ -20,6 +21,7 @@ import Users from './Users.jsx';
 const TABS = [
   ['setup', 'Cài đặt', Setup, false, 'Nhập các key một lần để số hiện lên Google Sheet của bạn.'],
   ['report', 'Báo cáo', Report, false, 'Chi tiêu, lead và lợi nhuận theo ngày, theo chiến dịch.'],
+  ['daily', 'Chi tiêu hàng ngày', Daily, false, 'Bảng mỗi ngày một dòng, mỗi mã sản phẩm có chi tiêu, lead, giá số, hòa vốn; đỏ là lỗ, tím là hơi lỗ.'],
   ['orders', 'Đơn hàng', Orders, false, 'Đơn đặt từ web khách đổ về qua API, dùng để tính lead theo ngày và nhóm quảng cáo.'],
   ['advisor', 'Đề xuất', Advisor, false, 'Chiến dịch nào nên tắt, giữ hay nuôi, dựa trên CTR, CPM, tần suất và lãi lỗ.'],
   ['trend', 'Giá số', PriceTrend, false, 'Biểu đồ biến động giá số theo giờ trong ngày, so với mức hòa vốn.'],
@@ -35,7 +37,7 @@ const TABS = [
 ];
 
 // Các trang có số lead: đổi nguồn lead ở đây thì cả trang tải lại.
-const LEAD_PAGES = ['report', 'advisor', 'trend', 'care', 'pricesheet'];
+const LEAD_PAGES = ['report', 'daily', 'advisor', 'trend', 'care', 'pricesheet'];
 
 function Login({ onDone }) {
   const [error, setError] = useState('');
