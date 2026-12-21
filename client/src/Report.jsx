@@ -133,7 +133,11 @@ export default function Report({ me, reload }) {
     });
   }, [data, sort, accounts]); // eslint-disable-line react-hooks/exhaustive-deps
   const PLATFORMS = { facebook: 'Facebook', google: 'Google', zalo: 'Zalo', tiktok: 'TikTok' };
-  const spendPct = (r) => [...new Set(String(r.account || '').split(', ').map((n) => { const a = accounts.find((x) => x.name === n); return a ? Math.round((a.spendFactor ?? 1) * 10000) / 100 : null; }).filter((v) => v !== null))].join('/');
+  // Hiển thị/nhập theo "% cộng thêm": +10 là tăng 10%, -5 là giảm 5%, 0 là giữ nguyên.
+  const adj = (f) => Math.round((f - 1) * 10000) / 100;
+  const adjText = (f) => { const a = adj(f); return (a > 0 ? '+' : '') + a + '%'; };
+  const parseAdj = (v) => { const n = Number(String(v).replace(',', '.').replace(/[%\s]/g, '')); return Number.isFinite(n) && String(v).trim() !== '' && n > -100 ? n : null; };
+  const spendPct = (r) => [...new Set(String(r.account || '').split(', ').map((n) => { const a = accounts.find((x) => x.name === n); return a ? (a.currency && a.currency !== 'VND' ? 'tỷ giá ' + (a.spendFactor ?? 1) : adjText(a.spendFactor ?? 1)) : null; }).filter((v) => v !== null))].join(' / ');
   const platOf = (name) => { const a = accounts.find((x) => x.name === name); return PLATFORMS[a?.platform || 'facebook'] || a?.platform; };
   const keyOf = (r) => `${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
   const pageRows = sorted.slice((curPage - 1) * size, curPage * size);
@@ -167,29 +171,32 @@ export default function Report({ me, reload }) {
     const names = new Set(rows.flatMap((r) => String(r.account || '').split(', ')).filter(Boolean));
     const accs = accounts.filter((a) => names.has(a.name));
     if (!accs.length) { setMessage('Không tìm thấy tài khoản của các dòng này.'); return; }
-    const cur = new Set(accs.map((a) => Math.round((a.spendFactor ?? 1) * 10000) / 100));
+    const fx = accs.find((a) => a.currency && a.currency !== 'VND');
+    if (fx) { setMessage(`Tài khoản ${fx.name} chạy bằng ${fx.currency}: hệ số là tỷ giá, hãy sửa trong trang Cài đặt.`); return; }
+    const cur = new Set(accs.map((a) => adj(a.spendFactor ?? 1)));
     const label = accs.length > 1 ? `${accs.length} tài khoản (${accs.map((a) => a.name).join(', ')})` : accs[0].name;
-    const v = window.prompt(`Chi tiêu của ${label} nhân thêm bao nhiêu %?\n100 = giữ nguyên số của nền tảng, 110 = cộng 10% thuế/phí.`, cur.size === 1 ? [...cur][0] : '');
+    const v = window.prompt(`CHI TIÊU của ${label}\nCộng thêm bao nhiêu % so với số nền tảng trả về?\n\n• Nhập 10  → chi tiêu tăng 10% (VD 1.000.000 thành 1.100.000, dùng cho thuế/phí)\n• Nhập -5  → chi tiêu giảm 5%\n• Nhập 0   → giữ nguyên số của nền tảng\n\nÁp dụng cho cả tài khoản (mọi ngày, mọi chiến dịch), kể cả Google Sheet và Telegram.`, cur.size === 1 ? [...cur][0] : '0');
     if (v === null) return;
-    const pct = Number(String(v).replace(',', '.').replace(/[%\s]/g, ''));
-    if (!(pct > 0)) { setMessage('Phần trăm phải là số lớn hơn 0.'); return; }
+    const pct = parseAdj(v);
+    if (pct === null) { setMessage('Nhập số % cộng thêm (VD 10, -5, 0). Không được nhỏ hơn hoặc bằng -100.'); return; }
     try {
-      await api('/accounts', { method: 'PATCH', body: { ids: accs.map((a) => a._id), spendFactor: pct / 100 } });
-      setMessage(`Đã đặt chi tiêu nhân ${pct}% cho ${accs.map((a) => a.name).join(', ')}.`);
+      await api('/accounts', { method: 'PATCH', body: { ids: accs.map((a) => a._id), spendFactor: 1 + pct / 100 } });
+      setMessage(`Đã đặt chi tiêu ${pct > 0 ? '+' : ''}${pct}% cho ${accs.map((a) => a.name).join(', ')}.`);
       load(true);
     } catch (e) { setMessage(e.message); }
   }
   function editProfitPct(rows) {
     const keys = [...new Set(rows.map(ek))];
-    const cur = new Set(rows.map((r) => Math.round(kOf(r) * 10000) / 100));
-    const v = window.prompt(`Tổng lợi nhuận của ${keys.length} nhóm/chiến dịch nhân bao nhiêu %?\n100 = giữ nguyên, 110 = cộng 10%, 90 = giảm 10%.`, cur.size === 1 ? [...cur][0] : '100');
+    const cur = new Set(rows.map((r) => adj(kOf(r))));
+    const v = window.prompt(`TỔNG LỢI NHUẬN của ${keys.length} nhóm QC/chiến dịch\nCộng thêm bao nhiêu % vào lợi nhuận?\n\n• Nhập 10  → lợi nhuận ×1,1 (cộng thêm 10%)\n• Nhập -10 → lợi nhuận ×0,9 (giảm 10%)\n• Nhập 0   → giữ nguyên\n\nChỉ đổi cách hiển thị trong bảng này (lưu trên trình duyệt), không ảnh hưởng Google Sheet/Telegram.`, cur.size === 1 ? [...cur][0] : '0');
     if (v === null) return;
-    const n = Number(String(v).replace(',', '.').replace(/[%\s]/g, ''));
-    if (!(n > 0)) { setMessage('Phần trăm phải là số lớn hơn 0.'); return; }
+    const a = parseAdj(v);
+    if (a === null) { setMessage('Nhập số % cộng thêm (VD 10, -10, 0). Không được nhỏ hơn hoặc bằng -100.'); return; }
+    const n = Math.round((100 + a) * 100) / 100;
     const next = { ...pcts };
     for (const k of keys) { if (n === 100) delete next[k]; else next[k] = n; }
     setPcts(next); localStorage.setItem('profitPcts', JSON.stringify(next));
-    setMessage(`Đã đặt tổng lợi nhuận nhân ${n}% cho ${keys.length} dòng.`);
+    setMessage(`Đã đặt tổng lợi nhuận ${a > 0 ? '+' : ''}${a}% cho ${keys.length} dòng.`);
   }
   const grid = () => [cols.map(([h]) => h), ...chosen.map((r) => cols.map(([, f]) => { const v = f(r); return v === null || v === undefined ? '' : v; }))];
   async function copyPicked() {
@@ -327,12 +334,12 @@ export default function Report({ me, reload }) {
                     {show.campaign && <td className="name">{r.campaign}{r.campaignId && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r.campaignId, 'ID chiến dịch')}>ID: {r.campaignId}</small>}{r.account && <small className="ids">{platOf(r.account)} · TK: {r.account}</small>}</td>}
                     {show.adset && <td className="name">{r.adset || <em>chưa rõ</em>}{r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}{r.adsetStatus && r.adsetStatus !== 'ACTIVE' ? ' · tắt' : ''}</small>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
                     {show.product && <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>}
-                    <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && <small className="pc">×{spendPct(r)}%</small>}{r.account && <button className="edit-be" title="Sửa % nhân chi tiêu của tài khoản" onClick={() => editSpend([r])}>✎</button>}</td>
+                    <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && <button className="edit-be" title="Sửa % nhân chi tiêu của tài khoản" onClick={() => editSpend([r])}>✎</button>}{r.account && <small className="pc" title="% cộng thêm vào chi tiêu">{spendPct(r)}</small>}</td>
                     <td data-label="Số lead" className="num">{money(r.leads)}</td>
                     <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
                     <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}>✎</button>}</td>
                     <td data-label="Lãi/lead" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>
-                    <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}<small className="pc">×{Math.round(r.profitPct * 100) / 100}%</small><button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}>✎</button></td>
+                    <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}<button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}>✎</button><small className="pc">{adjText(r.profitPct / 100)}</small></td>
                     <td data-label="Cập nhật lúc">{stamp(syncByName[r.account])}</td>
                   </tr>
                 ))}
