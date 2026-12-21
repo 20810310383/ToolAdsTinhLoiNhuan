@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from './api.js';
+import { api, getViewAs, setViewAs } from './api.js';
 import Advisor from './Advisor.jsx';
 import Accounts from './Accounts.jsx';
 import Care from './Care.jsx';
@@ -81,8 +81,13 @@ export default function App() {
     setMe(m);
     setTab((t) => { const k = t ?? (m.sheet && (m.hasToken || m.token) ? 'report' : 'setup'); try { localStorage.setItem('adsTab', k); } catch {} return k; });
   }, () => setMe(null));
-  const signOut = () => { try { localStorage.removeItem("adsTab"); } catch {} setTab(null); setMe(null); };
+  const [users, setUsers] = useState([]);
+  const signOut = () => { setViewAs(''); try { localStorage.removeItem("adsTab"); } catch {} setTab(null); setMe(null); };
   useEffect(() => { load(); }, []);
+  // Admin: danh sách người dùng để chọn xem dữ liệu; đang xem mà người đó không còn thì quay về của mình
+  const isAdmin = me?.role === 'admin';
+  useEffect(() => { if (isAdmin) api('/users').then(setUsers, () => {}); }, [isAdmin]);
+  useEffect(() => { if (me && !me.viewing && getViewAs()) setViewAs(''); }, [me]);
   // Token hết hạn/sai: kiểm tra mỗi phút, tự chuyển về Cài đặt (một lần mỗi đợt lỗi)
   const wasBad = useRef(false);
   useEffect(() => {
@@ -138,6 +143,12 @@ export default function App() {
               ))}
             </nav>
             <div className="me">
+              {isAdmin && (
+                <select className="view-as" title="Xem dữ liệu của ai (chỉ xem)" value={me.viewing?.id || ''} onChange={(e) => { setViewAs(e.target.value); window.location.reload(); }}>
+                  <option value="">Dữ liệu của tôi</option>
+                  {users.filter((u) => u.id !== me.id || me.viewing).map((u) => <option key={u.id} value={u.id}>{u.name || u.username}</option>)}
+                </select>
+              )}
               <span className="avatar">{(me.name || me.username).slice(0, 1)}</span>
               <span className="who">{me.name || me.username}</span>
               <button onClick={changePassword} title="Đổi mật khẩu"><Icon name="key" /><span className="label">Đổi mật khẩu</span></button>
@@ -146,6 +157,7 @@ export default function App() {
           </div>
         </div>
       </header>
+      {me.viewing && <div className="view-banner">Đang xem dữ liệu của <b>{me.viewing.name}</b> (chỉ xem, không sửa được). <button type="button" onClick={() => { setViewAs(''); window.location.reload(); }}>Về dữ liệu của tôi</button></div>}
       <main>
         <div className={`page-head${current === 'setup' || current === 'guide' ? ' narrow' : ''}`}>
           <h1>{title}</h1>

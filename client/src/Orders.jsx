@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from './api.js';
+import { api, day } from './api.js';
 
 const vnd = (n) => `${Number(n || 0).toLocaleString('vi-VN')} ₫`;
 const pad = (n) => String(n).padStart(2, '0');
@@ -28,7 +28,7 @@ const FIELDS = [
 ];
 
 export default function Orders() {
-  const [q, setQ] = useState({ from: '', to: '', adsetId: '', search: '' });
+  const [q, setQ] = useState({ from: day(), to: day(), adsetId: '', search: '' });
   const [page, setPage] = useState(1);
   const [data, setData] = useState({ items: [], total: 0, size: 50, cod: 0, qty: 0 });
   const [info, setInfo] = useState(null);

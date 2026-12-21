@@ -63,7 +63,8 @@ router.use(requireUser);
 
 router.get('/me', async (req, res) => {
   const bad = await AdAccount.exists({ owner: req.user._id, lastError: /\b190\b|token/i });
-  res.json({ ...publicUser(req.user), sheet: sheetEnabled(req.user), token: req.user.role === 'admin' && Boolean(config.metaToken), tokenError: Boolean(bad) });
+  const viewing = req.actor ? { id: String(req.user._id), name: req.user.name || req.user.username } : null;
+  res.json({ ...publicUser(req.user), role: (req.actor ?? req.user).role, viewing, sheet: sheetEnabled(req.user), token: req.user.role === 'admin' && Boolean(config.metaToken), tokenError: Boolean(bad) });
 });
 
 // Token chỉ ghi vào, không bao giờ trả ra ngoài. Gửi chuỗi rỗng để xóa.
@@ -187,7 +188,7 @@ router.get('/advisor', async (req, res) => {
 // Chỉ chủ web được xem người khác: userId = id một người, hoặc "all". Nhân viên luôn chỉ thấy của mình.
 const trendOwner = (req) => {
   const u = text(req.query.userId);
-  if (req.user.role !== 'admin' || !u) return req.user._id;
+  if ((req.actor ?? req.user).role !== 'admin' || !u) return req.user._id;
   if (u === 'all') return 'all';
   if (!isId(u)) throw fail(400, 'Người dùng không hợp lệ');
   return u;

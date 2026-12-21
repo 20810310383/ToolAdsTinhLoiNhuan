@@ -39,7 +39,7 @@ function UserSelect({ users, value, onChange }) {
 
 export default function PriceGrid() {
   const users = useUsers();
-  const [filter, setFilter] = useState({ from: day(-6), to: day(), productCode: '', accountId: '', userId: '', leadSource: '' });
+  const [filter, setFilter] = useState({ from: day(), to: day(), productCode: '', accountId: '', userId: '', leadSource: '' });
   const [status, setStatus] = useState('');
   const [compact, setCompact] = useState(true);
   const [page, setPage] = useState(1);
@@ -165,7 +165,7 @@ export default function PriceGrid() {
                       {r.prices.map((p, h) => (
                         <td key={h} className={`c ${tone(p, r.breakeven)} ${r.date === today && h === hourNow ? 'now' : ''}`}
                           title={p === null ? '' : `${viDate(r.date)} ${hh(h)} · giá số ${money(p)}${r.breakeven == null ? '' : ` · hòa vốn ${money(r.breakeven)}`}`}>
-                          {p === null ? '' : compact ? short(p) : money(p)}
+                          {p === null ? '' : <>{compact ? short(p) : money(p)}<small className="lead-n">{r.leads?.[h] ?? 0} lead</small></>}
                         </td>
                       ))}
                       <td className={`num last ${tone(latest, r.breakeven)}`}>{latest === null ? '—' : money(latest)}</td>
@@ -177,7 +177,7 @@ export default function PriceGrid() {
                         {a.prices.map((p, h) => (
                           <td key={h} className={`c ${tone(p, r.breakeven)}`}
                             title={p === null ? '' : `${a.name} · ${hh(h)} · giá số ${money(p)}`}>
-                            {p === null ? '' : compact ? short(p) : money(p)}
+                            {p === null ? '' : <>{compact ? short(p) : money(p)}<small className="lead-n">{a.leads?.[h] ?? 0} lead</small></>}
                           </td>
                         ))}
                         <td className={`num last ${tone(a.stats.latest, r.breakeven)}`}>{a.stats.latest === null ? '—' : money(a.stats.latest)}</td>

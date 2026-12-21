@@ -277,7 +277,7 @@ export async function loadTrend({ date, productCode, accountId, campaignId = '',
     }
     adsetRows = [...by].map(([id, list]) => {
       const t = buildTrend(list, breakeven);
-      return { id, name: names.get(id) || id, prices: t.hours.map((h) => h.price), stats: t.stats };
+      return { id, name: names.get(id) || id, prices: t.hours.map((h) => h.price), leads: t.hours.map((h) => h.leads), stats: t.stats };
     }).sort((a, b) => a.name.localeCompare(b.name));
   }
   return {
@@ -341,9 +341,9 @@ export async function loadTrendGrid({ from, to, productCode, accountId, ownerId,
     const { hours, stats } = buildTrend(g.rows, g.breakeven);
     const adsetRows = [...g.adsets.values()].map((a) => {
       const t = buildTrend(a.snaps, g.breakeven);
-      return { id: a.id, name: a.name, campaignId: a.campaignId, campaignName: a.campaignName, prices: t.hours.map((h) => h.price), stats: t.stats };
+      return { id: a.id, name: a.name, campaignId: a.campaignId, campaignName: a.campaignName, prices: t.hours.map((h) => h.price), leads: t.hours.map((h) => h.leads), stats: t.stats };
     }).sort((a, b) => a.campaignName.localeCompare(b.campaignName) || a.name.localeCompare(b.name));
-    return { date: g.date, accountId: g.accountId, account: g.account, owner: g.owner, productCode: g.productCode, breakeven: g.breakeven, campaigns: [...g.campaigns.values()].sort((a, b) => a.name.localeCompare(b.name)), adsets: adsetRows, prices: hours.map((h) => h.price), stats };
+    return { date: g.date, accountId: g.accountId, account: g.account, owner: g.owner, productCode: g.productCode, breakeven: g.breakeven, campaigns: [...g.campaigns.values()].sort((a, b) => a.name.localeCompare(b.name)), adsets: adsetRows, prices: hours.map((h) => h.price), leads: hours.map((h) => h.leads), stats };
   });
   rows.sort((a, b) => b.date.localeCompare(a.date) || a.owner.localeCompare(b.owner) || a.account.localeCompare(b.account) || a.productCode.localeCompare(b.productCode));
   return {

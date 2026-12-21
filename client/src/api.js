@@ -1,7 +1,12 @@
+/** Admin đang xem dữ liệu của ai (id người dùng); rỗng = của chính mình. */
+export const getViewAs = () => { try { return localStorage.getItem('adsViewAs') || ''; } catch { return ''; } };
+export const setViewAs = (id) => { try { id ? localStorage.setItem('adsViewAs', id) : localStorage.removeItem('adsViewAs'); } catch {} };
+
 export async function api(path, { method = 'GET', body } = {}) {
+  const headers = { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(getViewAs() ? { 'X-View-As': getViewAs() } : {}) };
   const res = await fetch(`/api${path}`, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers,
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));

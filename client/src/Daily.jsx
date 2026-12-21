@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { toPng } from 'html-to-image';
 import { Button, message } from 'antd';
 import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import { api, day, money } from './api.js';
@@ -40,10 +41,13 @@ function EditCell({ text, onSave }) {
 const PLATFORM = 'Facebook';
 
 export default function Daily() {
-  const [filter, setFilter] = useState({ from: `${day().slice(0, 8)}01`, to: day() });
+  const [filter, setFilter] = useState({ from: day(), to: day() });
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [compact, setCompact] = useState(true); // cột gọn cho dễ chụp
+  const [shot, setShot] = useState(false); // đang chụp: ô hiện chữ thường thay vì ô nhập
+  const tableRef = useRef(null);
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -85,17 +89,30 @@ export default function Daily() {
   })();
   const editCount = Object.keys(edits).length;
   const cell = (c, k, date, code, sk = '') => {
-    const lv = k === 'spend' ? level(c) : ''; // chỉ tô ô số tiền chi tiêu
+    const lv = k === 'costPerLead' ? level(c) : ''; // chỉ tô ô giá số
     const cls = `num dl ${sk}${k === 'spend' ? ' first' : ''}`;
     const v = c[k];
     const text = v === null || v === undefined ? '' : money(v);
-    if (!date || k === 'costPerLead') return <td key={k} className={`${cls} ${lv}`}>{text}</td>;
+    if (!date || k === 'costPerLead' || shot) return <td key={k} className={`${cls} ${lv}`}>{text}</td>;
     const ek = `${date}|${code}|${k}`;
     return (
       <td key={k} className={`${cls} ${lv}${ek in edits ? ' edited' : ''}`}>
         <EditCell key={text} text={text} onSave={(v) => setEdit(ek, v)} />
       </td>
     );
+  };
+
+  const capture = async () => {
+    setShot(true);
+    await new Promise((r) => setTimeout(r, 120));
+    try {
+      const el = tableRef.current;
+      const url = await toPng(el, { pixelRatio: 2, backgroundColor: '#ffffff', width: el.scrollWidth, height: el.scrollHeight });
+      const a = document.createElement('a');
+      a.href = url; a.download = `chi-tieu-hang-ngay_${filter.from}_${filter.to}.png`; a.click();
+      message.success('Đã tải ảnh bảng về máy');
+    } catch (err) { message.error(`Không chụp được ảnh: ${err.message || err}`); }
+    setShot(false);
   };
 
   return (
@@ -110,16 +127,18 @@ export default function Daily() {
           })}
         </div>
         <div className="actions">
-          <span className="daily-legend"><i className="lg bad" />Lỗ (số tiền chi tiêu, giá số vượt hòa vốn trên {SLIGHT * 100}%)</span>
+          <span className="daily-legend"><i className="lg bad" />Lỗ (ô giá số vượt hòa vốn trên {SLIGHT * 100}%)</span>
           <span className="daily-legend"><i className="lg warn" />Hơi lỗ (vượt tới {SLIGHT * 100}%)</span>
           {editCount > 0 && <button onClick={() => window.confirm('Xóa hết số đã sửa, về số gốc?') && (save({}), message.success('Đã về số gốc'))}>Về số gốc ({editCount} ô đã sửa)</button>}
+          <label className="check"><input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} /> Cột gọn</label>
+          <button disabled={busy || !data?.days?.length || shot} onClick={capture}>{shot ? 'Đang chụp…' : 'Chụp ảnh bảng'}</button>
           <button disabled={busy} onClick={load}>{busy ? 'Đang tải…' : 'Làm mới'}</button>
         </div>
       </section>
       {error && <p className="notice error">{error}</p>}
       <section className="card table stack daily-scroll">
         {!data ? <p className="muted">Đang tải…</p> : !data.days.length ? <p className="muted">Không có số liệu trong khoảng này.</p> : (
-          <table className="daily">
+          <table className={`daily${compact ? ' compact' : ''}`} ref={tableRef}>
             <thead>
               <tr>
                 <th rowSpan={2} className="c1">Ngày</th>

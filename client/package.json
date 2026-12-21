@@ -9,6 +9,7 @@
   "dependencies": {
     "@ant-design/icons": "^6.3.4",
     "antd": "^6.7.4",
+    "html-to-image": "^2.0.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

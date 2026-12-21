@@ -100,7 +100,7 @@ function stamp(value) {
 }
 
 export default function Advisor() {
-  const [filter, setFilter] = useState({ from: day(-6), to: day(), level: 'campaign', accountId: '', onlyActive: '1' });
+  const [filter, setFilter] = useState({ from: day(), to: day(), level: 'campaign', accountId: '', onlyActive: '1' });
   const [verdict, setVerdict] = useState('all');
   const [accounts, setAccounts] = useState([]);
   const [raw, setData] = useState(null);
