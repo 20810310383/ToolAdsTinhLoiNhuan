@@ -672,7 +672,7 @@ label.tg-code { display: inline-flex; flex-direction: row; align-items: center; 
 
 /* Báo cáo chi tiêu hàng ngày: đỏ = lỗ, tím = hơi lỗ */
 table.daily th.grp { text-align: center; border-left: 2px solid #d5dae3; }
-table.daily td.dl:nth-child(4n+2) { border-left: 2px solid #d5dae3; }
+table.daily td.dl.first, table.daily th.sub.sk0:first-child { border-left: 2px solid #d5dae3; }
 table.daily td.dl.bad { background: #fde2e2; color: #b42318; font-weight: 600; }
 table.daily td.dl.warn { background: #ece3fb; color: #6b3fb8; font-weight: 600; }
 table.daily tr.total td { font-weight: 700; border-top: 2px solid #d5dae3; }
@@ -693,3 +693,17 @@ table.daily tr.total td { font-weight: 700; border-top: 2px solid #d5dae3; }
 table.daily input.dcell { width: 100%; min-width: 70px; min-height: 30px; padding: 2px 6px; border: 1px solid transparent; background: transparent; text-align: right; font-size: 14px; color: inherit; font-weight: inherit; border-radius: 6px; }
 table.daily input.dcell:hover { border-color: #d5dae3; background: #fff; }
 table.daily td.edited input.dcell { border-bottom: 2px solid var(--brand); }
+
+.editcell { display: inline-flex; align-items: center; gap: 4px; }
+.editcell .ant-btn { min-height: 0; width: 24px; height: 24px; min-width: 24px; padding: 0; }
+
+/* Kéo ngang khi nhiều SKU; mỗi SKU một màu nền nhạt */
+.daily-scroll { overflow-x: auto; }
+table.daily { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; }
+table.daily th, table.daily td { min-width: 104px; }
+table.daily .c1, table.daily .c2 { position: sticky; background: #fff; z-index: 2; }
+table.daily .c1 { left: 0; min-width: 96px; }
+table.daily .c2 { left: 96px; min-width: 96px; box-shadow: 2px 0 0 #e5e8ee; }
+table.daily thead .c1, table.daily thead .c2 { z-index: 3; }
+table.daily .sk0 { background: #eef5ff; } table.daily .sk1 { background: #effaf1; } table.daily .sk2 { background: #fff7e8; }
+table.daily .sk3 { background: #fdf0f6; } table.daily .sk4 { background: #eefafa; } table.daily .sk5 { background: #f5f1ff; }

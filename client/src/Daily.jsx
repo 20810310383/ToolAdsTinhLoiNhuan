@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Button, message } from 'antd';
+import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import { api, day, money } from './api.js';
 
 const viDate = (d) => d.split('-').reverse().join('/');
@@ -11,6 +13,26 @@ function level(c) {
   if (!c.leads) return c.spend > 0 ? 'bad' : '';
   const ratio = c.costPerLead / c.breakeven;
   return ratio <= 1 ? '' : ratio <= 1 + SLIGHT ? 'warn' : 'bad';
+}
+
+/** Ô sửa số: gõ xong hiện dấu ✓ xanh để xác nhận (Enter cũng được), ✗ hoặc Esc để hủy. */
+function EditCell({ text, onSave }) {
+  const [draft, setDraft] = useState(text);
+  const dirty = draft !== text;
+  const ok = () => onSave(draft);
+  return (
+    <span className="editcell">
+      <input className="dcell" value={draft} inputMode="numeric" title="Sửa số rồi bấm dấu ✓ xanh (hoặc Enter) để xác nhận"
+        onChange={(e) => setDraft(e.target.value)} onFocus={(e) => e.target.select()}
+        onKeyDown={(e) => { if (e.key === 'Enter' && dirty) ok(); if (e.key === 'Escape') setDraft(text); }} />
+      {dirty && (
+        <>
+          <Button size="small" type="primary" shape="circle" style={{ background: '#16a34a' }} icon={<CheckOutlined />} onClick={ok} title="Xác nhận" />
+          <Button size="small" shape="circle" icon={<CloseOutlined />} onClick={() => setDraft(text)} title="Hủy" />
+        </>
+      )}
+    </span>
+  );
 }
 
 // Hiện chỉ có Facebook; thêm nền tảng khác sau thì thêm cột/dòng ở đây.
@@ -43,6 +65,7 @@ export default function Daily() {
     const n = Number(t.replace(/\./g, '').replace(',', '.'));
     if (t === '' || !Number.isFinite(n) || n < 0) delete next[k]; else next[k] = n;
     save(next);
+    message.success(t === '' || !Number.isFinite(n) || n < 0 ? 'Đã trả ô về số gốc' : 'Đã cập nhật, giá số và dòng Tổng đã tính lại');
   };
   // Áp số đã sửa rồi tính lại giá số; dòng Tổng cộng lại từ các ô đã sửa.
   const view = (() => {
@@ -60,17 +83,16 @@ export default function Daily() {
     return { days, total };
   })();
   const editCount = Object.keys(edits).length;
-  const cell = (c, k, date, code) => {
+  const cell = (c, k, date, code, sk = '') => {
     const lv = k === 'spend' ? level(c) : ''; // chỉ tô ô số tiền chi tiêu
+    const cls = `num dl ${sk}${k === 'spend' ? ' first' : ''}`;
     const v = c[k];
     const text = v === null || v === undefined ? '' : money(v);
-    if (!date || k === 'costPerLead') return <td key={k} className={`num dl ${lv}`}>{text}</td>;
+    if (!date || k === 'costPerLead') return <td key={k} className={`${cls} ${lv}`}>{text}</td>;
     const ek = `${date}|${code}|${k}`;
     return (
-      <td key={k} className={`num dl ${lv}${ek in edits ? ' edited' : ''}`}>
-        <input className="dcell" key={text} defaultValue={text} inputMode="numeric" title="Sửa số, Enter để lưu; xóa trống để về số gốc"
-          onFocus={(e) => e.target.select()} onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
-          onBlur={(e) => { if (e.target.value !== text) setEdit(ek, e.target.value); }} />
+      <td key={k} className={`${cls} ${lv}${ek in edits ? ' edited' : ''}`}>
+        <EditCell key={text} text={text} onSave={(v) => setEdit(ek, v)} />
       </td>
     );
   };
@@ -83,36 +105,36 @@ export default function Daily() {
         <div className="actions">
           <span className="daily-legend"><i className="lg bad" />Lỗ (số tiền chi tiêu, giá số vượt hòa vốn trên {SLIGHT * 100}%)</span>
           <span className="daily-legend"><i className="lg warn" />Hơi lỗ (vượt tới {SLIGHT * 100}%)</span>
-          {editCount > 0 && <button onClick={() => window.confirm('Xóa hết số đã sửa, về số gốc?') && save({})}>Về số gốc ({editCount} ô đã sửa)</button>}
+          {editCount > 0 && <button onClick={() => window.confirm('Xóa hết số đã sửa, về số gốc?') && (save({}), message.success('Đã về số gốc'))}>Về số gốc ({editCount} ô đã sửa)</button>}
           <button disabled={busy} onClick={load}>{busy ? 'Đang tải…' : 'Làm mới'}</button>
         </div>
       </section>
       {error && <p className="notice error">{error}</p>}
-      <section className="card table stack">
+      <section className="card table stack daily-scroll">
         {!data ? <p className="muted">Đang tải…</p> : !data.days.length ? <p className="muted">Không có số liệu trong khoảng này.</p> : (
           <table className="daily">
             <thead>
               <tr>
-                <th rowSpan={2}>Ngày</th>
-                <th rowSpan={2}>Nền tảng</th>
-                {products.map((p) => <th key={p.code} colSpan={4} className="grp">{p.code}</th>)}
+                <th rowSpan={2} className="c1">Ngày</th>
+                <th rowSpan={2} className="c2">Nền tảng</th>
+                {products.map((p, i) => <th key={p.code} colSpan={4} className={`grp sk${i % 6}`}>{p.code}</th>)}
               </tr>
               <tr>
-                {products.map((p) => ['Chi tiêu', 'Số lead', 'Giá số', 'Hòa vốn'].map((h) => <th key={`${p.code}${h}`} className="num sub">{h}</th>))}
+                {products.map((p, i) => ['Chi tiêu', 'Số lead', 'Giá số', 'Hòa vốn'].map((h) => <th key={`${p.code}${h}`} className={`num sub sk${i % 6}`}>{h}</th>))}
               </tr>
             </thead>
             <tbody>
               {view.days.map((d) => (
                 <tr key={d.date}>
-                  <td>{viDate(d.date)}</td>
-                  <td className="plat">{PLATFORM}</td>
-                  {d.cells.map((c, i) => ['spend', 'leads', 'costPerLead', 'breakeven'].map((k) => cell(c, k, d.date, products[i].code)))}
+                  <td className="c1">{viDate(d.date)}</td>
+                  <td className="plat c2">{PLATFORM}</td>
+                  {d.cells.map((c, i) => ['spend', 'leads', 'costPerLead', 'breakeven'].map((k) => cell(c, k, d.date, products[i].code, `sk${i % 6}`)))}
                 </tr>
               ))}
               <tr className="total">
-                <td>Tổng</td>
-                <td className="plat">{PLATFORM}</td>
-                {view.total.map((c) => ['spend', 'leads', 'costPerLead', 'breakeven'].map((k) => cell(c, k)))}
+                <td className="c1">Tổng</td>
+                <td className="plat c2">{PLATFORM}</td>
+                {view.total.map((c, i) => ['spend', 'leads', 'costPerLead', 'breakeven'].map((k) => cell(c, k, null, null, `sk${i % 6}`)))}
               </tr>
             </tbody>
           </table>
