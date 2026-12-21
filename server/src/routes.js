@@ -6,7 +6,7 @@ import { normalizeSettings } from './advisor.js';
 import { loadAdvisor, loadAdvisorSettings, loadReport, loadTrend, loadTrendGrid, loadCare, loadPriceSheet } from './data.js';
 import { addDays, isDate, today } from './dates.js';
 import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, Order, Product, User } from './models.js';
-import { newOrderKey, normalizeOrder, withCode } from './orders.js';
+import { DEDUPE_DAYS, findDuplicates, newOrderKey, normalizeOrder, withCode } from './orders.js';
 import { detectProduct, isGroup } from './report.js';
 import { decrypt, encrypt } from './secret.js';
 import { fetchAdAccounts } from './meta.js';
@@ -381,7 +381,7 @@ async function ensureKey(user) {
 
 router.get('/me/orders-api', async (req, res) => {
   await ensureKey(req.user);
-  res.json({ url: `${publicBase(req)}/api/orders/ingest/${req.user.orderKey}`, leadSource: req.user.leadSource || 'meta' });
+  res.json({ url: `${publicBase(req)}/api/orders/ingest/${req.user.orderKey}`, leadSource: req.user.leadSource || 'meta', dedupeOrders: Boolean(req.user.dedupeOrders), dedupeDays: DEDUPE_DAYS });
 });
 
 router.post('/me/orders-api/regenerate', async (req, res) => {
@@ -395,6 +395,28 @@ router.put('/me/lead-source', async (req, res) => {
   req.user.leadSource = req.body.leadSource;
   await req.user.save();
   res.json({ ok: true });
+});
+
+router.put('/me/order-dedupe', async (req, res) => {
+  req.user.dedupeOrders = req.body?.on === true;
+  await req.user.save();
+  res.json({ ok: true, dedupeOrders: req.user.dedupeOrders });
+});
+
+/** Các nhóm đơn trùng (cùng SĐT + cùng SKU trong 2 ngày) có đơn trùng nằm trong khoảng ngày đang xem. */
+router.get('/orders/duplicates', async (req, res) => {
+  const from = text(req.query.from);
+  const to = text(req.query.to) || from;
+  if (!isDate(from) || !isDate(to)) throw fail(400, 'Ngày không hợp lệ');
+  const orders = await Order.find(
+    { owner: req.user._id, date: { $gte: addDays(from, -DEDUPE_DAYS), $lte: to }, phone: { $gt: '' } },
+    'owner time date phone name sku product color size qty total orderCode adsetId campaignName',
+  ).lean();
+  const groups = findDuplicates(orders)
+    .map((g) => ({ ...g, dups: g.dups.filter((o) => o.date >= from) }))
+    .filter((g) => g.dups.length)
+    .sort((a, b) => new Date(b.dups.at(-1).time) - new Date(a.dups.at(-1).time));
+  res.json({ days: DEDUPE_DAYS, enabled: Boolean(req.user.dedupeOrders), groups, dupCount: groups.reduce((s, g) => s + g.dups.length, 0) });
 });
 
 router.get('/orders', async (req, res) => {
@@ -416,6 +438,15 @@ router.get('/orders', async (req, res) => {
     Order.countDocuments(q),
     Order.aggregate([{ $match: q }, { $group: { _id: null, cod: { $sum: '$total' }, qty: { $sum: '$qty' } } }]),
   ]);
+  if (items.length) { // đánh dấu đơn trùng (cùng SĐT + SKU trong 2 ngày) để bảng hiện nhãn
+    const dates = items.map((o) => o.date).sort();
+    const pool = await Order.find(
+      { owner: req.user._id, date: { $gte: addDays(dates[0], -DEDUPE_DAYS), $lte: dates.at(-1) }, phone: { $gt: '' } },
+      'owner time date phone sku product',
+    ).lean();
+    const dup = new Map(findDuplicates(pool).flatMap((g) => g.dups.map((o) => [String(o._id), g.kept.time])));
+    for (const o of items) if (dup.has(String(o._id))) { o.dup = true; o.dupOf = dup.get(String(o._id)); }
+  }
   res.json({ items, total, page, size, cod: sum[0]?.cod ?? 0, qty: sum[0]?.qty ?? 0 });
 });
 

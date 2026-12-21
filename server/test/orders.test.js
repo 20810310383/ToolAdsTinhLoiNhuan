@@ -69,3 +69,12 @@ test('phoneKey: so trùng SĐT dù khác định dạng', () => {
   assert.equal(phoneKey('0900.000.000'), '0900000000');
   assert.equal(phoneKey(''), '');
 });
+
+import { findDuplicates as _fd } from '../src/orders.js';
+test('lọc trùng: cùng SĐT + SKU trong 2 ngày chỉ giữ đơn sớm nhất', () => {
+  const o = (id, date, h, sku, phone = '0900000001') => ({ _id: id, owner: 'u', phone, sku, date, time: new Date(`${date}T${String(h).padStart(2, '0')}:00:00+07:00`) });
+  const g = _fd([o(1, '2026-12-19', 10, 'A'), o(2, '2026-12-19', 20, 'A'), o(3, '2026-12-20', 9, 'A'), o(4, '2026-12-20', 9, 'B'), o(5, '2026-12-22', 9, 'A'), o(6, '2026-12-19', 9, 'A', '')]);
+  assert.equal(g.length, 1);
+  assert.equal(g[0].kept._id, 1);
+  assert.deepEqual(g[0].dups.map((x) => x._id), [2, 3, 5].filter((x) => x !== 5));
+});

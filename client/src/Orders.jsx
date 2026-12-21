@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Drawer, Empty, Tag } from 'antd';
 import { api, day } from './api.js';
 
 const vnd = (n) => `${Number(n || 0).toLocaleString('vi-VN')} ₫`;
@@ -27,6 +28,44 @@ const FIELDS = [
   ['orderCode', 'Mã đơn (chống trùng)'], ['systemId', 'ID hệ thống'], ['time', 'Thời gian đặt'], ['landingUrl', 'Link khách vào'],
 ];
 
+function ago(a, b) { // số ngày giữa hai ngày YYYY-MM-DD
+  return Math.round((Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10)) - Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10))) / 86400000);
+}
+
+function DupOrder({ o, kept, base }) {
+  const gap = kept ? 0 : ago(base.date, o.date);
+  return (
+    <div className={'dup-row ' + (kept ? 'keep' : 'drop')}>
+      <Tag color={kept ? 'green' : 'red'}>{kept ? 'Giữ lại' : 'Bị loại'}</Tag>
+      <span className="dup-time">{fmtTime(o.time)}</span>
+      <span className="dup-gap">{kept ? 'đơn đầu tiên' : gap === 0 ? 'cùng ngày' : `sau ${gap} ngày`}</span>
+      <div className="dup-sub">{o.name || '—'} · {o.product || o.sku} {o.color ? '· ' + o.color : ''} {o.size ? '· ' + o.size : ''} · SL {o.qty || 1} · {vnd(o.total)}{o.orderCode ? ' · #' + o.orderCode : ''}</div>
+    </div>
+  );
+}
+
+function DupList({ dups, from, to }) {
+  if (!dups) return <p className="hint">Đang tải…</p>;
+  return (
+    <div className="dup-wrap">
+      <div className="dup-sum">
+        <div><b>{dups.dupCount}</b><span>đơn trùng</span></div>
+        <div><b>{dups.groups.length}</b><span>khách / SKU</span></div>
+        <div><b className={dups.enabled ? 'on' : 'off'}>{dups.enabled ? 'BẬT' : 'TẮT'}</b><span>lọc trùng</span></div>
+      </div>
+      <p className="hint">Khoảng {from} → {to}. Cùng SĐT + cùng SKU trong {dups.days} ngày. {dups.enabled ? 'Đơn "Bị loại" không được tính lead.' : 'Lọc trùng đang tắt nên các đơn này vẫn được tính lead.'}</p>
+      {!dups.groups.length && <Empty description="Không có đơn trùng" />}
+      {dups.groups.map((g) => (
+        <div className="dup-card" key={g.kept._id}>
+          <div className="dup-head"><b>{g.phone}</b><Tag>{g.sku}</Tag><span>{g.dups.length + 1} đơn</span></div>
+          <DupOrder o={g.kept} kept />
+          {g.dups.map((o) => <DupOrder key={o._id} o={o} base={g.kept} />)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function Orders() {
   const [q, setQ] = useState({ from: day(), to: day(), adsetId: '', search: '' });
   const [page, setPage] = useState(1);
@@ -34,6 +73,8 @@ export default function Orders() {
   const [info, setInfo] = useState(null);
   const [msg, setMsg] = useState('');
   const [bad, setBad] = useState(false);
+  const [dupOpen, setDupOpen] = useState(false);
+  const [dups, setDups] = useState(null);
 
   const last = useRef(''); // truy vấn gần nhất đã bấm Tìm, để tự làm mới đúng bộ lọc đó
   function loadList(p = page, silent = false) {
@@ -67,6 +108,20 @@ export default function Orders() {
   async function setSource(leadSource) {
     try { await api('/me/lead-source', { method: 'PUT', body: { leadSource } }); await loadInfo(); say(leadSource === 'orders' ? 'Đã chuyển: lead tính theo đơn hàng.' : 'Đã chuyển: lead lấy từ Meta.'); } catch (e) { say(e.message, true); }
   }
+  async function setDedupe(on) {
+    try {
+      await api('/me/order-dedupe', { method: 'PUT', body: { on } });
+      await loadInfo();
+      if (dupOpen) loadDups();
+      say(on ? 'Đã bật lọc trùng: số lead trên toàn bộ web đã loại đơn trùng.' : 'Đã tắt lọc trùng: lead tính như ban đầu.');
+    } catch (e) { say(e.message, true); }
+  }
+  function loadDups() {
+    setDups(null);
+    const p = new URLSearchParams({ from: q.from || day(), to: q.to || q.from || day() });
+    api('/orders/duplicates?' + p).then(setDups).catch((e) => say(e.message, true));
+  }
+  function openDups() { setDupOpen(true); loadDups(); }
   async function remove(o) {
     if (!confirm(`Xóa đơn của ${o.name || o.phone}?`)) return;
     try { await api(`/orders/${o._id}`, { method: 'DELETE' }); loadList(); } catch (e) { say(e.message, true); }
@@ -92,10 +147,19 @@ export default function Orders() {
               <button type="button" className={info.leadSource === 'orders' ? 'primary' : ''} onClick={() => setSource('orders')}>Đơn hàng (API này) – khuyến nghị</button>
               <button type="button" className={info.leadSource === 'meta' ? 'primary' : ''} onClick={() => setSource('meta')}>Meta – không khuyến khích</button>
             </div>
+            <div className="tg-actions">
+              <span>Lọc đơn trùng:</span>
+              <button type="button" className={info.dedupeOrders ? 'primary' : ''} onClick={() => setDedupe(!info.dedupeOrders)}>{info.dedupeOrders ? '✓ Đang bật lọc trùng' : 'Bật lọc trùng'}</button>
+              <button type="button" onClick={openDups}>Xem đơn trùng</button>
+            </div>
+            <p className="hint"><b>Lọc trùng:</b> cùng số điện thoại + cùng SKU đặt lại trong vòng {info.dedupeDays || 2} ngày thì chỉ tính đơn đặt sớm nhất; SKU khác vẫn là đơn riêng; quá {info.dedupeDays || 2} ngày thì tính lead mới. Khi bật, số lead trên mọi trang (báo cáo, chi tiêu hàng ngày, giá số, Telegram…) đều loại đơn trùng. Tắt thì lead tính như ban đầu. Đơn không bị xóa, chỉ không được đếm lead.</p>
             <p className="hint"><b>Đơn hàng (khuyến nghị):</b> lead là số đơn thật đổ về qua URL API ở trên, đếm theo ngày, số điện thoại và ID nhóm quảng cáo (cùng SĐT trong cùng ngày + nhóm chỉ tính 1 lead). Sát thực tế hơn, nhưng chỉ đúng khi web bán hàng đã gửi đơn về đây.<br /><b>Meta (không khuyến khích):</b> lead đếm theo số Meta trả về, có thể lệch so với đơn thật.</p>
           </>
         )}
         {msg && <p className={bad ? 'error' : 'hint'}>{msg}</p>}
+        <Drawer title="Đơn trùng" open={dupOpen} onClose={() => setDupOpen(false)} width={520}>
+          <DupList dups={dups} from={q.from} to={q.to} />
+        </Drawer>
         <details className="ord-doc">
           <summary>Các trường dữ liệu gửi lên</summary>
           <p className="hint">Bắt buộc có tên hoặc số điện thoại. Mọi trường khác tùy chọn; tracking có thể gửi phẳng hoặc trong object <code>tracking</code>.</p>
@@ -127,12 +191,12 @@ export default function Orders() {
           </thead>
           <tbody>
             {data.items.map((o) => (
-              <tr key={o._id}>
+              <tr key={o._id} className={o.dup ? 'ord-dup' : ''}>
                 {GROUPS.flatMap(([, cols]) => cols.map(([n, f]) => {
                   const v = f(o);
                   const s = v === undefined || v === null || v === '' || v === 0 || v === '0 ₫' ? '' : String(v);
                   const cls = (NUM.has(n) ? 'ord-num ' : '') + (CUT.has(n) ? 'ord-cut ' : '') + (n === 'TỔNG THU (COD)' ? 'ord-total' : '') + (n === 'Họ tên' ? ' ord-strong' : '');
-                  return <td key={n} className={cls.trim()} title={CUT.has(n) ? s : undefined}>{s || <i className="ord-empty">–</i>}</td>;
+                  return <td key={n} className={cls.trim()} title={CUT.has(n) ? s : undefined}>{n === 'Thời gian' && o.dup && <span className="ord-dup-tag" title={`Trùng với đơn lúc ${fmtTime(o.dupOf)}${info?.dedupeOrders ? ' – không tính lead' : ' – lọc trùng đang tắt nên vẫn tính lead'}`}>Trùng</span>}{s || <i className="ord-empty">–</i>}</td>;
                 }))}
                 <td><button type="button" className="ord-del" onClick={() => remove(o)} title="Xóa đơn">✕</button></td>
               </tr>

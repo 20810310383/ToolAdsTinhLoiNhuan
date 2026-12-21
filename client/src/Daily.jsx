@@ -60,6 +60,23 @@ export default function Daily() {
 
   useEffect(() => { load(); }, [load]);
 
+  // Kéo số từ Meta cho đúng khoảng đang chọn (mỗi lượt tối đa 90 ngày vì server giới hạn 3 tháng).
+  async function pull() {
+    setBusy(true);
+    const errs = [];
+    try {
+      const add = (d, n) => { const t = new Date(`${d}T00:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+      for (let from = filter.from; from <= filter.to; from = add(from, 91)) {
+        const to = add(from, 90) < filter.to ? add(from, 90) : filter.to;
+        const results = await api('/sync', { method: 'POST', body: { from, to } });
+        if (!results.length) { errs.push('Chưa có tài khoản quảng cáo nào. Vào mục Cài đặt để thêm.'); break; }
+        errs.push(...results.filter((r) => r.error).map((r) => `${r.account}: ${r.error}`));
+      }
+      if (errs.length) message.error(errs.join(' · ')); else message.success('Đã kéo số mới từ Meta');
+    } catch (err) { message.error(err.message); }
+    await load();
+  }
+
   const products = data?.products || [];
   const KEY = 'dailyEdits1';
   const [edits, setEdits] = useState(() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } });
@@ -132,6 +149,7 @@ export default function Daily() {
           {editCount > 0 && <button onClick={() => window.confirm('Xóa hết số đã sửa, về số gốc?') && (save({}), message.success('Đã về số gốc'))}>Về số gốc ({editCount} ô đã sửa)</button>}
           <label className="check"><input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} /> Cột gọn</label>
           <button disabled={busy || !data?.days?.length || shot} onClick={capture}>{shot ? 'Đang chụp…' : 'Chụp ảnh bảng'}</button>
+          <button disabled={busy} onClick={pull} title="Lấy lại số của khoảng ngày đang chọn từ Meta rồi làm mới">Kéo dữ liệu Meta</button>
           <button disabled={busy} onClick={load}>{busy ? 'Đang tải…' : 'Làm mới'}</button>
         </div>
       </section>

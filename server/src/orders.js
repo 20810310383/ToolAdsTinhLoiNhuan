@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { Order, User } from './models.js';
+import { addDays } from './dates.js';
 
 const VN_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' });
 
@@ -123,13 +124,58 @@ export function phoneKey(p) {
   return d.startsWith('84') && d.length >= 11 ? `0${d.slice(2)}` : d;
 }
 
+/** Đơn đặt lại cùng SĐT + cùng SKU trong vòng bấy nhiêu ngày thì bị coi là trùng (chỉ tính đơn sớm nhất). */
+export const DEDUPE_DAYS = 2;
+
+const dayNum = (d) => Math.round(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86400000);
+
+/**
+ * Tìm đơn trùng. Cùng SĐT + cùng SKU (không có SKU thì theo tên sản phẩm); đơn sau cách đơn được giữ <= days ngày thì trùng.
+ * Quá days ngày thì đơn đó thành đơn mới (được giữ) và mốc so sánh dời theo. Không có SĐT thì không bao giờ trùng.
+ * Trả về [{ phone, sku, kept, dups: [đơn trùng] }], mỗi nhóm có ít nhất 1 đơn trùng.
+ */
+export function findDuplicates(orders, days = DEDUPE_DAYS) {
+  const groups = new Map();
+  for (const o of orders) {
+    const phone = phoneKey(o.phone);
+    if (!phone) continue;
+    const sku = String(o.sku || o.product || '').trim().toLowerCase();
+    const k = `${o.owner}|${phone}|${sku}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(o);
+  }
+  const out = [];
+  for (const list of groups.values()) {
+    list.sort((a, b) => new Date(a.time) - new Date(b.time));
+    let cur = null;
+    for (const o of list) {
+      if (cur && dayNum(o.date) - dayNum(cur.kept.date) <= days) { cur.dups.push(o); continue; }
+      cur = { phone: phoneKey(o.phone), sku: o.sku || o.product || '', kept: o, dups: [] };
+      out.push(cur);
+    }
+  }
+  return out.filter((g) => g.dups.length);
+}
+
+/** Danh sách _id đơn trùng trong khoảng from..to của những người đã bật lọc trùng (có xét thêm 2 ngày trước from). */
+export async function duplicateIds(ownerIds, from, to) {
+  const users = await User.find({ _id: { $in: ownerIds }, dedupeOrders: true }, '_id').lean();
+  if (!users.length) return [];
+  const orders = await Order.find(
+    { owner: { $in: users.map((u) => u._id) }, date: { $gte: addDays(from, -DEDUPE_DAYS), $lte: to }, phone: { $gt: '' } },
+    'owner time date phone sku product',
+  ).lean();
+  return findDuplicates(orders).flatMap((g) => g.dups.map((o) => o._id));
+}
+
 /**
  * Lead lũy kế theo giờ (giờ VN) từ đơn hàng, để tính giá số theo giờ: đếm SĐT khác nhau có đơn từ 0h đến hết giờ `hour`.
  * ownerIds: danh sách _id (ObjectId) của những người tính lead theo đơn.
  */
 export async function loadOrderLeadHours(ownerIds, from, to, campaignOfAdset = () => '') {
+  const skip = await duplicateIds(ownerIds, from, to);
   const rows = await Order.aggregate([
-    { $match: { owner: { $in: ownerIds }, date: { $gte: from, $lte: to } } },
+    { $match: { owner: { $in: ownerIds }, date: { $gte: from, $lte: to }, ...(skip.length ? { _id: { $nin: skip } } : {}) } },
     { $group: {
       _id: { owner: '$owner', date: '$date', adsetId: '$adsetId', campaignId: '$campaignId', phone: '$phone', id: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$phone', ''] } }, 0] }, null, '$_id'] } },
       h: { $min: { $hour: { date: '$time', timezone: 'Asia/Ho_Chi_Minh' } } },
@@ -169,8 +215,10 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
     ? await User.find(byUser, '_id').lean()
     : await User.find({ _id: ownerId, ...byUser }, '_id').lean();
   if (!users.length) return null;
+  const ids = users.map((u) => u._id);
+  const skip = await duplicateIds(ids, from, to);
   const rows = await Order.aggregate([
-    { $match: { owner: { $in: users.map((u) => u._id) }, date: { $gte: from, $lte: to } } },
+    { $match: { owner: { $in: ids }, date: { $gte: from, $lte: to }, ...(skip.length ? { _id: { $nin: skip } } : {}) } },
     { $group: { _id: { owner: '$owner', date: '$date', adsetId: '$adsetId', campaignId: '$campaignId', phone: '$phone', id: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$phone', ''] } }, 0] }, null, '$_id'] } }, n: { $sum: 1 } } },
   ]);
   const own = new Set(users.map((u) => String(u._id)));
