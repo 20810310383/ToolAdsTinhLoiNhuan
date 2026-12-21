@@ -133,6 +133,7 @@ export default function Report({ me, reload }) {
     });
   }, [data, sort, accounts]); // eslint-disable-line react-hooks/exhaustive-deps
   const PLATFORMS = { facebook: 'Facebook', google: 'Google', zalo: 'Zalo', tiktok: 'TikTok' };
+  const spendPct = (r) => [...new Set(String(r.account || '').split(', ').map((n) => { const a = accounts.find((x) => x.name === n); return a ? Math.round((a.spendFactor ?? 1) * 10000) / 100 : null; }).filter((v) => v !== null))].join('/');
   const platOf = (name) => { const a = accounts.find((x) => x.name === name); return PLATFORMS[a?.platform || 'facebook'] || a?.platform; };
   const keyOf = (r) => `${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
   const pageRows = sorted.slice((curPage - 1) * size, curPage * size);
@@ -326,12 +327,12 @@ export default function Report({ me, reload }) {
                     {show.campaign && <td className="name">{r.campaign}{r.campaignId && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r.campaignId, 'ID chiến dịch')}>ID: {r.campaignId}</small>}{r.account && <small className="ids">{platOf(r.account)} · TK: {r.account}</small>}</td>}
                     {show.adset && <td className="name">{r.adset || <em>chưa rõ</em>}{r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}{r.adsetStatus && r.adsetStatus !== 'ACTIVE' ? ' · tắt' : ''}</small>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
                     {show.product && <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>}
-                    <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && <button className="edit-be" title="Sửa % nhân chi tiêu của tài khoản" onClick={() => editSpend([r])}>✎</button>}</td>
+                    <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && <small className="pc">×{spendPct(r)}%</small>}{r.account && <button className="edit-be" title="Sửa % nhân chi tiêu của tài khoản" onClick={() => editSpend([r])}>✎</button>}</td>
                     <td data-label="Số lead" className="num">{money(r.leads)}</td>
                     <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
                     <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}>✎</button>}</td>
                     <td data-label="Lãi/lead" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>
-                    <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}{r.profitPct !== 100 && <small className="ids">×{Math.round(r.profitPct * 100) / 100}%</small>}<button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}>✎</button></td>
+                    <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}<small className="pc">×{Math.round(r.profitPct * 100) / 100}%</small><button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}>✎</button></td>
                     <td data-label="Cập nhật lúc">{stamp(syncByName[r.account])}</td>
                   </tr>
                 ))}
