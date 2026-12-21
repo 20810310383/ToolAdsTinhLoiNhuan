@@ -32,6 +32,9 @@ function finish(row) {
     campaignId: row.campaignId,
     adsetId: row.adsetId,
     adset: row.adset,
+    adsetBudget: row.adsetBudget,
+    adsetBudgetType: row.adsetBudgetType,
+    adsetStatus: row.adsetStatus,
     account: [...row.accounts].join(', '),
     product: row.product,
     spend,
@@ -47,7 +50,7 @@ function finish(row) {
 
 function newRow() {
   return {
-    date: '', campaign: '', campaignId: '', adsetId: '', adset: '', product: '', breakeven: null,
+    date: '', campaign: '', campaignId: '', adsetId: '', adset: '', adsetBudget: 0, adsetBudgetType: '', adsetStatus: '', product: '', breakeven: null,
     accounts: new Set(), products: new Set(),
     spend: 0, leads: 0, count: 0, known: 0, knownSpend: 0, knownLeads: 0, breakevenSum: 0,
   };
@@ -87,6 +90,9 @@ export function buildReport(facts, group = 'daily') {
       if (group === 'adset' || group === 'adsetAll') {
         row.adsetId = f.adsetId;
         row.adset = f.adsetName;
+        row.adsetBudget = f.adsetBudget;
+        row.adsetBudgetType = f.adsetBudgetType;
+        row.adsetStatus = f.adsetStatus;
       }
       if (group !== 'day') {
         row.product = f.productCode;

@@ -35,9 +35,10 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
       : DailyStat.find({ account: { $in: ids }, date: { $gte: from, $lte: to } }).lean(),
     Campaign.find({ account: { $in: ids } }).lean(),
     Product.find({ owner: ownerId }).lean(),
-    Adset.find({ account: { $in: ids } }, 'account adsetId campaignId name').lean(),
+    Adset.find({ account: { $in: ids } }, 'account adsetId campaignId name budget budgetType status').lean(),
   ]);
   const adsetName = new Map(adsetDocs.map((a) => [`${a.account}:${a.adsetId}`, a.name]));
+  const adsetInfo = new Map(adsetDocs.map((a) => [`${a.account}:${a.adsetId}`, a]));
   const campaignById = new Map(campaigns.map((c) => [c.campaignId, c]));
   const breakeven = new Map(products.map((p) => [p.code, p.breakeven]));
   const codes = [...breakeven.keys()];
@@ -54,6 +55,9 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
       campaignName: campaign?.name || s.campaignId,
       adsetId: s.adsetId || '',
       adsetName: s.adsetId ? adsetName.get(`${s.account}:${s.adsetId}`) || s.adsetId : '',
+      adsetBudget: s.adsetId ? adsetInfo.get(`${s.account}:${s.adsetId}`)?.budget || 0 : 0,
+      adsetBudgetType: s.adsetId ? adsetInfo.get(`${s.account}:${s.adsetId}`)?.budgetType || '' : '',
+      adsetStatus: s.adsetId ? adsetInfo.get(`${s.account}:${s.adsetId}`)?.status || '' : '',
       account: account.name,
       productCode: code,
       breakeven: breakeven.get(code) ?? null,

@@ -20,7 +20,16 @@ export default function Report({ me, reload }) {
   const [filter, setFilter] = useState({ from: day(), to: day(), group: 'adset', accountId: '', product: '', adset: '' });
   const [accounts, setAccounts] = useState([]);
   const pickedAcc = filter.accountId ? filter.accountId.split(',') : [];
-  const [data, setData] = useState(null);
+  const [raw, setData] = useState(null);
+  // Hệ số lợi nhuận (%): nhân vào lợi nhuận hiển thị, lưu trên trình duyệt.
+  const [pct, setPct] = useState(() => { const v = Number(localStorage.getItem('profitPct')); return Number.isFinite(v) && v > 0 ? v : 100; });
+  const changePct = (v) => { setPct(v); if (Number(v) > 0) localStorage.setItem('profitPct', String(v)); };
+  const data = useMemo(() => {
+    const k = (Number(pct) > 0 ? Number(pct) : 100) / 100;
+    if (!raw || k === 1) return raw;
+    const sc = (o) => ({ ...o, profit: o.profit === null ? null : o.profit * k, profitPerLead: o.profitPerLead == null ? o.profitPerLead : o.profitPerLead * k });
+    return { ...raw, rows: raw.rows.map(sc), total: raw.total && sc(raw.total) };
+  }, [raw, pct]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState('');
   const [page, setPage] = useState(1);
@@ -125,7 +134,7 @@ export default function Report({ me, reload }) {
   const togglePage = () => setPicked((p) => { const n = new Set(p); pageRows.forEach((r) => (pageAll ? n.delete(keyOf(r)) : n.add(keyOf(r)))); return n; });
   const sel = chosen.reduce((s, r) => ({ spend: s.spend + (r.spend || 0), leads: s.leads + (r.leads || 0), profit: s.profit + (r.profit || 0), known: s.known + (r.profit === null ? 0 : 1) }), { spend: 0, leads: 0, profit: 0, known: 0 });
   const cols = [
-    show.date && ['Ngày', (r) => viDate(r.date)], show.campaign && ['Chiến dịch', (r) => r.campaign], show.campaign && ['Tk fb ads', (r) => r.account], show.adset && ['Nhóm quảng cáo', (r) => r.adset],
+    show.date && ['Ngày', (r) => viDate(r.date)], show.campaign && ['Chiến dịch', (r) => r.campaign], show.campaign && ['Tk fb ads', (r) => r.account], show.adset && ['Nhóm quảng cáo', (r) => r.adset], show.adset && ['Ngân sách nhóm', (r) => r.adsetBudget || ''],
     show.product && ['Mã SP', (r) => r.product || ''], ['Chi tiêu', (r) => r.spend], ['Số lead', (r) => r.leads], ['Giá số', (r) => r.costPerLead],
     ['Hòa vốn', (r) => r.breakeven], ['Lãi/lead', (r) => r.profitPerLead], ['Tổng lợi nhuận', (r) => r.profit],
   ].filter(Boolean);
@@ -178,6 +187,9 @@ export default function Report({ me, reload }) {
               ))}
             </div>
           </details>
+        </div>
+        <div className="field">Lợi nhuận nhân (%)
+          <input type="number" min="1" step="any" value={pct} onChange={(e) => changePct(e.target.value)} style={{ width: 90 }} title="Tổng lợi nhuận = lợi nhuận × số % này" />
         </div>
         <div className="field">Mã SP
           <details className="multi">
@@ -263,7 +275,7 @@ export default function Report({ me, reload }) {
                     <td className="pick" data-label="Chọn"><input type="checkbox" aria-label="Chọn dòng" checked={picked.has(keyOf(r))} onChange={() => toggle(r)} /></td>
                     {show.date && <td data-label="Ngày">{viDate(r.date)}</td>}
                     {show.campaign && <td className="name">{r.campaign}{r.campaignId && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r.campaignId, 'ID chiến dịch')}>ID: {r.campaignId}</small>}{r.account && <small className="ids">TK: {r.account}</small>}</td>}
-                    {show.adset && <td className="name">{r.adset || <em>chưa rõ</em>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
+                    {show.adset && <td className="name">{r.adset || <em>chưa rõ</em>}{r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}{r.adsetStatus && r.adsetStatus !== 'ACTIVE' ? ' · tắt' : ''}</small>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
                     {show.product && <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>}
                     <td data-label="Chi tiêu" className="num">{money(r.spend)}</td>
                     <td data-label="Số lead" className="num">{money(r.leads)}</td>
