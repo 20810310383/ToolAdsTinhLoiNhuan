@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Drawer, Empty, Tag } from 'antd';
+import { Drawer, Empty, Modal, Tag } from 'antd';
 import { api, day } from './api.js';
 
 const vnd = (n) => `${Number(n || 0).toLocaleString('vi-VN')} ₫`;
@@ -74,6 +74,11 @@ export default function Orders() {
   const [msg, setMsg] = useState('');
   const [bad, setBad] = useState(false);
   const [dupOpen, setDupOpen] = useState(false);
+  const [apiOpen, setApiOpen] = useState(() => localStorage.getItem('ordersApiOpen') !== '0');
+  const toggleApi = () => setApiOpen((v) => { localStorage.setItem('ordersApiOpen', v ? '0' : '1'); return !v; });
+  const [pwOpen, setPwOpen] = useState(false);
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwErr, setPwErr] = useState('');
   const [dups, setDups] = useState(null);
 
   const last = useRef(''); // truy vấn gần nhất đã bấm Tìm, để tự làm mới đúng bộ lọc đó
@@ -101,9 +106,12 @@ export default function Orders() {
   async function copy() {
     try { await navigator.clipboard.writeText(info.url); say('Đã copy URL.'); } catch { say('Không copy được, hãy bôi đen và copy thủ công.', true); }
   }
-  async function regenerate() {
-    if (!confirm('Tạo URL mới? URL cũ sẽ ngừng nhận đơn, các web đang dùng phải đổi sang URL mới.')) return;
-    try { await api('/me/orders-api/regenerate', { method: 'POST' }); await loadInfo(); say('Đã tạo URL mới.'); } catch (e) { say(e.message, true); }
+  function regenerate() { setPwErr(''); setPwOpen(true); }
+  async function confirmRegenerate() {
+    setPwBusy(true); setPwErr('');
+    try { await api('/me/orders-api/regenerate', { method: 'POST' }); setPwOpen(false); await loadInfo(); say('Đã tạo URL mới.'); }
+    catch (e) { setPwErr(e.message); }
+    setPwBusy(false);
   }
   async function setSource(leadSource) {
     try { await api('/me/lead-source', { method: 'PUT', body: { leadSource } }); await loadInfo(); say(leadSource === 'orders' ? 'Đã chuyển: lead tính theo đơn hàng.' : 'Đã chuyển: lead lấy từ Meta.'); } catch (e) { say(e.message, true); }
@@ -133,9 +141,12 @@ export default function Orders() {
   return (
     <>
       <section className="card">
-        <h3 className="card-title">API nhận đơn hàng</h3>
-        <p className="hint">Dán URL này vào web bán hàng của khách (gửi POST JSON mỗi khi đặt đơn thành công). Đơn đổ về đây và có thể dùng để tính lead theo ngày và ID nhóm quảng cáo.</p>
-        {info && (
+        <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }} onClick={toggleApi}>
+          <span>API nhận đơn hàng</span>
+          <button type="button" aria-expanded={apiOpen} onClick={(e) => { e.stopPropagation(); toggleApi(); }}>{apiOpen ? 'Thu gọn ▲' : 'Mở rộng ▼'}</button>
+        </h3>
+        {apiOpen && <p className="hint">Dán URL này vào web bán hàng của khách (gửi POST JSON mỗi khi đặt đơn thành công). Đơn đổ về đây và có thể dùng để tính lead theo ngày và ID nhóm quảng cáo.</p>}
+        {apiOpen && info && (
           <>
             <div className="tg-actions">
               <input className="ord-url" readOnly value={info.url} onFocus={(e) => e.target.select()} />
@@ -147,16 +158,14 @@ export default function Orders() {
               <button type="button" className={info.leadSource === 'orders' ? 'primary' : ''} onClick={() => setSource('orders')}>Đơn hàng (API này) – khuyến nghị</button>
               <button type="button" className={info.leadSource === 'meta' ? 'primary' : ''} onClick={() => setSource('meta')}>Meta – không khuyến khích</button>
             </div>
-            <div className="tg-actions">
-              <span>Lọc đơn trùng:</span>
-              <button type="button" className={info.dedupeOrders ? 'primary' : ''} onClick={() => setDedupe(!info.dedupeOrders)}>{info.dedupeOrders ? '✓ Đang bật lọc trùng' : 'Bật lọc trùng'}</button>
-              <button type="button" onClick={openDups}>Xem đơn trùng</button>
-            </div>
-            <p className="hint"><b>Lọc trùng:</b> cùng số điện thoại + cùng SKU đặt lại trong vòng {info.dedupeDays || 2} ngày thì chỉ tính đơn đặt sớm nhất; SKU khác vẫn là đơn riêng; quá {info.dedupeDays || 2} ngày thì tính lead mới. Khi bật, số lead trên mọi trang (báo cáo, chi tiêu hàng ngày, giá số, Telegram…) đều loại đơn trùng. Tắt thì lead tính như ban đầu. Đơn không bị xóa, chỉ không được đếm lead.</p>
             <p className="hint"><b>Đơn hàng (khuyến nghị):</b> lead là số đơn thật đổ về qua URL API ở trên, đếm theo ngày, số điện thoại và ID nhóm quảng cáo (cùng SĐT trong cùng ngày + nhóm chỉ tính 1 lead). Sát thực tế hơn, nhưng chỉ đúng khi web bán hàng đã gửi đơn về đây.<br /><b>Meta (không khuyến khích):</b> lead đếm theo số Meta trả về, có thể lệch so với đơn thật.</p>
           </>
         )}
         {msg && <p className={bad ? 'error' : 'hint'}>{msg}</p>}
+        <Modal title="Tạo URL mới" open={pwOpen} onCancel={() => setPwOpen(false)} onOk={confirmRegenerate} okText="Tạo URL mới" cancelText="Hủy" confirmLoading={pwBusy} okButtonProps={{ danger: true }} destroyOnHidden>
+          <p>URL cũ sẽ ngừng nhận đơn, các web đang dùng phải đổi sang URL mới. Bạn chắc chắn muốn tạo URL mới?</p>
+          {pwErr && <p style={{ color: '#dc2626', margin: '8px 0 0' }}>{pwErr}</p>}
+        </Modal>
         <Drawer title="Đơn trùng" open={dupOpen} onClose={() => setDupOpen(false)} width={520}>
           <DupList dups={dups} from={q.from} to={q.to} />
         </Drawer>
@@ -170,13 +179,21 @@ export default function Orders() {
       </section>
 
       <section className="card">
-        <form className="tg-actions" onSubmit={search}>
+        <form className="ord-filter" onSubmit={search}>
           <label>Từ ngày<input type="date" value={q.from} onChange={set('from')} /></label>
           <label>Đến ngày<input type="date" value={q.to} onChange={set('to')} /></label>
           <label>ID nhóm quảng cáo<input value={q.adsetId} onChange={set('adsetId')} /></label>
-          <label>Tìm kiếm<input placeholder="Tên, SĐT, SKU, mã đơn…" value={q.search} onChange={set('search')} /></label>
+          <label className="ord-filter-wide">Tìm kiếm<input placeholder="Tên, SĐT, SKU, mã đơn…" value={q.search} onChange={set('search')} /></label>
           <button className="primary">Lọc</button>
         </form>
+        {info && (
+          <div className="ord-dedupe">
+            <span className="ord-dedupe-label">Lọc đơn trùng</span>
+            <button type="button" className={info.dedupeOrders ? 'primary' : ''} onClick={() => setDedupe(!info.dedupeOrders)}>{info.dedupeOrders ? '✓ Đang bật' : 'Bật lọc trùng'}</button>
+            <button type="button" onClick={openDups}>Xem đơn trùng</button>
+            <span className="hint">Cùng SĐT + cùng SKU đặt lại trong {info.dedupeDays || 2} ngày chỉ tính đơn sớm nhất; đơn không bị xóa, chỉ không được đếm lead.</span>
+          </div>
+        )}
         <p className="hint"><b>{data.total}</b> đơn · <b>{data.qty}</b> sản phẩm · Tổng thu <b>{vnd(data.cod)}</b></p>
       </section>
 
