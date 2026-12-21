@@ -21,15 +21,22 @@ export default function Report({ me, reload }) {
   const [accounts, setAccounts] = useState([]);
   const pickedAcc = filter.accountId ? filter.accountId.split(',') : [];
   const [raw, setData] = useState(null);
-  // Hệ số lợi nhuận (%): nhân vào lợi nhuận hiển thị, lưu trên trình duyệt.
-  const [pct, setPct] = useState(() => { const v = Number(localStorage.getItem('profitPct')); return Number.isFinite(v) && v > 0 ? v : 100; });
-  const changePct = (v) => { setPct(v); if (Number(v) > 0) localStorage.setItem('profitPct', String(v)); };
+  // Hệ số lợi nhuận (%) theo từng nhóm QC / chiến dịch (không đặt thì 100%), lưu trên trình duyệt.
+  const [pcts, setPcts] = useState(() => { try { return JSON.parse(localStorage.getItem('profitPcts')) || {}; } catch { return {}; } });
+  const ek = (r) => (r.adsetId ? 'a:' + r.adsetId : r.campaignId ? 'c:' + r.campaignId : `${r.date}|${r.product}|${r.account}`);
+  const kOf = (r) => { const v = Number(pcts[ek(r)]); return v > 0 ? v / 100 : 1; };
   const data = useMemo(() => {
-    const k = (Number(pct) > 0 ? Number(pct) : 100) / 100;
-    if (!raw || k === 1) return raw;
-    const sc = (o) => ({ ...o, profit: o.profit === null ? null : o.profit * k, profitPerLead: o.profitPerLead == null ? o.profitPerLead : o.profitPerLead * k });
-    return { ...raw, rows: raw.rows.map(sc), total: raw.total && sc(raw.total) };
-  }, [raw, pct]);
+    if (!raw) return raw;
+    const sc = (o, k) => ({ ...o, profitPct: k * 100, profit: o.profit === null ? null : o.profit * k, profitPerLead: o.profitPerLead == null ? o.profitPerLead : o.profitPerLead * k });
+    const rows = raw.rows.map((r) => sc(r, kOf(r)));
+    let total = raw.total;
+    if (total) {
+      const profit = total.profit === null ? null : total.profit + rows.reduce((a, r, n) => a + (r.profit === null ? 0 : r.profit - raw.rows[n].profit), 0);
+      const ratio = total.profit ? profit / total.profit : 1;
+      total = { ...total, profit, profitPerLead: total.profitPerLead == null ? total.profitPerLead : total.profitPerLead * ratio };
+    }
+    return { ...raw, rows, total };
+  }, [raw, pcts]); // eslint-disable-line react-hooks/exhaustive-deps
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState('');
   const [page, setPage] = useState(1);
@@ -171,6 +178,18 @@ export default function Report({ me, reload }) {
       load(true);
     } catch (e) { setMessage(e.message); }
   }
+  function editProfitPct(rows) {
+    const keys = [...new Set(rows.map(ek))];
+    const cur = new Set(rows.map((r) => Math.round(kOf(r) * 10000) / 100));
+    const v = window.prompt(`Tổng lợi nhuận của ${keys.length} nhóm/chiến dịch nhân bao nhiêu %?\n100 = giữ nguyên, 110 = cộng 10%, 90 = giảm 10%.`, cur.size === 1 ? [...cur][0] : '100');
+    if (v === null) return;
+    const n = Number(String(v).replace(',', '.').replace(/[%\s]/g, ''));
+    if (!(n > 0)) { setMessage('Phần trăm phải là số lớn hơn 0.'); return; }
+    const next = { ...pcts };
+    for (const k of keys) { if (n === 100) delete next[k]; else next[k] = n; }
+    setPcts(next); localStorage.setItem('profitPcts', JSON.stringify(next));
+    setMessage(`Đã đặt tổng lợi nhuận nhân ${n}% cho ${keys.length} dòng.`);
+  }
   const grid = () => [cols.map(([h]) => h), ...chosen.map((r) => cols.map(([, f]) => { const v = f(r); return v === null || v === undefined ? '' : v; }))];
   async function copyPicked() {
     const text = grid().map((row) => row.map((v) => String(v).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
@@ -220,9 +239,6 @@ export default function Report({ me, reload }) {
               ))}
             </div>
           </details>
-        </div>
-        <div className="field">Lợi nhuận nhân (%)
-          <input type="number" min="1" step="any" value={pct} onChange={(e) => changePct(e.target.value)} style={{ width: 90 }} title="Tổng lợi nhuận = lợi nhuận × số % này" />
         </div>
         <div className="field">Mã SP
           <details className="multi">
@@ -315,7 +331,7 @@ export default function Report({ me, reload }) {
                     <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
                     <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}>✎</button>}</td>
                     <td data-label="Lãi/lead" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>
-                    <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}</td>
+                    <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}{r.profitPct !== 100 && <small className="ids">×{Math.round(r.profitPct * 100) / 100}%</small>}<button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}>✎</button></td>
                     <td data-label="Cập nhật lúc">{stamp(syncByName[r.account])}</td>
                   </tr>
                 ))}
@@ -357,6 +373,7 @@ export default function Report({ me, reload }) {
               <span className={sel.known ? tone(sel.profit) : ''}>Lợi nhuận <b>{sel.known ? signed(sel.profit) : '—'}</b></span>
               <div className="pick-actions">
                 {chosen.length < sorted.length && <button onClick={() => setPicked(new Set(sorted.map(keyOf)))}>Chọn cả {sorted.length} dòng</button>}
+                <button onClick={() => editProfitPct(chosen)}>Sửa % lợi nhuận</button>
                 <button onClick={() => editSpend(chosen)}>Sửa % chi tiêu</button>
                 <button onClick={() => editBreakeven(chosen.map((r) => r.product))}>Sửa hòa vốn</button>
                 <button onClick={copyPicked}>Sao chép</button>
