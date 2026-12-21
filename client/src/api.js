@@ -16,7 +16,14 @@ export async function api(path, { method = 'GET', body } = {}) {
 
 /** Các mục sửa %/giá trị theo ý người dùng (báo cáo, đề xuất, theo ngày): vẫn cache localStorage, thêm lưu DB. */
 export const loadOverride = (kind) => api(`/overrides/${kind}`).catch(() => ({}));
-export const saveOverride = (kind, values) => api(`/overrides/${kind}`, { method: 'PUT', body: values }).catch(() => {});
+export const saveOverride = (kind, values) => api(`/overrides/${kind}`, { method: 'PUT', body: values }).catch((e) => {
+  console.error('Không lưu được vào DB', kind, e);
+  let el = document.getElementById('copy-toast');
+  if (!el) { el = document.createElement('div'); el.id = 'copy-toast'; document.body.appendChild(el); }
+  el.textContent = `Chưa lưu được lên máy chủ (chỉ lưu trên trình duyệt này): ${e.message}`;
+  el.className = 'show fail';
+  clearTimeout(el._t); el._t = setTimeout(() => { el.className = ''; }, 5000);
+});
 
 export const money = (n) => (n === null || n === undefined ? '—' : Math.round(n).toLocaleString('vi-VN'));
 

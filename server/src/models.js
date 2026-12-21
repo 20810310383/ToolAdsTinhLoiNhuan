@@ -162,6 +162,7 @@ const reportOverride = new Schema({
   owner: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   kind: { type: String, required: true },
   values: { type: Schema.Types.Mixed, default: {} },
+  json: { type: String, default: '' },
 }, { timestamps: true });
 reportOverride.index({ owner: 1, kind: 1 }, { unique: true });
 

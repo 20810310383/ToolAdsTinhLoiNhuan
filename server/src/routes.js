@@ -243,14 +243,17 @@ router.get('/overrides/:kind', async (req, res) => {
   const kind = text(req.params.kind);
   if (!OVERRIDE_KINDS.has(kind)) throw fail(400, 'Loại không hợp lệ');
   const saved = await ReportOverride.findOne({ owner: req.user._id, kind }).lean();
-  res.json(saved?.values || {});
+  let values = {};
+  try { values = saved?.json ? JSON.parse(saved.json) : (saved?.values || {}); } catch { values = {}; }
+  res.json(values);
 });
 
+// Lưu dạng chuỗi JSON: khoá có dấu chấm/$ (tên chiến dịch, sản phẩm…) không làm MongoDB từ chối.
 router.put('/overrides/:kind', async (req, res) => {
   const kind = text(req.params.kind);
   if (!OVERRIDE_KINDS.has(kind)) throw fail(400, 'Loại không hợp lệ');
   const values = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
-  await ReportOverride.findOneAndUpdate({ owner: req.user._id, kind }, { values }, { upsert: true });
+  await ReportOverride.findOneAndUpdate({ owner: req.user._id, kind }, { json: JSON.stringify(values), values: {} }, { upsert: true });
   res.json(values);
 });
 
