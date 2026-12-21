@@ -4,6 +4,7 @@ import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import { api, day, money } from './api.js';
 
 const viDate = (d) => d.split('-').reverse().join('/');
+const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0], ['Tháng này', null]];
 const SLIGHT = 0.1; // vượt hòa vốn tới 10% = hơi lỗ (tím), hơn nữa = lỗ (đỏ)
 
 /** '' = bình thường, 'warn' = hơi lỗ, 'bad' = lỗ. */
@@ -102,6 +103,12 @@ export default function Daily() {
       <section className="card filters">
         <label>Từ ngày<input type="date" value={filter.from} max={filter.to} onChange={(e) => setFilter((f) => ({ ...f, from: e.target.value }))} /></label>
         <label>Đến ngày<input type="date" value={filter.to} min={filter.from} max={day()} onChange={(e) => setFilter((f) => ({ ...f, to: e.target.value }))} /></label>
+        <div className="chips">
+          {PRESETS.map(([label, a, b]) => {
+            const [from, to] = a === null ? [`${day().slice(0, 8)}01`, day()] : [day(a), day(b)];
+            return <button key={label} className={filter.from === from && filter.to === to ? 'active' : ''} onClick={() => setFilter((f) => ({ ...f, from, to }))}>{label}</button>;
+          })}
+        </div>
         <div className="actions">
           <span className="daily-legend"><i className="lg bad" />Lỗ (số tiền chi tiêu, giá số vượt hòa vốn trên {SLIGHT * 100}%)</span>
           <span className="daily-legend"><i className="lg warn" />Hơi lỗ (vượt tới {SLIGHT * 100}%)</span>
