@@ -22,22 +22,36 @@ export default function Report({ me, reload }) {
   const pickedAcc = filter.accountId ? filter.accountId.split(',') : [];
   const [raw, setData] = useState(null);
   // Hệ số lợi nhuận (%) theo từng nhóm QC / chiến dịch (không đặt thì 100%), lưu trên trình duyệt.
-  const [pcts, setPcts] = useState(() => { try { return JSON.parse(localStorage.getItem('profitPcts2')) || {}; } catch { return {}; } });
-  const ek = (r) => (r.adsetId ? 'a:' + r.adsetId : r.campaignId ? 'c:' + r.campaignId : `${r.date}|${r.product}|${r.account}`);
+  const [pcts, setPcts] = useState(() => { try { return JSON.parse(localStorage.getItem('profitPcts3')) || {}; } catch { return {}; } });
+  // % cộng thêm vào chi tiêu theo từng dòng (chỉ dòng đó ăn theo), lưu trên trình duyệt.
+  const [sadj, setSadj] = useState(() => { try { return JSON.parse(localStorage.getItem('spendAdj3')) || {}; } catch { return {}; } });
+  const ek = (r) => `${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
   const kOf = (r) => { const v = Number(pcts[ek(r)]); return v > 0 ? v / 100 : 1; };
   const data = useMemo(() => {
     if (!raw) return raw;
     // Chỉ nhân khi lợi nhuận dương; lỗ (âm) giữ nguyên 100%.
     const sc = (o, k) => { const g = o.profit > 0 ? k : 1; return { ...o, profitPct: k * 100, profit: o.profit === null ? null : o.profit * g, profitPerLead: o.profitPerLead == null ? o.profitPerLead : o.profitPerLead * g }; };
-    const rows = raw.rows.map((r) => sc(r, kOf(r)));
+    // Bước 1: cộng thêm % chi tiêu của riêng dòng; lợi nhuận trừ phần chi tiêu tăng thêm.
+    const withSpend = raw.rows.map((r) => {
+      const p = Number(sadj[ek(r)]);
+      if (!p) return r;
+      const spend = r.spend * (1 + p / 100), d = spend - r.spend;
+      const kl = r.profit !== null && r.profitPerLead ? r.profit / r.profitPerLead : null;
+      const profit = r.profit === null ? null : r.profit - d;
+      return { ...r, spend, costPerLead: r.leads ? spend / r.leads : r.costPerLead, profit, profitPerLead: profit !== null && kl ? profit / kl : r.profitPerLead };
+    });
+    const rows = withSpend.map((r) => sc(r, kOf(r)));
     let total = raw.total;
     if (total) {
-      const profit = total.profit === null ? null : total.profit + rows.reduce((a, r, n) => a + (r.profit === null ? 0 : r.profit - raw.rows[n].profit), 0);
+      const dSpend = withSpend.reduce((a, r, n) => a + r.spend - raw.rows[n].spend, 0);
+      const dProfit1 = withSpend.reduce((a, r, n) => a + (r.profit === null ? 0 : r.profit - raw.rows[n].profit), 0);
+      if (dSpend) total = { ...total, spend: total.spend + dSpend, costPerLead: total.costPerLead == null || !total.spend ? total.costPerLead : total.costPerLead * (total.spend + dSpend) / total.spend, profit: total.profit === null ? null : total.profit + dProfit1, profitPerLead: total.profitPerLead == null || !total.profit ? total.profitPerLead : total.profitPerLead * (total.profit + dProfit1) / total.profit };
+      const profit = total.profit === null ? null : total.profit + rows.reduce((a, r, n) => a + (r.profit === null ? 0 : r.profit - withSpend[n].profit), 0);
       const ratio = total.profit ? profit / total.profit : 1;
       total = { ...total, profit, profitPerLead: total.profitPerLead == null ? total.profitPerLead : total.profitPerLead * ratio };
     }
     return { ...raw, rows, total };
-  }, [raw, pcts]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [raw, pcts, sadj]); // eslint-disable-line react-hooks/exhaustive-deps
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState('');
   const [page, setPage] = useState(1);
@@ -167,36 +181,31 @@ export default function Report({ me, reload }) {
       load(true);
     } catch (e) { setMessage(e.message); }
   }
-  // Hệ số chi tiêu nằm ở tài khoản (mỗi nền tảng: Facebook, Google, Zalo... đều có tài khoản riêng), nên sửa ở đây là đổi cho cả tài khoản.
-  async function editSpend(rows) {
-    const names = new Set(rows.flatMap((r) => String(r.account || '').split(', ')).filter(Boolean));
-    const accs = accounts.filter((a) => names.has(a.name));
-    if (!accs.length) { setMessage('Không tìm thấy tài khoản của các dòng này.'); return; }
-    const fx = accs.find((a) => a.currency && a.currency !== 'VND');
-    if (fx) { setMessage(`Tài khoản ${fx.name} chạy bằng ${fx.currency}: hệ số là tỷ giá, hãy sửa trong trang Cài đặt.`); return; }
-    const cur = new Set(accs.map((a) => adj(a.spendFactor ?? 1)));
-    const label = accs.length > 1 ? `${accs.length} tài khoản (${accs.map((a) => a.name).join(', ')})` : accs[0].name;
-    const v = window.prompt(`CHI TIÊU của ${label}\nCộng thêm bao nhiêu % so với số nền tảng trả về?\n\n• Nhập 10  → chi tiêu tăng 10% (VD 1.000.000 thành 1.100.000, dùng cho thuế/phí)\n• Nhập -5  → chi tiêu giảm 5%\n• Nhập 0 hoặc để trống → giữ nguyên số của nền tảng\n\nÁp dụng cho cả tài khoản (mọi ngày, mọi chiến dịch), kể cả Google Sheet và Telegram.`, cur.size === 1 ? [...cur][0] : '0');
+  // Chi tiêu: cộng thêm % cho đúng những dòng được chọn (không đụng tới các dòng khác).
+  function editSpend(rows) {
+    const keys = [...new Set(rows.map(ek))];
+    const cur = new Set(rows.map((r) => Number(sadj[ek(r)]) || 0));
+    const label = keys.length > 1 ? `${keys.length} dòng đã chọn` : 'dòng này';
+    const v = window.prompt(`CHI TIÊU của ${label}\nCộng thêm bao nhiêu % so với số hiện tại?\n\n• Nhập 10  → chi tiêu tăng 10% (VD 1.000.000 thành 1.100.000)\n• Nhập -5  → chi tiêu giảm 5%\n• Nhập 0 hoặc để trống → giữ nguyên\n\nChỉ áp dụng cho ${label}; lợi nhuận tự trừ phần chênh lệch.`, cur.size === 1 ? String([...cur][0]) : '');
     if (v === null) return;
     const pct = parseAdj(v);
     if (pct === null) { setMessage('Nhập số % cộng thêm (VD 10, -5, 0). Không được nhỏ hơn hoặc bằng -100.'); return; }
-    try {
-      await api('/accounts', { method: 'PATCH', body: { ids: accs.map((a) => a._id), spendFactor: 1 + pct / 100 } });
-      setMessage(`Đã đặt chi tiêu ${pct > 0 ? '+' : ''}${pct}% cho ${accs.map((a) => a.name).join(', ')}.`);
-      load(true);
-    } catch (e) { setMessage(e.message); }
+    const next = { ...sadj };
+    for (const k of keys) { if (!pct) delete next[k]; else next[k] = pct; }
+    setSadj(next); localStorage.setItem('spendAdj3', JSON.stringify(next));
+    setMessage(`Đã đặt chi tiêu ${pct > 0 ? '+' : ''}${pct}% cho ${keys.length} dòng.`);
   }
   function editProfitPct(rows) {
     const keys = [...new Set(rows.map(ek))];
     const cur = new Set(rows.map((r) => Math.round(kOf(r) * 10000) / 100));
-    const v = window.prompt(`TỔNG LỢI NHUẬN của ${keys.length} nhóm QC/chiến dịch\nChỉ lấy bao nhiêu % tổng lợi nhuận?\n\n• Nhập 80  → lấy 80% (lợi nhuận 100.000 hiển thị 80.000)\n• Nhập 100, 0 hoặc để trống → giữ nguyên\n• Nhập 120 → lấy 120%\n\nChỉ áp dụng khi lợi nhuận DƯƠNG; dòng đang lỗ (âm) luôn giữ nguyên.\nChỉ đổi cách hiển thị trong bảng này (lưu trên trình duyệt), không ảnh hưởng Google Sheet/Telegram.`, cur.size === 1 ? [...cur][0] : '100');
+    const v = window.prompt(`TỔNG LỢI NHUẬN của ${keys.length} dòng\nChỉ lấy bao nhiêu % tổng lợi nhuận?\n\n• Nhập 80  → lấy 80% (lợi nhuận 100.000 hiển thị 80.000)\n• Nhập 100, 0 hoặc để trống → giữ nguyên\n• Nhập 120 → lấy 120%\n\nChỉ áp dụng khi lợi nhuận DƯƠNG; dòng đang lỗ (âm) luôn giữ nguyên.\nChỉ đổi cách hiển thị trong bảng này (lưu trên trình duyệt), không ảnh hưởng Google Sheet/Telegram.`, cur.size === 1 ? [...cur][0] : '100');
     if (v === null) return;
     let n = String(v).trim() === '' ? 100 : Number(String(v).replace(',', '.').replace(/[%\s]/g, ''));
     if (n === 0) n = 100; // bỏ trống hoặc 0 = giữ nguyên
     if (!(n > 0)) { setMessage('Nhập số % lớn hơn 0 (VD 80), hoặc để trống/0 để giữ nguyên.'); return; }
     const next = { ...pcts };
     for (const k of keys) { if (n === 100) delete next[k]; else next[k] = n; }
-    setPcts(next); localStorage.setItem('profitPcts2', JSON.stringify(next));
+    setPcts(next); localStorage.setItem('profitPcts3', JSON.stringify(next));
     setMessage(`Đã đặt tổng lợi nhuận lấy ${n}% cho ${keys.length} dòng.`);
   }
   const grid = () => [cols.map(([h]) => h), ...chosen.map((r) => cols.map(([, f]) => { const v = f(r); return v === null || v === undefined ? '' : v; }))];
@@ -335,7 +344,7 @@ export default function Report({ me, reload }) {
                     {show.campaign && <td className="name">{r.campaign}{r.campaignId && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r.campaignId, 'ID chiến dịch')}>ID: {r.campaignId}</small>}{r.account && <small className="ids">{platOf(r.account)} · TK: {r.account}</small>}</td>}
                     {show.adset && <td className="name">{r.adset || <em>chưa rõ</em>}{r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}{r.adsetStatus && r.adsetStatus !== 'ACTIVE' ? ' · tắt' : ''}</small>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
                     {show.product && <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>}
-                    <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && <button className="edit-be" title="Sửa % nhân chi tiêu của tài khoản" onClick={() => editSpend([r])}>✎</button>}{r.account && <small className="pc" title="% cộng thêm vào chi tiêu">{spendPct(r)}</small>}</td>
+                    <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && <button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend([r])}>✎</button>}{r.account && <small className="pc" title="% cộng thêm vào chi tiêu">{sadj[ek(r)] ? adjText(1 + sadj[ek(r)] / 100) : '0%'}</small>}</td>
                     <td data-label="Số lead" className="num">{money(r.leads)}</td>
                     <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
                     <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}>✎</button>}</td>
