@@ -22,7 +22,7 @@ export default function Report({ me, reload }) {
   const pickedAcc = filter.accountId ? filter.accountId.split(',') : [];
   const [raw, setData] = useState(null);
   // Hệ số lợi nhuận (%) theo từng nhóm QC / chiến dịch (không đặt thì 100%), lưu trên trình duyệt.
-  const [pcts, setPcts] = useState(() => { try { return JSON.parse(localStorage.getItem('profitPcts')) || {}; } catch { return {}; } });
+  const [pcts, setPcts] = useState(() => { try { return JSON.parse(localStorage.getItem('profitPcts2')) || {}; } catch { return {}; } });
   const ek = (r) => (r.adsetId ? 'a:' + r.adsetId : r.campaignId ? 'c:' + r.campaignId : `${r.date}|${r.product}|${r.account}`);
   const kOf = (r) => { const v = Number(pcts[ek(r)]); return v > 0 ? v / 100 : 1; };
   const data = useMemo(() => {
@@ -195,7 +195,7 @@ export default function Report({ me, reload }) {
     if (!(n > 0)) { setMessage('Nhập số % lớn hơn 0 (VD 80, 100).'); return; }
     const next = { ...pcts };
     for (const k of keys) { if (n === 100) delete next[k]; else next[k] = n; }
-    setPcts(next); localStorage.setItem('profitPcts', JSON.stringify(next));
+    setPcts(next); localStorage.setItem('profitPcts2', JSON.stringify(next));
     setMessage(`Đã đặt tổng lợi nhuận lấy ${n}% cho ${keys.length} dòng.`);
   }
   const grid = () => [cols.map(([h]) => h), ...chosen.map((r) => cols.map(([, f]) => { const v = f(r); return v === null || v === undefined ? '' : v; }))];
