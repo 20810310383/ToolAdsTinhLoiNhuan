@@ -32,7 +32,7 @@ export default function Daily() {
 
   const products = data?.products || [];
   const cell = (c, k) => {
-    const lv = level(c);
+    const lv = k === 'spend' ? level(c) : ''; // chỉ tô ô số tiền chi tiêu
     const v = k === 'spend' ? c.spend : k === 'leads' ? c.leads : k === 'costPerLead' ? c.costPerLead : c.breakeven;
     return <td key={k} className={`num dl ${lv}`}>{v === null || v === undefined ? '' : money(v)}</td>;
   };
@@ -43,7 +43,7 @@ export default function Daily() {
         <label>Từ ngày<input type="date" value={filter.from} max={filter.to} onChange={(e) => setFilter((f) => ({ ...f, from: e.target.value }))} /></label>
         <label>Đến ngày<input type="date" value={filter.to} min={filter.from} max={day()} onChange={(e) => setFilter((f) => ({ ...f, to: e.target.value }))} /></label>
         <div className="actions">
-          <span className="daily-legend"><i className="lg bad" />Lỗ (giá số vượt hòa vốn trên {SLIGHT * 100}%)</span>
+          <span className="daily-legend"><i className="lg bad" />Lỗ (số tiền chi tiêu, giá số vượt hòa vốn trên {SLIGHT * 100}%)</span>
           <span className="daily-legend"><i className="lg warn" />Hơi lỗ (vượt tới {SLIGHT * 100}%)</span>
           <button disabled={busy} onClick={load}>{busy ? 'Đang tải…' : 'Làm mới'}</button>
         </div>
