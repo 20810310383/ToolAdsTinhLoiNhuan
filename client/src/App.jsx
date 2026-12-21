@@ -123,7 +123,7 @@ export default function App() {
           </button>
           <div className={`menu${menu ? ' open' : ''}`}>
             <nav>
-              {tabs.filter((t) => !['pricesheet', 'care'].includes(t[0])).map(([key, label]) => key === 'trend' ? (
+              {tabs.filter((t) => !['pricesheet', 'care', 'trend'].includes(t[0])).map(([key, label]) => key === 'trend' ? (
                 <div key="price" className="nav-group">
                   <button type="button" title="Giá số" className={current === 'trend' || current === 'pricesheet' ? 'active' : ''} aria-haspopup="true" aria-expanded={sub} onClick={() => setSub(!sub)}><Icon name="trend" /><span className="tl">Giá số</span><span className="caret">▾</span></button>
                   {sub && (
