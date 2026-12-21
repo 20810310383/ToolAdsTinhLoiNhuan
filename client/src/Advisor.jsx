@@ -179,6 +179,19 @@ export default function Advisor() {
     setMessage(`Đã đặt chi tiêu ${n > 0 ? '+' : ''}${n}% cho "${r.name}".`);
   }
 
+  const [sel, setSel] = useState(() => new Set());
+  function bulkEdit() {
+    const list = (data?.rows ?? []).filter((r) => sel.has(r.id));
+    if (!list.length) return;
+    const v = window.prompt(`CHI TIÊU của ${list.length} dòng đã chọn\nCộng thêm bao nhiêu % so với số hiện tại?\n\n• Nhập 10  → tăng 10%\n• Nhập -5  → giảm 5%\n• Nhập 0 → về số gốc`, '');
+    if (v === null) return;
+    const n = String(v).trim() === '' ? 0 : Number(String(v).replace(',', '.').replace(/[%\s]/g, ''));
+    if (!Number.isFinite(n) || n <= -100) { setMessage('Nhập số % cộng thêm (VD 10, -5, 0). Không được nhỏ hơn hoặc bằng -100.'); return; }
+    const next = { ...sadj };
+    for (const r of list) { if (!n) delete next[ek(r)]; else next[ek(r)] = n; }
+    setSadj(next); localStorage.setItem('advSpendAdj1', JSON.stringify(next));
+    setMessage(`Đã đặt chi tiêu ${n > 0 ? '+' : ''}${n}% cho ${list.length} dòng.`);
+  }
   const lastSync = accounts.map((a) => a.lastSyncAt).filter(Boolean).sort().at(-1);
   const left = lastSync ? Math.round((new Date(lastSync).getTime() + (data?.refreshMinutes || 5) * 60000 - now) / 1000) : 0;
   const s = data?.summary;
@@ -240,10 +253,17 @@ export default function Advisor() {
             ))}
           </div>
 
+          {sel.size > 0 && (
+            <div className="chips filter-chips">
+              <button className="primary" onClick={bulkEdit}>✎ Sửa chi tiêu {sel.size} dòng đã chọn</button>
+              <button onClick={() => setSel(new Set())}>Bỏ chọn</button>
+            </div>
+          )}
           <section className="card table stack advisor">
             <table>
               <thead>
                 <tr>
+                  <th><input type="checkbox" title="Chọn tất cả các dòng đang lọc" checked={allRows.length > 0 && allRows.every((r) => sel.has(r.id))} onChange={(e) => setSel(e.target.checked ? new Set(allRows.map((r) => r.id)) : new Set())} /></th>
                   <th>{adset ? 'Nhóm quảng cáo' : 'Chiến dịch'}</th>
                   <th>Đề xuất</th>
                   <th className="num">Ngân sách</th><th className="num">Chi tiêu</th><th className="num">Lead</th><th className="num">Giá số</th>
@@ -253,6 +273,7 @@ export default function Advisor() {
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className={`v-${r.verdict}`}>
+                    <td><input type="checkbox" checked={sel.has(r.id)} onChange={() => setSel((o) => { const n = new Set(o); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })} /></td>
                     <td className="name">
                       {r.name}
                       <small className="ids">{adset
@@ -276,12 +297,12 @@ export default function Advisor() {
                     <td data-label="Tần suất" className="num">{dec(r.frequency)}</td>
                   </tr>
                 ))}
-                {!allRows.length && <tr><td colSpan="11" className="empty">{data.rows.length ? 'Không có mục nào ở nhóm này.' : 'Chưa có số trong khoảng này. Bấm "Lấy số mới".'}</td></tr>}
+                {!allRows.length && <tr><td colSpan="12" className="empty">{data.rows.length ? 'Không có mục nào ở nhóm này.' : 'Chưa có số trong khoảng này. Bấm "Lấy số mới".'}</td></tr>}
               </tbody>
               {rows.length > 0 && (
                 <tfoot>
                   <tr>
-                    <td className="name" colSpan="2">TỔNG ({data.rows.length})</td>
+                    <td className="name" colSpan="3">TỔNG ({data.rows.length})</td>
                     <td />
                     <td data-label="Chi tiêu" className="num">{money(t.spend)}</td>
                     <td data-label="Lead" className="num">{money(t.leads)}</td>
