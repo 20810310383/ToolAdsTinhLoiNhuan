@@ -469,6 +469,14 @@ router.put('/users/:id/role', async (req, res) => {
   res.json(publicUser(user));
 });
 
+router.put('/users/:id/name', async (req, res) => {
+  const name = String(req.body?.name ?? '').trim();
+  if (!name) throw fail(400, 'Họ tên không được để trống');
+  const user = await User.findByIdAndUpdate(req.params.id, { name: name.slice(0, 80) }, { new: true });
+  if (!user) throw fail(404, 'Không tìm thấy người dùng');
+  res.json(publicUser(user));
+});
+
 router.put('/users/:id/password', async (req, res) => {
   const password = String(req.body?.password ?? '');
   if (password.length < 8) throw fail(400, 'Mật khẩu ít nhất 8 ký tự');

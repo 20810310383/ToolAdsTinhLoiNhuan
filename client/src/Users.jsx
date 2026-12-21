@@ -17,6 +17,11 @@ export default function Users({ me, reload }) {
     if (await send(`/users/${editing.id}/sheet-config`, 'PUT', body)) { close(); reload(); }
   }
 
+  function rename(u) {
+    const name = window.prompt(`Họ tên mới cho ${u.username}:`, u.name || '');
+    if (name && name.trim()) send(`/users/${u.id}/name`, 'PUT', { name: name.trim() });
+  }
+
   function resetPassword(u) {
     const password = window.prompt(`Mật khẩu mới cho ${u.username} (ít nhất 8 ký tự):`);
     if (password) send(`/users/${u.id}/password`, 'PUT', { password });
@@ -54,6 +59,7 @@ export default function Users({ me, reload }) {
                   <div className="row-actions">
                     <button onClick={() => setOpen({ id: u.id, kind: 'token' })}>Token Meta</button>
                     <button onClick={() => setOpen({ id: u.id, kind: 'sheet' })}>Google Sheet</button>
+                    <button onClick={() => rename(u)}>Sửa tên</button>
                     <button onClick={() => resetPassword(u)}>Đặt mật khẩu</button>
                     {u.id !== me.id && (
                       <button className="soft" onClick={() => window.confirm(u.role === 'admin' ? `Hạ ${u.username} xuống Người dùng?` : `Cấp quyền Admin cho ${u.username}?`) && send(`/users/${u.id}/role`, 'PUT', { role: u.role === 'admin' ? 'staff' : 'admin' })}>
