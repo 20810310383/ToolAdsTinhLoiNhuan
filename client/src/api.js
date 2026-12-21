@@ -14,6 +14,10 @@ export async function api(path, { method = 'GET', body } = {}) {
   return data;
 }
 
+/** Các mục sửa %/giá trị theo ý người dùng (báo cáo, đề xuất, theo ngày): vẫn cache localStorage, thêm lưu DB. */
+export const loadOverride = (kind) => api(`/overrides/${kind}`).catch(() => ({}));
+export const saveOverride = (kind, values) => api(`/overrides/${kind}`, { method: 'PUT', body: values }).catch(() => {});
+
 export const money = (n) => (n === null || n === undefined ? '—' : Math.round(n).toLocaleString('vi-VN'));
 
 const vn = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });

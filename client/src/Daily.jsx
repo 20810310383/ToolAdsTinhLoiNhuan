@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
 import { Button, message } from 'antd';
 import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
-import { api, day, money } from './api.js';
+import { api, day, loadOverride, money, saveOverride } from './api.js';
 
 const viDate = (d) => d.split('-').reverse().join('/');
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0], ['Tháng này', null]];
@@ -80,7 +80,8 @@ export default function Daily() {
   const products = data?.products || [];
   const KEY = 'dailyEdits1';
   const [edits, setEdits] = useState(() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } });
-  const save = (next) => { setEdits(next); try { localStorage.setItem(KEY, JSON.stringify(next)); } catch {} };
+  useEffect(() => { loadOverride(KEY).then((v) => { if (v && Object.keys(v).length) save(v); }); }, []);
+  const save = (next) => { setEdits(next); try { localStorage.setItem(KEY, JSON.stringify(next)); } catch {} saveOverride(KEY, next); };
   const setEdit = (k, text) => {
     const t = String(text).trim();
     const next = { ...edits };

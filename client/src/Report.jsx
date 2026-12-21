@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, copyText, day, money } from './api.js';
+import { api, copyText, day, loadOverride, money, saveOverride } from './api.js';
 
 const GROUPS = [['adset', 'Ngày + nhóm QC'], ['adsetAll', 'Nhóm QC'], ['daily', 'Ngày + chiến dịch'], ['campaign', 'Chiến dịch'], ['product', 'Sản phẩm'], ['day', 'Ngày']];
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
@@ -25,6 +25,13 @@ export default function Report({ me, reload, goTo }) {
   const [pcts, setPcts] = useState(() => { try { return JSON.parse(localStorage.getItem('profitPcts3')) || {}; } catch { return {}; } });
   // % cộng thêm vào chi tiêu theo từng dòng (chỉ dòng đó ăn theo), lưu trên trình duyệt.
   const [sadj, setSadj] = useState(() => { try { return JSON.parse(localStorage.getItem('spendAdj3')) || {}; } catch { return {}; } });
+  // Giữ cache trình duyệt, đồng thời lưu DB mỗi lần người dùng sửa; khi mở trang thì lấy bản DB (nếu có).
+  const savePcts = (next) => { setPcts(next); try { localStorage.setItem('profitPcts3', JSON.stringify(next)); } catch {} saveOverride('profitPcts3', next); };
+  const saveSadj = (next) => { setSadj(next); try { localStorage.setItem('spendAdj3', JSON.stringify(next)); } catch {} saveOverride('spendAdj3', next); };
+  useEffect(() => {
+    loadOverride('profitPcts3').then((v) => { if (v && Object.keys(v).length) { setPcts(v); try { localStorage.setItem('profitPcts3', JSON.stringify(v)); } catch {} } });
+    loadOverride('spendAdj3').then((v) => { if (v && Object.keys(v).length) { setSadj(v); try { localStorage.setItem('spendAdj3', JSON.stringify(v)); } catch {} } });
+  }, []);
   const ek = (r) => `${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
   const kOf = (r) => { const v = Number(pcts[ek(r)]); return v > 0 ? v / 100 : 1; };
   const data = useMemo(() => {
@@ -198,7 +205,7 @@ export default function Report({ me, reload, goTo }) {
     if (pct === null) { setMessage('Nhập số % cộng thêm (VD 10, -5, 0). Không được nhỏ hơn hoặc bằng -100.'); return; }
     const next = { ...sadj };
     for (const k of keys) { if (!pct) delete next[k]; else next[k] = pct; }
-    setSadj(next); localStorage.setItem('spendAdj3', JSON.stringify(next));
+    saveSadj(next);
     setMessage(`Đã đặt chi tiêu ${pct > 0 ? '+' : ''}${pct}% cho ${keys.length} dòng.`);
   }
   function editProfitPct(rows) {
@@ -211,7 +218,7 @@ export default function Report({ me, reload, goTo }) {
     if (!(n > 0)) { setMessage('Nhập số % lớn hơn 0 (VD 80), hoặc để trống/0 để giữ nguyên.'); return; }
     const next = { ...pcts };
     for (const k of keys) { if (n === 100) delete next[k]; else next[k] = n; }
-    setPcts(next); localStorage.setItem('profitPcts3', JSON.stringify(next));
+    savePcts(next);
     setMessage(`Đã đặt tổng lợi nhuận lấy ${n}% cho ${keys.length} dòng.`);
   }
   const grid = () => [cols.map(([h]) => h), ...chosen.map((r) => cols.map(([, f]) => { const v = f(r); return v === null || v === undefined ? '' : v; }))];

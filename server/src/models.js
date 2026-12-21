@@ -157,6 +157,16 @@ export const AdvisorSetting = model('AdvisorSetting', new Schema({
   values: { type: Schema.Types.Mixed, default: {} },
 }, { timestamps: true }));
 
+// Các mục sửa %/giá trị theo ý người dùng ở Báo cáo, Đề xuất, Theo ngày (mỗi "kind" một bộ, cache ở client + lưu ở đây).
+const reportOverride = new Schema({
+  owner: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  kind: { type: String, required: true },
+  values: { type: Schema.Types.Mixed, default: {} },
+}, { timestamps: true });
+reportOverride.index({ owner: 1, kind: 1 }, { unique: true });
+
+export const ReportOverride = model('ReportOverride', reportOverride);
+
 // Ảnh chụp số lũy kế trong ngày theo từng giờ, để vẽ biểu đồ biến động giá số.
 // Mỗi lần đồng bộ trực tiếp ghi đè ảnh của giờ hiện tại.
 const snapshot = new Schema({

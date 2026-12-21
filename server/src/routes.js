@@ -5,7 +5,7 @@ import { config } from './config.js';
 import { normalizeSettings } from './advisor.js';
 import { loadAdvisor, loadAdvisorSettings, loadReport, loadTrend, loadTrendGrid, loadCare, loadPriceSheet } from './data.js';
 import { addDays, isDate, today } from './dates.js';
-import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, Order, Product, User } from './models.js';
+import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, Order, Product, ReportOverride, User } from './models.js';
 import { DEDUPE_DAYS, findDuplicates, newOrderKey, normalizeOrder, withCode } from './orders.js';
 import { detectProduct, isGroup } from './report.js';
 import { decrypt, encrypt } from './secret.js';
@@ -234,6 +234,23 @@ router.get('/advisor/settings', async (req, res) => {
 router.put('/advisor/settings', async (req, res) => {
   const values = normalizeSettings(req.body);
   await AdvisorSetting.findOneAndUpdate({ owner: req.user._id }, { values }, { upsert: true });
+  res.json(values);
+});
+
+const OVERRIDE_KINDS = new Set(['dailyEdits1', 'advSpendAdj1', 'profitPcts3', 'spendAdj3']);
+
+router.get('/overrides/:kind', async (req, res) => {
+  const kind = text(req.params.kind);
+  if (!OVERRIDE_KINDS.has(kind)) throw fail(400, 'Loại không hợp lệ');
+  const saved = await ReportOverride.findOne({ owner: req.user._id, kind }).lean();
+  res.json(saved?.values || {});
+});
+
+router.put('/overrides/:kind', async (req, res) => {
+  const kind = text(req.params.kind);
+  if (!OVERRIDE_KINDS.has(kind)) throw fail(400, 'Loại không hợp lệ');
+  const values = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  await ReportOverride.findOneAndUpdate({ owner: req.user._id, kind }, { values }, { upsert: true });
   res.json(values);
 });
 

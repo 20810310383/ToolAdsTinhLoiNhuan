@@ -1,6 +1,6 @@
 import MoneyInput from './MoneyInput.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, copyText, day, money } from './api.js';
+import { api, copyText, day, loadOverride, money, saveOverride } from './api.js';
 
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['3 ngày', -2, 0], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
 
@@ -106,6 +106,8 @@ export default function Advisor() {
   const [raw, setData] = useState(null);
   // % cộng thêm vào chi tiêu theo từng dòng (giống tab Báo cáo), lưu trên trình duyệt.
   const [sadj, setSadj] = useState(() => { try { return JSON.parse(localStorage.getItem('advSpendAdj1')) || {}; } catch { return {}; } });
+  const saveSadj = (next) => { setSadj(next); try { localStorage.setItem('advSpendAdj1', JSON.stringify(next)); } catch {} saveOverride('advSpendAdj1', next); };
+  useEffect(() => { loadOverride('advSpendAdj1').then((v) => { if (v && Object.keys(v).length) { setSadj(v); try { localStorage.setItem('advSpendAdj1', JSON.stringify(v)); } catch {} } }); }, []);
   const ek = (r) => `${filter.from}|${filter.to}|${filter.level}|${r.id}`;
   const data = useMemo(() => {
     if (!raw) return raw;
@@ -175,7 +177,7 @@ export default function Advisor() {
     if (!Number.isFinite(n) || n <= -100) { setMessage('Nhập số % cộng thêm (VD 10, -5, 0). Không được nhỏ hơn hoặc bằng -100.'); return; }
     const next = { ...sadj };
     if (!n) delete next[ek(r)]; else next[ek(r)] = n;
-    setSadj(next); localStorage.setItem('advSpendAdj1', JSON.stringify(next));
+    saveSadj(next);
     setMessage(`Đã đặt chi tiêu ${n > 0 ? '+' : ''}${n}% cho "${r.name}".`);
   }
 
@@ -189,7 +191,7 @@ export default function Advisor() {
     if (!Number.isFinite(n) || n <= -100) { setMessage('Nhập số % cộng thêm (VD 10, -5, 0). Không được nhỏ hơn hoặc bằng -100.'); return; }
     const next = { ...sadj };
     for (const r of list) { if (!n) delete next[ek(r)]; else next[ek(r)] = n; }
-    setSadj(next); localStorage.setItem('advSpendAdj1', JSON.stringify(next));
+    saveSadj(next);
     setMessage(`Đã đặt chi tiêu ${n > 0 ? '+' : ''}${n}% cho ${list.length} dòng.`);
   }
   const lastSync = accounts.map((a) => a.lastSyncAt).filter(Boolean).sort().at(-1);
