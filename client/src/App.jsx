@@ -143,12 +143,6 @@ export default function App() {
               ))}
             </nav>
             <div className="me">
-              {isAdmin && (
-                <select className="view-as" title="Xem dữ liệu của ai (chỉ xem)" value={me.viewing?.id || ''} onChange={(e) => { setViewAs(e.target.value); window.location.reload(); }}>
-                  <option value="">Dữ liệu của tôi</option>
-                  {users.filter((u) => u.id !== me.id || me.viewing).map((u) => <option key={u.id} value={u.id}>{u.name || u.username}</option>)}
-                </select>
-              )}
               <span className="avatar">{(me.name || me.username).slice(0, 1)}</span>
               <span className="who">{me.name || me.username}</span>
               <button onClick={changePassword} title="Đổi mật khẩu"><Icon name="key" /><span className="label">Đổi mật khẩu</span></button>
@@ -162,6 +156,14 @@ export default function App() {
         <div className={`page-head${current === 'setup' || current === 'guide' ? ' narrow' : ''}`}>
           <h1>{title}</h1>
           <p>{about}</p>
+          {isAdmin && (
+            <label className="lead-pick">Xem dữ liệu của
+              <select value={me.viewing?.id || ''} title="Chọn người dùng để xem dữ liệu như của chính họ (chỉ xem)" onChange={(e) => { setViewAs(e.target.value); window.location.reload(); }}>
+                <option value="">Dữ liệu của tôi</option>
+                {users.filter((u) => u.id !== me.id || me.viewing).map((u) => <option key={u.id} value={u.id}>{u.name || u.username}</option>)}
+              </select>
+            </label>
+          )}
           {LEAD_PAGES.includes(current) && (
             <label className="lead-pick">Số lead lấy từ
               <select value={me.leadSource || 'meta'} title="Nguồn tính số lead cho các trang báo cáo" onChange={async (e) => { try { await api('/me/lead-source', { method: 'PUT', body: { leadSource: e.target.value } }); await load(); } catch (err) { alert(err.message); } }}>
