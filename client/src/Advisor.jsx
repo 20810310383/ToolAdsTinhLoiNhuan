@@ -1,5 +1,5 @@
 import MoneyInput from './MoneyInput.jsx';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, copyText, day, money } from './api.js';
 
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['3 ngày', -2, 0], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
@@ -103,7 +103,25 @@ export default function Advisor() {
   const [filter, setFilter] = useState({ from: day(-6), to: day(), level: 'campaign', accountId: '', onlyActive: '1' });
   const [verdict, setVerdict] = useState('all');
   const [accounts, setAccounts] = useState([]);
-  const [data, setData] = useState(null);
+  const [raw, setData] = useState(null);
+  // % cộng thêm vào chi tiêu theo từng dòng (giống tab Báo cáo), lưu trên trình duyệt.
+  const [sadj, setSadj] = useState(() => { try { return JSON.parse(localStorage.getItem('advSpendAdj1')) || {}; } catch { return {}; } });
+  const ek = (r) => `${filter.from}|${filter.to}|${filter.level}|${r.id}`;
+  const data = useMemo(() => {
+    if (!raw) return raw;
+    let dSpend = 0, dProfit = 0;
+    const rows = raw.rows.map((r) => {
+      const p = Number(sadj[ek(r)]);
+      if (!p) return r;
+      const spend = r.spend * (1 + p / 100), d = spend - r.spend;
+      dSpend += d; if (r.profit != null) dProfit += d;
+      return { ...r, spend, costPerLead: r.leads ? spend / r.leads : r.costPerLead, profit: r.profit == null ? r.profit : r.profit - d, adjPct: p };
+    });
+    const tt = raw.totals;
+    const spend = tt.spend + dSpend;
+    const totals = dSpend ? { ...tt, spend, costPerLead: tt.leads ? spend / tt.leads : tt.costPerLead, profit: tt.profit == null ? tt.profit : tt.profit - dProfit } : tt;
+    return { ...raw, rows, totals };
+  }, [raw, sadj, filter.from, filter.to, filter.level]); // eslint-disable-line react-hooks/exhaustive-deps
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState(1);
@@ -147,6 +165,18 @@ export default function Advisor() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function editSpend(r) {
+    const cur = Number(sadj[ek(r)]) || 0;
+    const v = window.prompt(`CHI TIÊU của "${r.name}"\nCộng thêm bao nhiêu % so với số hiện tại?\n\n• Nhập 10  → chi tiêu tăng 10%\n• Nhập -5  → chi tiêu giảm 5%\n• Nhập 0 hoặc để trống → giữ nguyên\n\nChỉ áp dụng cho dòng này; lãi/lỗ tự trừ phần chênh lệch.`, cur ? String(cur) : '');
+    if (v === null) return;
+    const n = String(v).trim() === '' ? 0 : Number(String(v).replace(',', '.').replace(/[%\s]/g, ''));
+    if (!Number.isFinite(n) || n <= -100) { setMessage('Nhập số % cộng thêm (VD 10, -5, 0). Không được nhỏ hơn hoặc bằng -100.'); return; }
+    const next = { ...sadj };
+    if (!n) delete next[ek(r)]; else next[ek(r)] = n;
+    setSadj(next); localStorage.setItem('advSpendAdj1', JSON.stringify(next));
+    setMessage(`Đã đặt chi tiêu ${n > 0 ? '+' : ''}${n}% cho "${r.name}".`);
   }
 
   const lastSync = accounts.map((a) => a.lastSyncAt).filter(Boolean).sort().at(-1);
@@ -236,7 +266,7 @@ export default function Advisor() {
                       <ul>{r.reasons.map((x) => <li key={x}>{x}</li>)}</ul>
                     </td>
                     <td data-label="Ngân sách" className="num budget">{r.budget ? <>{money(r.budget)}<small>{r.budgetType === 'lifetime' ? 'trọn đời' : '/ngày'}</small></> : '—'}</td>
-                    <td data-label="Chi tiêu" className="num">{money(r.spend)}</td>
+                    <td data-label="Chi tiêu" className="num">{money(r.spend)}<button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend(r)}>✎</button>{r.adjPct ? <small className="pc" title="% cộng thêm vào chi tiêu">{r.adjPct > 0 ? '+' : ''}{r.adjPct}%</small> : null}</td>
                     <td data-label="Lead" className="num">{money(r.leads)}</td>
                     <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
                     <td data-label="Lãi/lỗ" className={`num ${tone(r.profit)}`}>{signed(r.profit)}</td>

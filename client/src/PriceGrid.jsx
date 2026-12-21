@@ -47,6 +47,8 @@ export default function PriceGrid() {
   const [message, setMessage] = useState('');
   const [size, setSize] = useState(30);
   const [open, setOpen] = useState(null);
+  // Mặc định hiện giá số theo giờ của từng nhóm; adsetOpen chứa các dòng bị đảo ngược so với mặc định.
+  const [allAdsets, setAllAdsets] = useState(true);
   const [adsetOpen, setAdsetOpen] = useState(() => new Set());
   const toggleAdsets = (k) => setAdsetOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const set = (patch) => { setFilter((f) => ({ ...f, ...patch })); setPage(1); };
@@ -128,6 +130,7 @@ export default function PriceGrid() {
               <span><i className="cell-key ok" />≤ hòa vốn</span>
               <span><i className="cell-key warn" />vượt ≤ 15%</span>
               <span><i className="cell-key over" />vượt &gt; 15%</span>
+              <label className="check"><input type="checkbox" checked={allAdsets} onChange={(e) => { setAllAdsets(e.target.checked); setAdsetOpen(new Set()); }} /> Hiện từng nhóm</label>
               <label className="check"><input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} /> Rút gọn (k)</label>
             </div>
           </div>
@@ -150,7 +153,7 @@ export default function PriceGrid() {
                   const newDay = !prev || prev.date !== r.date;
                   const latest = r.stats.latest;
                   const k = rowKey(r);
-                  const showAdsets = adsetOpen.has(k);
+                  const showAdsets = allAdsets !== adsetOpen.has(k);
                   return (
                     <Fragment key={k}>
                     <tr className={newDay ? 'day-start' : ''}>

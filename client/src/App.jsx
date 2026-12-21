@@ -129,7 +129,7 @@ export default function App() {
                   {sub && (
                     <div className="nav-drop">
                       <button type="button" className={current === 'trend' ? 'on' : ''} onClick={() => open('trend')}>Giá số</button>
-                      <button type="button" className={current === 'pricesheet' ? 'on' : ''} onClick={() => open('pricesheet')}>Loại đang thử nghiệm</button>
+                      {/* Tạm ẩn: <button type="button" className={current === 'pricesheet' ? 'on' : ''} onClick={() => open('pricesheet')}>Loại đang thử nghiệm</button> */}
                     </div>
                   )}
                 </div>
