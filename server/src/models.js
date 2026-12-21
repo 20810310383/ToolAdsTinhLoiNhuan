@@ -55,6 +55,8 @@ export const AdAccount = model('AdAccount', new Schema({
   actId: { type: String, required: true, unique: true },
   name: { type: String, required: true, trim: true },
   owner: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  // Nền tảng quảng cáo của tài khoản: facebook | google | zalo ... (hiện chỉ Facebook có kéo số).
+  platform: { type: String, default: 'facebook', trim: true, lowercase: true },
   // Loại hành động của Meta được tính là 1 lead (khách đặt hàng).
   leadAction: { type: String, default: 'offsite_conversion.fb_pixel_complete_registration' },
   // Nhân vào chi tiêu: 1 = giữ nguyên, 1.1 = cộng 10% thuế/phí, tài khoản USD thì nhập tỷ giá.

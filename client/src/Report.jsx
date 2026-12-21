@@ -125,6 +125,8 @@ export default function Report({ me, reload }) {
       return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'vi', { numeric: true })) * k;
     });
   }, [data, sort, accounts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const PLATFORMS = { facebook: 'Facebook', google: 'Google', zalo: 'Zalo', tiktok: 'TikTok' };
+  const platOf = (name) => { const a = accounts.find((x) => x.name === name); return PLATFORMS[a?.platform || 'facebook'] || a?.platform; };
   const keyOf = (r) => `${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
   const pageRows = sorted.slice((curPage - 1) * size, curPage * size);
   const chosen = sorted.filter((r) => picked.has(keyOf(r)));
@@ -138,6 +140,37 @@ export default function Report({ me, reload }) {
     show.product && ['Mã SP', (r) => r.product || ''], ['Chi tiêu', (r) => r.spend], ['Số lead', (r) => r.leads], ['Giá số', (r) => r.costPerLead],
     ['Hòa vốn', (r) => r.breakeven], ['Lãi/lead', (r) => r.profitPerLead], ['Tổng lợi nhuận', (r) => r.profit],
   ].filter(Boolean);
+  async function editBreakeven(codes) {
+    codes = [...new Set(codes.filter(Boolean))];
+    if (!codes.length) { setMessage('Các dòng này chưa có mã SP nên chưa sửa được giá hòa vốn.'); return; }
+    const cur = data?.rows.find((r) => codes.includes(r.product))?.breakeven;
+    const v = window.prompt(`Giá hòa vốn mới cho ${codes.length > 1 ? codes.length + ' mã (' + codes.join(', ') + ')' : codes[0]}:`, cur ?? '');
+    if (v === null) return;
+    const n = Number(String(v).replace(/[.,\s]/g, ''));
+    if (!(n > 0)) { setMessage('Giá hòa vốn phải là số lớn hơn 0.'); return; }
+    try {
+      for (const code of codes) await api('/products', { method: 'PUT', body: { code, breakeven: n } });
+      setMessage(`Đã cập nhật hòa vốn ${money(n)} cho ${codes.join(', ')}.`);
+      load(true);
+    } catch (e) { setMessage(e.message); }
+  }
+  // Hệ số chi tiêu nằm ở tài khoản (mỗi nền tảng: Facebook, Google, Zalo... đều có tài khoản riêng), nên sửa ở đây là đổi cho cả tài khoản.
+  async function editSpend(rows) {
+    const names = new Set(rows.flatMap((r) => String(r.account || '').split(', ')).filter(Boolean));
+    const accs = accounts.filter((a) => names.has(a.name));
+    if (!accs.length) { setMessage('Không tìm thấy tài khoản của các dòng này.'); return; }
+    const cur = new Set(accs.map((a) => Math.round((a.spendFactor ?? 1) * 10000) / 100));
+    const label = accs.length > 1 ? `${accs.length} tài khoản (${accs.map((a) => a.name).join(', ')})` : accs[0].name;
+    const v = window.prompt(`Chi tiêu của ${label} nhân thêm bao nhiêu %?\n100 = giữ nguyên số của nền tảng, 110 = cộng 10% thuế/phí.`, cur.size === 1 ? [...cur][0] : '');
+    if (v === null) return;
+    const pct = Number(String(v).replace(',', '.').replace(/[%\s]/g, ''));
+    if (!(pct > 0)) { setMessage('Phần trăm phải là số lớn hơn 0.'); return; }
+    try {
+      await api('/accounts', { method: 'PATCH', body: { ids: accs.map((a) => a._id), spendFactor: pct / 100 } });
+      setMessage(`Đã đặt chi tiêu nhân ${pct}% cho ${accs.map((a) => a.name).join(', ')}.`);
+      load(true);
+    } catch (e) { setMessage(e.message); }
+  }
   const grid = () => [cols.map(([h]) => h), ...chosen.map((r) => cols.map(([, f]) => { const v = f(r); return v === null || v === undefined ? '' : v; }))];
   async function copyPicked() {
     const text = grid().map((row) => row.map((v) => String(v).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
@@ -274,13 +307,13 @@ export default function Report({ me, reload }) {
                   <tr key={keyOf(r)} className={picked.has(keyOf(r)) ? 'picked' : ''}>
                     <td className="pick" data-label="Chọn"><input type="checkbox" aria-label="Chọn dòng" checked={picked.has(keyOf(r))} onChange={() => toggle(r)} /></td>
                     {show.date && <td data-label="Ngày">{viDate(r.date)}</td>}
-                    {show.campaign && <td className="name">{r.campaign}{r.campaignId && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r.campaignId, 'ID chiến dịch')}>ID: {r.campaignId}</small>}{r.account && <small className="ids">TK: {r.account}</small>}</td>}
+                    {show.campaign && <td className="name">{r.campaign}{r.campaignId && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r.campaignId, 'ID chiến dịch')}>ID: {r.campaignId}</small>}{r.account && <small className="ids">{platOf(r.account)} · TK: {r.account}</small>}</td>}
                     {show.adset && <td className="name">{r.adset || <em>chưa rõ</em>}{r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}{r.adsetStatus && r.adsetStatus !== 'ACTIVE' ? ' · tắt' : ''}</small>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
                     {show.product && <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>}
-                    <td data-label="Chi tiêu" className="num">{money(r.spend)}</td>
+                    <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && <button className="edit-be" title="Sửa % nhân chi tiêu của tài khoản" onClick={() => editSpend([r])}>✎</button>}</td>
                     <td data-label="Số lead" className="num">{money(r.leads)}</td>
                     <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
-                    <td data-label="Hòa vốn" className="num">{money(r.breakeven)}</td>
+                    <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}>✎</button>}</td>
                     <td data-label="Lãi/lead" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>
                     <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}</td>
                     <td data-label="Cập nhật lúc">{stamp(syncByName[r.account])}</td>
@@ -324,6 +357,8 @@ export default function Report({ me, reload }) {
               <span className={sel.known ? tone(sel.profit) : ''}>Lợi nhuận <b>{sel.known ? signed(sel.profit) : '—'}</b></span>
               <div className="pick-actions">
                 {chosen.length < sorted.length && <button onClick={() => setPicked(new Set(sorted.map(keyOf)))}>Chọn cả {sorted.length} dòng</button>}
+                <button onClick={() => editSpend(chosen)}>Sửa % chi tiêu</button>
+                <button onClick={() => editBreakeven(chosen.map((r) => r.product))}>Sửa hòa vốn</button>
                 <button onClick={copyPicked}>Sao chép</button>
                 <button onClick={csvPicked}>Tải CSV</button>
                 <button onClick={() => setPicked(new Set())}>Bỏ chọn</button>

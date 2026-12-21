@@ -270,6 +270,7 @@ function accountFields(body = {}) {
   return {
     name: text(body.name),
     spendFactor,
+    ...(text(body.platform) && { platform: text(body.platform).toLowerCase() }),
     ...(text(body.leadAction) && { leadAction: text(body.leadAction) }),
   };
 }
@@ -299,6 +300,16 @@ router.post('/accounts', async (req, res) => {
   res.status(201).json(await existing.save());
 });
 
+// Đổi hệ số chi tiêu (x%) cho nhiều tài khoản một lúc, bất kể nền tảng nào.
+router.patch('/accounts', async (req, res) => {
+  const spendFactor = Number(req.body?.spendFactor);
+  if (!(spendFactor > 0)) throw fail(400, 'Hệ số chi tiêu phải lớn hơn 0');
+  const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).filter(isId);
+  if (!ids.length) throw fail(400, 'Chưa chọn tài khoản');
+  const done = await AdAccount.updateMany({ _id: { $in: ids }, owner: req.user._id }, { spendFactor });
+  res.json({ ok: true, updated: done.modifiedCount });
+});
+
 router.put('/accounts/:id', async (req, res) => {
   const account = isId(req.params.id) && (await AdAccount.findOneAndUpdate(
     { _id: req.params.id, owner: req.user._id }, accountFields(req.body), { returnDocument: 'after' }));
@@ -325,7 +336,7 @@ router.put('/products', async (req, res) => {
   const breakeven = Number(req.body?.breakeven);
   if (!code || !(breakeven > 0)) throw fail(400, 'Nhập mã sản phẩm và giá hòa vốn');
   res.json(await Product.findOneAndUpdate(
-    { owner: req.user._id, code }, { breakeven, name: text(req.body?.name) }, { upsert: true, returnDocument: 'after' }));
+    { owner: req.user._id, code }, { breakeven, ...(req.body?.name === undefined ? {} : { name: text(req.body.name) }) }, { upsert: true, returnDocument: 'after' }));
 });
 
 router.delete('/products/:id', async (req, res) => {
