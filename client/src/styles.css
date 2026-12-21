@@ -707,3 +707,7 @@ table.daily .c2 { left: 96px; min-width: 96px; box-shadow: 2px 0 0 #e5e8ee; }
 table.daily thead .c1, table.daily thead .c2 { z-index: 3; }
 table.daily .sk0 { background: #eef5ff; } table.daily .sk1 { background: #effaf1; } table.daily .sk2 { background: #fff7e8; }
 table.daily .sk3 { background: #fdf0f6; } table.daily .sk4 { background: #eefafa; } table.daily .sk5 { background: #f5f1ff; }
+
+/* Tiêu đề bảng chi tiêu hàng ngày to hơn */
+table.daily thead th { font-size: 15px; font-weight: 700; padding: 12px 10px; text-transform: none; letter-spacing: 0; color: #1f2937; }
+table.daily thead th.grp { font-size: 18px; }
