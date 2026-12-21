@@ -27,7 +27,8 @@ function reportParams(source) {
   if (!isGroup(group)) throw fail(400, 'Kiểu gộp không hợp lệ');
   // Một hoặc nhiều tài khoản, cách nhau bằng dấu phẩy.
   const accountId = text(source.accountId).split(',').map((x) => x.trim()).filter(isId).join(',');
-  return { from, to, group, accountId };
+  const list = (v) => text(v).split(',').map((x) => x.trim()).filter(Boolean).slice(0, 200).join(',');
+  return { from, to, group, accountId, product: list(source.product), adset: list(source.adset) };
 }
 
 export const router = express.Router();

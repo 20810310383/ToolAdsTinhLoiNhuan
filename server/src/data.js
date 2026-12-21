@@ -21,39 +21,63 @@ async function orderLeadsFor(ownerId, from, to, accountIds) {
   return loadOrderLeads(ownerId, from, to, (id) => map.get(id) || '');
 }
 
-export async function loadReport({ from, to, group, ownerId, accountId }) {
+export async function loadReport({ from, to, group, ownerId, accountId, product = '', adset = '' }) {
   if (!ownerId) throw new Error('Thiếu người dùng');
   const accounts = (await AdAccount.find({ owner: ownerId }).lean())
     .filter((a) => inAccounts(accountId, a));
   const byId = new Map(accounts.map((a) => [String(a._id), a]));
   const ids = accounts.map((a) => a._id);
 
-  const [stats, campaigns, products] = await Promise.all([
-    DailyStat.find({ account: { $in: ids }, date: { $gte: from, $lte: to } }).lean(),
+  const byAdset = group === 'adset' || group === 'adsetAll' || !!adset;
+  const [stats, campaigns, products, adsetDocs] = await Promise.all([
+    byAdset
+      ? AdsetStat.find({ account: { $in: ids }, date: { $gte: from, $lte: to } }).lean()
+      : DailyStat.find({ account: { $in: ids }, date: { $gte: from, $lte: to } }).lean(),
     Campaign.find({ account: { $in: ids } }).lean(),
     Product.find({ owner: ownerId }).lean(),
+    Adset.find({ account: { $in: ids } }, 'account adsetId campaignId name').lean(),
   ]);
+  const adsetName = new Map(adsetDocs.map((a) => [`${a.account}:${a.adsetId}`, a.name]));
   const campaignById = new Map(campaigns.map((c) => [c.campaignId, c]));
   const breakeven = new Map(products.map((p) => [p.code, p.breakeven]));
   const codes = [...breakeven.keys()];
   const ol = await orderLeadsFor(ownerId, from, to, ids);
 
-  const facts = stats.map((s) => {
+  const all = stats.map((s) => {
     const account = byId.get(String(s.account));
     const campaign = campaignById.get(s.campaignId);
     const code = campaign?.productCode || detectProduct(campaign?.name ?? '', codes);
+    const ownLeads = ol?.owns(account);
     return {
       date: s.date,
       campaignId: s.campaignId,
       campaignName: campaign?.name || s.campaignId,
+      adsetId: s.adsetId || '',
+      adsetName: s.adsetId ? adsetName.get(`${s.account}:${s.adsetId}`) || s.adsetId : '',
       account: account.name,
       productCode: code,
       breakeven: breakeven.get(code) ?? null,
       spend: s.spend * account.spendFactor,
-      leads: ol?.owns(account) ? ol.campaign(account, s.date, s.campaignId) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0,
+      leads: byAdset
+        ? (ownLeads ? ol.adset(account, s.date, s.adsetId) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0)
+        : (ownLeads ? ol.campaign(account, s.date, s.campaignId) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0),
     };
   });
-  return buildReport(facts, group);
+  // Danh sách cho bộ lọc: lấy trước khi lọc để chọn xong vẫn còn thấy các mục khác.
+  const options = {
+    products: [...new Set(all.map((f) => f.productCode).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi')),
+    adsets: byAdset
+      ? [...new Map(all.filter((f) => f.adsetId).map((f) => [f.adsetId, { id: f.adsetId, name: f.adsetName, product: f.productCode }])).values()]
+        .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+      : adsetDocs.map((a) => {
+        const c = campaignById.get(a.campaignId);
+        return { id: a.adsetId, name: a.name || a.adsetId, product: c?.productCode || detectProduct(c?.name ?? '', codes) };
+      }).sort((a, b) => a.name.localeCompare(b.name, 'vi')),
+  };
+  const wantProducts = String(product).split(',').filter(Boolean);
+  const wantAdsets = String(adset).split(',').filter(Boolean);
+  const facts = all.filter((f) => (!wantProducts.length || wantProducts.includes(f.productCode)) && (!wantAdsets.length || wantAdsets.includes(f.adsetId)));
+  return { ...buildReport(facts, group), options };
 }
 
 export async function loadAdvisorSettings(ownerId) {

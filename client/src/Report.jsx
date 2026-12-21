@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, copyText, day, money } from './api.js';
 
-const GROUPS = [['daily', 'Ngày + chiến dịch'], ['campaign', 'Chiến dịch'], ['product', 'Sản phẩm'], ['day', 'Ngày']];
+const GROUPS = [['adset', 'Ngày + nhóm QC'], ['adsetAll', 'Nhóm QC'], ['daily', 'Ngày + chiến dịch'], ['campaign', 'Chiến dịch'], ['product', 'Sản phẩm'], ['day', 'Ngày']];
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
 
 const tone = (n) => (n === null ? '' : n >= 0 ? 'gain' : 'loss');
@@ -17,7 +17,7 @@ function stamp(value) {
 }
 
 export default function Report({ me, reload }) {
-  const [filter, setFilter] = useState({ from: day(), to: day(), group: 'daily', accountId: '' });
+  const [filter, setFilter] = useState({ from: day(), to: day(), group: 'adset', accountId: '', product: '', adset: '' });
   const [accounts, setAccounts] = useState([]);
   const pickedAcc = filter.accountId ? filter.accountId.split(',') : [];
   const [data, setData] = useState(null);
@@ -86,7 +86,12 @@ export default function Report({ me, reload }) {
   });
 
   const { group } = filter;
-  const show = { date: group === 'daily' || group === 'day', campaign: group !== 'day', product: group !== 'day' };
+  const isAdset = group === 'adset' || group === 'adsetAll';
+  const show = { date: group === 'daily' || group === 'day' || group === 'adset', campaign: group !== 'day', adset: isAdset, product: group !== 'day' };
+  const pickedProd = filter.product ? filter.product.split(',') : [];
+  const pickedAdset = filter.adset ? filter.adset.split(',') : [];
+  const optProducts = data?.options?.products || [];
+  const optAdsets = (data?.options?.adsets || []).filter((a) => !pickedProd.length || pickedProd.includes(a.product));
   const lastSync = accounts.map((a) => a.lastSyncAt).filter(Boolean).sort().at(-1);
   const syncByName = Object.fromEntries(accounts.map((a) => [a.name, a.lastSyncAt]));
   const [now, setNow] = useState(Date.now());
@@ -111,7 +116,7 @@ export default function Report({ me, reload }) {
       return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'vi', { numeric: true })) * k;
     });
   }, [data, sort, accounts]); // eslint-disable-line react-hooks/exhaustive-deps
-  const keyOf = (r) => `${r.date}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
+  const keyOf = (r) => `${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
   const pageRows = sorted.slice((curPage - 1) * size, curPage * size);
   const chosen = sorted.filter((r) => picked.has(keyOf(r)));
   const pageAll = pageRows.length > 0 && pageRows.every((r) => picked.has(keyOf(r)));
@@ -120,7 +125,7 @@ export default function Report({ me, reload }) {
   const togglePage = () => setPicked((p) => { const n = new Set(p); pageRows.forEach((r) => (pageAll ? n.delete(keyOf(r)) : n.add(keyOf(r)))); return n; });
   const sel = chosen.reduce((s, r) => ({ spend: s.spend + (r.spend || 0), leads: s.leads + (r.leads || 0), profit: s.profit + (r.profit || 0), known: s.known + (r.profit === null ? 0 : 1) }), { spend: 0, leads: 0, profit: 0, known: 0 });
   const cols = [
-    show.date && ['Ngày', (r) => viDate(r.date)], show.campaign && ['Chiến dịch', (r) => r.campaign], ['Tk fb ads', (r) => r.account],
+    show.date && ['Ngày', (r) => viDate(r.date)], show.campaign && ['Chiến dịch', (r) => r.campaign], show.campaign && ['Tk fb ads', (r) => r.account], show.adset && ['Nhóm quảng cáo', (r) => r.adset],
     show.product && ['Mã SP', (r) => r.product || ''], ['Chi tiêu', (r) => r.spend], ['Số lead', (r) => r.leads], ['Giá số', (r) => r.costPerLead],
     ['Hòa vốn', (r) => r.breakeven], ['Lãi/lead', (r) => r.profitPerLead], ['Tổng lợi nhuận', (r) => r.profit],
   ].filter(Boolean);
@@ -174,6 +179,28 @@ export default function Report({ me, reload }) {
             </div>
           </details>
         </div>
+        <div className="field">Mã SP
+          <details className="multi">
+            <summary>{pickedProd.length === 0 ? 'Tất cả' : pickedProd.length === 1 ? pickedProd[0] : `${pickedProd.length} mã`}</summary>
+            <div className="multi-list">
+              <label><input type="checkbox" checked={pickedProd.length === 0} onChange={() => set({ product: '', adset: '' })} /> Tất cả</label>
+              {optProducts.map((p) => (
+                <label key={p}><input type="checkbox" checked={pickedProd.includes(p)} onChange={() => set({ adset: '', product: (pickedProd.includes(p) ? pickedProd.filter((x) => x !== p) : [...pickedProd, p]).join(',') })} /> {p}</label>
+              ))}
+            </div>
+          </details>
+        </div>
+        <div className="field">Nhóm QC
+          <details className="multi">
+            <summary>{pickedAdset.length === 0 ? 'Tất cả' : pickedAdset.length === 1 ? (optAdsets.find((a) => a.id === pickedAdset[0])?.name || '1 nhóm') : `${pickedAdset.length} nhóm`}</summary>
+            <div className="multi-list">
+              <label><input type="checkbox" checked={pickedAdset.length === 0} onChange={() => set({ adset: '' })} /> Tất cả</label>
+              {optAdsets.map((a) => (
+                <label key={a.id}><input type="checkbox" checked={pickedAdset.includes(a.id)} onChange={() => set({ adset: (pickedAdset.includes(a.id) ? pickedAdset.filter((x) => x !== a.id) : [...pickedAdset, a.id]).join(',') })} /> {a.name}</label>
+              ))}
+            </div>
+          </details>
+        </div>
         <div className="actions">
           <button className="primary" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Đang lấy…' : 'Lấy số mới'}</button>
           {me.sheet && (
@@ -223,7 +250,7 @@ export default function Report({ me, reload }) {
                   <th className="pick"><input type="checkbox" aria-label="Chọn cả trang" checked={pageAll} ref={(el) => { if (el) el.indeterminate = pageSome && !pageAll; }} onChange={togglePage} /></th>
                   {show.date && <Th k="date" text>Ngày</Th>}
                   {show.campaign && <Th k="campaign" text>Chiến dịch</Th>}
-                  <Th k="account" text>Tk fb ads</Th>
+                  {show.adset && <Th k="adset" text>Nhóm quảng cáo</Th>}
                   {show.product && <Th k="product" text>Mã SP</Th>}
                   <Th k="spend" num>Chi tiêu</Th><Th k="leads" num>Số lead</Th><Th k="costPerLead" num>Giá số</Th>
                   <Th k="breakeven" num>Hòa vốn</Th><Th k="profitPerLead" num>Lãi/lead</Th><Th k="profit" num>Tổng lợi nhuận</Th>
@@ -235,8 +262,8 @@ export default function Report({ me, reload }) {
                   <tr key={keyOf(r)} className={picked.has(keyOf(r)) ? 'picked' : ''}>
                     <td className="pick" data-label="Chọn"><input type="checkbox" aria-label="Chọn dòng" checked={picked.has(keyOf(r))} onChange={() => toggle(r)} /></td>
                     {show.date && <td data-label="Ngày">{viDate(r.date)}</td>}
-                    {show.campaign && <td className="name">{r.campaign}{r.campaignId && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r.campaignId, 'ID chiến dịch')}>ID: {r.campaignId}</small>}</td>}
-                    <td data-label="Tk fb ads">{r.account}</td>
+                    {show.campaign && <td className="name">{r.campaign}{r.campaignId && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r.campaignId, 'ID chiến dịch')}>ID: {r.campaignId}</small>}{r.account && <small className="ids">TK: {r.account}</small>}</td>}
+                    {show.adset && <td className="name">{r.adset || <em>chưa rõ</em>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
                     {show.product && <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>}
                     <td data-label="Chi tiêu" className="num">{money(r.spend)}</td>
                     <td data-label="Số lead" className="num">{money(r.leads)}</td>
@@ -247,12 +274,12 @@ export default function Report({ me, reload }) {
                     <td data-label="Cập nhật lúc">{stamp(syncByName[r.account])}</td>
                   </tr>
                 ))}
-                {!data.rows.length && <tr><td colSpan="12" className="empty">Chưa có số trong khoảng này. Bấm "Lấy số mới".</td></tr>}
+                {!data.rows.length && <tr><td colSpan="13" className="empty">Chưa có số trong khoảng này. Bấm "Lấy số mới".</td></tr>}
               </tbody>
               {data.rows.length > 0 && (
                 <tfoot>
                   <tr>
-                    <td className="name" colSpan={2 + show.date + show.campaign + show.product}>TỔNG</td>
+                    <td className="name" colSpan={1 + show.date + show.campaign + show.adset + show.product}>TỔNG</td>
                     <td data-label="Chi tiêu" className="num">{money(t.spend)}</td>
                     <td data-label="Số lead" className="num">{money(t.leads)}</td>
                     <td data-label="Giá số" className="num">{money(t.costPerLead)}</td>

@@ -16,6 +16,8 @@ const GROUPS = {
   campaign: (f) => f.campaignId,
   product: (f) => f.productCode || `?${f.campaignId}`,
   day: (f) => f.date,
+  adset: (f) => `${f.date}|${f.adsetId}`,
+  adsetAll: (f) => f.adsetId,
 };
 
 export const isGroup = (g) => Object.hasOwn(GROUPS, g);
@@ -28,6 +30,8 @@ function finish(row) {
     date: row.date,
     campaign: row.campaign,
     campaignId: row.campaignId,
+    adsetId: row.adsetId,
+    adset: row.adset,
     account: [...row.accounts].join(', '),
     product: row.product,
     spend,
@@ -43,7 +47,7 @@ function finish(row) {
 
 function newRow() {
   return {
-    date: '', campaign: '', campaignId: '', product: '', breakeven: null,
+    date: '', campaign: '', campaignId: '', adsetId: '', adset: '', product: '', breakeven: null,
     accounts: new Set(), products: new Set(),
     spend: 0, leads: 0, count: 0, known: 0, knownSpend: 0, knownLeads: 0, breakevenSum: 0,
   };
@@ -75,10 +79,14 @@ export function buildReport(facts, group = 'daily') {
     let row = groups.get(key);
     if (!row) {
       row = newRow();
-      if (group === 'daily' || group === 'day') row.date = f.date;
-      if (group === 'daily' || group === 'campaign') {
+      if (group === 'daily' || group === 'day' || group === 'adset') row.date = f.date;
+      if (group === 'daily' || group === 'campaign' || group === 'adset' || group === 'adsetAll') {
         row.campaign = f.campaignName;
         row.campaignId = f.campaignId;
+      }
+      if (group === 'adset' || group === 'adsetAll') {
+        row.adsetId = f.adsetId;
+        row.adset = f.adsetName;
       }
       if (group !== 'day') {
         row.product = f.productCode;
