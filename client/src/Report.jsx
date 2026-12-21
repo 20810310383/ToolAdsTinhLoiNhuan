@@ -188,16 +188,15 @@ export default function Report({ me, reload }) {
   }
   function editProfitPct(rows) {
     const keys = [...new Set(rows.map(ek))];
-    const cur = new Set(rows.map((r) => adj(kOf(r))));
-    const v = window.prompt(`TỔNG LỢI NHUẬN của ${keys.length} nhóm QC/chiến dịch\nCộng thêm bao nhiêu % vào lợi nhuận?\n\n• Nhập 10  → lợi nhuận ×1,1 (cộng thêm 10%)\n• Nhập -10 → lợi nhuận ×0,9 (giảm 10%)\n• Nhập 0   → giữ nguyên\n\nChỉ áp dụng khi lợi nhuận DƯƠNG; dòng đang lỗ (âm) luôn giữ nguyên 100%.\nChỉ đổi cách hiển thị trong bảng này (lưu trên trình duyệt), không ảnh hưởng Google Sheet/Telegram.`, cur.size === 1 ? [...cur][0] : '0');
+    const cur = new Set(rows.map((r) => Math.round(kOf(r) * 10000) / 100));
+    const v = window.prompt(`TỔNG LỢI NHUẬN của ${keys.length} nhóm QC/chiến dịch\nChỉ lấy bao nhiêu % tổng lợi nhuận?\n\n• Nhập 80  → lấy 80% (lợi nhuận 100.000 hiển thị 80.000)\n• Nhập 100 → lấy đủ, giữ nguyên\n• Nhập 120 → lấy 120%\n\nChỉ áp dụng khi lợi nhuận DƯƠNG; dòng đang lỗ (âm) luôn giữ nguyên.\nChỉ đổi cách hiển thị trong bảng này (lưu trên trình duyệt), không ảnh hưởng Google Sheet/Telegram.`, cur.size === 1 ? [...cur][0] : '100');
     if (v === null) return;
-    const a = parseAdj(v);
-    if (a === null) { setMessage('Nhập số % cộng thêm (VD 10, -10, 0). Không được nhỏ hơn hoặc bằng -100.'); return; }
-    const n = Math.round((100 + a) * 100) / 100;
+    const n = Number(String(v).replace(',', '.').replace(/[%\s]/g, ''));
+    if (!(n > 0)) { setMessage('Nhập số % lớn hơn 0 (VD 80, 100).'); return; }
     const next = { ...pcts };
     for (const k of keys) { if (n === 100) delete next[k]; else next[k] = n; }
     setPcts(next); localStorage.setItem('profitPcts', JSON.stringify(next));
-    setMessage(`Đã đặt tổng lợi nhuận ${a > 0 ? '+' : ''}${a}% cho ${keys.length} dòng.`);
+    setMessage(`Đã đặt tổng lợi nhuận lấy ${n}% cho ${keys.length} dòng.`);
   }
   const grid = () => [cols.map(([h]) => h), ...chosen.map((r) => cols.map(([, f]) => { const v = f(r); return v === null || v === undefined ? '' : v; }))];
   async function copyPicked() {
@@ -340,7 +339,7 @@ export default function Report({ me, reload }) {
                     <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
                     <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}>✎</button>}</td>
                     <td data-label="Lãi/lead" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>
-                    <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}<button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}>✎</button><small className="pc" title="% cộng thêm chỉ áp dụng khi lợi nhuận dương, lỗ giữ nguyên">{r.profit < 0 ? 'lỗ: giữ nguyên' : adjText(r.profitPct / 100)}</small></td>
+                    <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}<button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}>✎</button><small className="pc" title="Chỉ lấy % này của lợi nhuận khi dương, lỗ giữ nguyên">{r.profit < 0 ? 'lỗ: giữ nguyên' : Math.round(r.profitPct * 100) / 100 + '%'}</small></td>
                     <td data-label="Cập nhật lúc">{stamp(syncByName[r.account])}</td>
                   </tr>
                 ))}
