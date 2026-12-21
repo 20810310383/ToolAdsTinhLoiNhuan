@@ -688,3 +688,8 @@ table.daily tr.total td { font-weight: 700; border-top: 2px solid #d5dae3; }
 .filters .quick button { min-height: 48px; font-size: 15px; padding: 8px 16px; }
 .filters .multi > summary { font-size: 16px; }
 .filters .multi-list label { font-size: 15px; }
+
+/* Ô sửa được trong bảng chi tiêu hàng ngày */
+table.daily input.dcell { width: 100%; min-width: 70px; min-height: 30px; padding: 2px 6px; border: 1px solid transparent; background: transparent; text-align: right; font-size: 14px; color: inherit; font-weight: inherit; border-radius: 6px; }
+table.daily input.dcell:hover { border-color: #d5dae3; background: #fff; }
+table.daily td.edited input.dcell { border-bottom: 2px solid var(--brand); }
