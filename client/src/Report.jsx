@@ -157,10 +157,10 @@ export default function Report({ me, reload }) {
   const keyOf = (r) => `${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
   const pageRows = sorted.slice((curPage - 1) * size, curPage * size);
   const chosen = sorted.filter((r) => picked.has(keyOf(r)));
-  const pageAll = pageRows.length > 0 && pageRows.every((r) => picked.has(keyOf(r)));
-  const pageSome = pageRows.some((r) => picked.has(keyOf(r)));
+  const pageAll = sorted.length > 0 && sorted.every((r) => picked.has(keyOf(r)));
+  const pageSome = sorted.some((r) => picked.has(keyOf(r)));
   const toggle = (r) => setPicked((p) => { const n = new Set(p); const k = keyOf(r); if (n.has(k)) n.delete(k); else n.add(k); return n; });
-  const togglePage = () => setPicked((p) => { const n = new Set(p); pageRows.forEach((r) => (pageAll ? n.delete(keyOf(r)) : n.add(keyOf(r)))); return n; });
+  const togglePage = () => setPicked((p) => { const n = new Set(p); sorted.forEach((r) => (pageAll ? n.delete(keyOf(r)) : n.add(keyOf(r)))); return n; });
   const sel = chosen.reduce((s, r) => ({ spend: s.spend + (r.spend || 0), leads: s.leads + (r.leads || 0), profit: s.profit + (r.profit || 0), known: s.known + (r.profit === null ? 0 : 1) }), { spend: 0, leads: 0, profit: 0, known: 0 });
   const cols = [
     show.date && ['Ngày', (r) => viDate(r.date)], show.campaign && ['Chiến dịch', (r) => r.campaign], show.campaign && ['Tk fb ads', (r) => r.account], show.adset && ['Nhóm quảng cáo', (r) => r.adset], show.adset && ['Ngân sách nhóm', (r) => r.adsetBudget || ''],
@@ -326,7 +326,7 @@ export default function Report({ me, reload }) {
             <table>
               <thead>
                 <tr>
-                  <th className="pick"><input type="checkbox" aria-label="Chọn cả trang" checked={pageAll} ref={(el) => { if (el) el.indeterminate = pageSome && !pageAll; }} onChange={togglePage} /></th>
+                  <th className="pick"><input type="checkbox" aria-label="Chọn tất cả các trang" checked={pageAll} ref={(el) => { if (el) el.indeterminate = pageSome && !pageAll; }} onChange={togglePage} /></th>
                   {show.date && <Th k="date" text>Ngày</Th>}
                   {show.campaign && <Th k="campaign" text>Chiến dịch</Th>}
                   {show.adset && <Th k="adset" text>Nhóm quảng cáo</Th>}
