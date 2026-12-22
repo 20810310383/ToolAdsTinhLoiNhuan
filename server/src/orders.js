@@ -126,9 +126,26 @@ export function phoneKey(p) {
 
 /** Đơn đặt lại cùng SĐT + cùng SKU trong vòng bấy nhiêu ngày thì bị coi là trùng (chỉ tính đơn sớm nhất). */
 export const DEDUPE_DAYS = 2;
+// Nhìn lùi xa hơn from để chuỗi đơn cách nhau <= 2 ngày xác định đúng đơn mốc (nếu chỉ lùi 2 ngày, đơn đầu kỳ bị lấy làm mốc sai => lead đầu kỳ bị đếm thiếu).
+export const DEDUPE_LOOKBACK = 30;
+
+/**
+ * Lấy SKU từ link trang đích, vd domain/nvq1giayk343fb: nvq1 = chủ web, giayk343 = SKU, fb = nền tảng (gg, zl...).
+ * Lấy cụm chữ+số cuối cùng của đoạn đường dẫn cuối (bỏ chữ nền tảng ở đuôi, bỏ tiền tố chủ web).
+ */
+export function skuFromUrl(url) {
+  const path = String(url || '').split(/[?#]/)[0].replace(/\/+$/, '');
+  const seg = (path.split('/').pop() || '').trim().toLowerCase();
+  if (!seg || seg.includes('.')) return '';
+  const m = seg.match(/[a-z]+\d+/g);
+  return m ? m.at(-1) : '';
+}
+
+// Khóa SKU của đơn: SKU > tên sản phẩm > SKU lấy từ link trang đích.
+export const skuKey = (o) => String(o.sku || o.product || skuFromUrl(o.landingUrl) || '').trim().toLowerCase();
 
 // Khóa 1 lead: cùng SĐT + cùng SKU là 1; khác SKU là lead khác.
-export const leadKey = (phone, sku, product) => phoneKey(phone) + '|' + String(sku || product || '').trim().toLowerCase();
+export const leadKey = (phone, sku, product, landingUrl) => phoneKey(phone) + '|' + skuKey({ sku, product, landingUrl });
 
 const dayNum = (d) => Math.round(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86400000);
 
@@ -142,7 +159,7 @@ export function findDuplicates(orders, days = DEDUPE_DAYS) {
   for (const o of orders) {
     const phone = phoneKey(o.phone);
     if (!phone) continue;
-    const sku = String(o.sku || o.product || '').trim().toLowerCase();
+    const sku = skuKey(o);
     const k = `${o.owner}|${phone}|${sku}`;
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(o);
@@ -153,7 +170,7 @@ export function findDuplicates(orders, days = DEDUPE_DAYS) {
     let cur = null;
     for (const o of list) {
       if (cur && dayNum(o.date) - dayNum(cur.kept.date) <= days) { cur.dups.push(o); continue; }
-      cur = { phone: phoneKey(o.phone), sku: o.sku || o.product || '', kept: o, dups: [] };
+      cur = { phone: phoneKey(o.phone), sku: o.sku || o.product || skuFromUrl(o.landingUrl) || '', kept: o, dups: [] };
       out.push(cur);
     }
   }
@@ -165,8 +182,8 @@ export async function duplicateIds(ownerIds, from, to) {
   const users = await User.find({ _id: { $in: ownerIds }, dedupeOrders: true }, '_id').lean();
   if (!users.length) return [];
   const orders = await Order.find(
-    { owner: { $in: users.map((u) => u._id) }, date: { $gte: addDays(from, -DEDUPE_DAYS), $lte: to }, phone: { $gt: '' } },
-    'owner time date phone sku product',
+    { owner: { $in: users.map((u) => u._id) }, date: { $gte: addDays(from, -DEDUPE_LOOKBACK), $lte: to }, phone: { $gt: '' } },
+    'owner time date phone sku product landingUrl',
   ).lean();
   return findDuplicates(orders).flatMap((g) => g.dups.map((o) => o._id));
 }
@@ -180,7 +197,7 @@ export async function loadOrderLeadHours(ownerIds, from, to, campaignOfAdset = (
   const rows = await Order.aggregate([
     { $match: { owner: { $in: ownerIds }, date: { $gte: from, $lte: to }, ...(skip.length ? { _id: { $nin: skip } } : {}) } },
     { $group: {
-      _id: { owner: '$owner', date: '$date', adsetId: '$adsetId', campaignId: '$campaignId', phone: '$phone', sku: '$sku', product: '$product', id: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$phone', ''] } }, 0] }, null, '$_id'] } },
+      _id: { owner: '$owner', date: '$date', adsetId: '$adsetId', campaignId: '$campaignId', phone: '$phone', sku: '$sku', product: '$product', landingUrl: '$landingUrl', id: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$phone', ''] } }, 0] }, null, '$_id'] } },
       h: { $min: { $hour: { date: '$time', timezone: 'Asia/Ho_Chi_Minh' } } },
     } },
   ]);
@@ -192,8 +209,8 @@ export async function loadOrderLeadHours(ownerIds, from, to, campaignOfAdset = (
     if (!m.has(who) || h < m.get(who)) m.set(who, h);
   };
   for (const r of rows) {
-    const { owner, date, adsetId, campaignId, phone, sku, product, id } = r._id;
-    const who = phoneKey(phone) ? leadKey(phone, sku, product) : String(id);
+    const { owner, date, adsetId, campaignId, phone, sku, product, landingUrl, id } = r._id;
+    const who = phoneKey(phone) ? leadKey(phone, sku, product, landingUrl) : String(id);
     if (adsetId) add(byAdset, `${owner}|${date}|${adsetId}`, who, r.h);
     const camp = campaignId || (adsetId ? campaignOfAdset(adsetId) : '');
     if (camp) add(byCampaign, `${owner}|${date}|${camp}`, who, r.h);
@@ -222,7 +239,7 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
   const skip = await duplicateIds(ids, from, to);
   const rows = await Order.aggregate([
     { $match: { owner: { $in: ids }, date: { $gte: from, $lte: to }, ...(skip.length ? { _id: { $nin: skip } } : {}) } },
-    { $group: { _id: { owner: '$owner', date: '$date', adsetId: '$adsetId', campaignId: '$campaignId', phone: '$phone', sku: '$sku', product: '$product', id: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$phone', ''] } }, 0] }, null, '$_id'] } }, n: { $sum: 1 } } },
+    { $group: { _id: { owner: '$owner', date: '$date', adsetId: '$adsetId', campaignId: '$campaignId', phone: '$phone', sku: '$sku', product: '$product', landingUrl: '$landingUrl', id: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$phone', ''] } }, 0] }, null, '$_id'] } }, n: { $sum: 1 } } },
   ]);
   const own = new Set(users.map((u) => String(u._id)));
   const byAdset = new Map();
@@ -230,8 +247,8 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
   const lost = new Set();
   const add = (map, key, who) => { if (!map.has(key)) map.set(key, new Set()); map.get(key).add(who); };
   for (const r of rows) {
-    const { owner, date, adsetId, campaignId, phone, sku, product, id } = r._id;
-    const who = phoneKey(phone) ? leadKey(phone, sku, product) : String(id);
+    const { owner, date, adsetId, campaignId, phone, sku, product, landingUrl, id } = r._id;
+    const who = phoneKey(phone) ? leadKey(phone, sku, product, landingUrl) : String(id);
     if (adsetId) add(byAdset, `${owner}|${date}|${adsetId}`, who);
     const camp = campaignId || (adsetId ? campaignOfAdset(adsetId) : '');
     if (camp) add(byCampaign, `${owner}|${date}|${camp}`, who);

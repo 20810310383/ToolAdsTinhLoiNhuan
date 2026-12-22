@@ -84,3 +84,18 @@ test('leadKey: khác SKU là lead khác, cùng SKU dù khác định dạng SĐT
   assert.notEqual(leadKey('0900000001', 'A'), leadKey('0900000001', 'B'));
   assert.equal(leadKey('+84900000001', 'a '), leadKey('0900000001', 'A'));
 });
+
+import { skuFromUrl } from '../src/orders.js';
+test('skuFromUrl: lấy SKU giữa tiền tố chủ web và hậu tố nền tảng', () => {
+  assert.equal(skuFromUrl('https://shop.vn/nvq1giayk343fb'), 'giayk343');
+  assert.equal(skuFromUrl('https://shop.vn/nvq1giayk343gg?x=1'), 'giayk343');
+  assert.equal(skuFromUrl('https://shop.vn/giayk343/'), 'giayk343');
+  assert.equal(skuFromUrl('https://shop.vn/'), '');
+  assert.equal(skuFromUrl(''), '');
+});
+test('lọc trùng: đơn không SKU thì phân biệt theo link trang đích', () => {
+  const o = (id, url) => ({ _id: id, owner: 'u', phone: '0900000009', landingUrl: url, date: '2026-12-20', time: new Date(`2026-12-20T0${id}:00:00+07:00`) });
+  const g = _fd([o(1, 'https://s.vn/nvq1giayk343fb'), o(2, 'https://s.vn/nvq1giayk226fb'), o(3, 'https://s.vn/nvq1giayk343gg')]);
+  assert.equal(g.length, 1);
+  assert.deepEqual(g[0].dups.map((x) => x._id), [3]);
+});

@@ -7,7 +7,7 @@ import { normalizeSettings } from './advisor.js';
 import { loadAdvisor, loadAdvisorSettings, loadReport, loadTrend, loadTrendGrid, loadCare, loadPriceSheet } from './data.js';
 import { addDays, isDate, today } from './dates.js';
 import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, Order, Product, ReportOverride, User } from './models.js';
-import { DEDUPE_DAYS, findDuplicates, newOrderKey, normalizeOrder, withCode } from './orders.js';
+import { DEDUPE_DAYS, DEDUPE_LOOKBACK, findDuplicates, newOrderKey, normalizeOrder, withCode } from './orders.js';
 import { detectProduct, isGroup } from './report.js';
 import { decrypt, encrypt } from './secret.js';
 import { accessToken, authUrl, cleanCustomerId, exchangeCode, fetchGoogleAccounts, isCustomerId } from './google.js';
@@ -494,8 +494,8 @@ router.get('/orders/duplicates', async (req, res) => {
   const to = text(req.query.to) || from;
   if (!isDate(from) || !isDate(to)) throw fail(400, 'Ngày không hợp lệ');
   const orders = await Order.find(
-    { owner: req.user._id, date: { $gte: addDays(from, -DEDUPE_DAYS), $lte: to }, phone: { $gt: '' } },
-    'owner time date phone name sku product color size qty total orderCode adsetId campaignName',
+    { owner: req.user._id, date: { $gte: addDays(from, -DEDUPE_LOOKBACK), $lte: to }, phone: { $gt: '' } },
+    'owner time date phone name sku product landingUrl color size qty total orderCode adsetId campaignName',
   ).lean();
   const groups = findDuplicates(orders)
     .map((g) => ({ ...g, dups: g.dups.filter((o) => o.date >= from) }))
@@ -526,8 +526,8 @@ router.get('/orders', async (req, res) => {
   if (items.length) { // đánh dấu đơn trùng (cùng SĐT + SKU trong 2 ngày) để bảng hiện nhãn
     const dates = items.map((o) => o.date).sort();
     const pool = await Order.find(
-      { owner: req.user._id, date: { $gte: addDays(dates[0], -DEDUPE_DAYS), $lte: dates.at(-1) }, phone: { $gt: '' } },
-      'owner time date phone sku product',
+      { owner: req.user._id, date: { $gte: addDays(dates[0], -DEDUPE_LOOKBACK), $lte: dates.at(-1) }, phone: { $gt: '' } },
+      'owner time date phone sku product landingUrl',
     ).lean();
     const dup = new Map(findDuplicates(pool).flatMap((g) => g.dups.map((o) => [String(o._id), g.kept.time])));
     for (const o of items) if (dup.has(String(o._id))) { o.dup = true; o.dupOf = dup.get(String(o._id)); }
