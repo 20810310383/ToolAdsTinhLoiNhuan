@@ -565,8 +565,8 @@ export default function Report({ me, reload, goTo }) {
                   <tr>
                     <td className="name" colSpan={1 + dateCol + show.campaign + show.adset + prodCol + 1}>TỔNG</td>
                     <td data-label="Chi tiêu" className="num">{money(t.spend)}</td>
-                    <td data-label="Số lead" className="num">{money(t.leads + lostList.length)}</td>
-                    <td data-label="Giá số" className="num">{money(t.leads + lostList.length ? t.spend / (t.leads + lostList.length) : null)}</td>
+                    <td data-label="Số lead" className="num">{money(t.leads)}</td>
+                    <td data-label="Giá số" className="num">{money(t.costPerLead)}</td>
                     <td />
                     <td data-label="Lãi/lead" className={`num ${tone(t.profitPerLead)}`}>{signed(t.profitPerLead)}</td>
                     <td data-label="Tổng lợi nhuận" className={`num ${tone(t.profit)}`}>{signed(t.profit)}</td>
