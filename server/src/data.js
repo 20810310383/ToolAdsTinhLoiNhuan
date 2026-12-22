@@ -123,7 +123,7 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
     const { verdict, reasons, flags, ctr, cpm, cpc } = evaluate(base, settings);
     return { ...r, verdict, reasons, flags, ctr, cpm, cpc };
   });
-  return { ...built, settings, options };
+  return { ...built, settings, options, unattributed: ol?.unattributed ?? null, unattributedList: ol?.unattributedList ?? [] };
 }
 
 export async function loadAdvisorSettings(ownerId) {
