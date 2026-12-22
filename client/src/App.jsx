@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, getViewAs, setViewAs } from './api.js';
-import Advisor from './Advisor.jsx';
 import Accounts from './Accounts.jsx';
 import Care from './Care.jsx';
 import Daily from './Daily.jsx';
@@ -23,7 +22,6 @@ const TABS = [
   ['report', 'Báo cáo', Report, false, 'Chi tiêu, lead và lợi nhuận theo ngày, theo chiến dịch.'],
   ['daily', 'Chi tiêu hàng ngày', Daily, false, 'Bảng mỗi ngày một dòng, mỗi mã sản phẩm có chi tiêu, lead, giá số, hòa vốn; đỏ là lỗ, tím là hơi lỗ.'],
   ['orders', 'Đơn hàng', Orders, false, 'Đơn đặt từ web khách đổ về qua API, dùng để tính lead theo ngày và nhóm quảng cáo.'],
-  ['advisor', 'Đề xuất', Advisor, false, 'Chiến dịch nào nên tắt, giữ hay nuôi, dựa trên CTR, CPM, tần suất và lãi lỗ.'],
   ['trend', 'Giá số', PriceTrend, false, 'Biểu đồ biến động giá số theo giờ trong ngày, so với mức hòa vốn.'],
   ['grid', 'Giá số theo giờ', PriceGrid, false, 'Bảng giá số từng giờ 00h-23h theo ngày, tài khoản và mã sản phẩm, tô màu so với hòa vốn.'],
   ['care', 'Care ads', Care, false, 'Bảng chi tiêu, lead, giá số và lợi nhuận theo nhân viên và mã sản phẩm, tự cập nhật 2 phút một lần.'],
@@ -37,7 +35,7 @@ const TABS = [
 ];
 
 // Các trang có số lead: đổi nguồn lead ở đây thì cả trang tải lại.
-const LEAD_PAGES = ['report', 'daily', 'advisor', 'trend', 'care', 'pricesheet'];
+const LEAD_PAGES = ['report', 'daily', 'trend', 'care', 'pricesheet'];
 
 function Login({ onDone }) {
   const [error, setError] = useState('');
@@ -167,8 +165,8 @@ export default function App() {
           {LEAD_PAGES.includes(current) && (
             <label className="lead-pick">Số lead lấy từ
               <select value={me.leadSource || 'meta'} title="Nguồn tính số lead cho các trang báo cáo" onChange={async (e) => { try { await api('/me/lead-source', { method: 'PUT', body: { leadSource: e.target.value } }); await load(); } catch (err) { alert(err.message); } }}>
-                <option value="meta">Meta (số Meta trả về)</option>
-                <option value="orders">Đơn hàng (đếm từ đơn, khuyến nghị)</option>
+                <option value="meta">Lead Meta trả về</option>
+                <option value="orders">Lead trang tính</option>
               </select>
             </label>
           )}

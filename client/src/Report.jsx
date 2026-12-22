@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Tooltip } from 'antd';
 import { api, copyText, day, loadOverride, money, saveOverride } from './api.js';
+import { FLAGS, Settings, VERDICTS } from './Advisor.jsx';
 
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
 
@@ -15,8 +17,18 @@ function stamp(value) {
   return d.toDateString() === new Date().toDateString() ? time : `${time} ${d.toLocaleDateString('vi-VN')}`;
 }
 
+// Tên dài chỉ hiện 1 dòng; rê chuột vào thì hiện đủ tên trong khung xanh lá nhạt.
+function Clamp({ text }) {
+  return (
+    <Tooltip title={text} color="#d9f7be" styles={{ container: { color: '#135200', fontWeight: 500 } }} mouseEnterDelay={0.15}>
+      <span className="clamp1">{text}</span>
+    </Tooltip>
+  );
+}
+
 export default function Report({ me, reload, goTo }) {
-  const [filter, setFilter] = useState({ from: day(), to: day(), group: 'adset', accountId: '', product: '', adset: '' });
+  const [filter, setFilter] = useState({ from: day(), to: day(), group: 'adset', accountId: '', product: '', campaign: '', adset: '' });
+  const [showSettings, setShowSettings] = useState(false);
   const [accounts, setAccounts] = useState([]);
   const pickedAcc = filter.accountId ? filter.accountId.split(',') : [];
   const [raw, setData] = useState(null);
@@ -133,9 +145,11 @@ export default function Report({ me, reload, goTo }) {
   const isAdset = group === 'adset' || group === 'adsetAll';
   const show = { date: group === 'daily' || group === 'day' || group === 'adset', campaign: group !== 'day', adset: isAdset, product: group !== 'day' };
   const pickedProd = filter.product ? filter.product.split(',') : [];
+  const pickedCamp = filter.campaign ? filter.campaign.split(',') : [];
+  const optCampaigns = (data?.options?.campaigns || []).filter((c) => !pickedProd.length || pickedProd.includes(c.product));
   const pickedAdset = filter.adset ? filter.adset.split(',') : [];
   const optProducts = data?.options?.products || [];
-  const optAdsets = (data?.options?.adsets || []).filter((a) => !pickedProd.length || pickedProd.includes(a.product));
+  const optAdsets = (data?.options?.adsets || []).filter((a) => (!pickedProd.length || pickedProd.includes(a.product)) && (!pickedCamp.length || pickedCamp.includes(a.campaignId)));
   const lastSync = accounts.map((a) => a.lastSyncAt).filter(Boolean).sort().at(-1);
   const syncByName = Object.fromEntries(accounts.map((a) => [a.name, a.lastSyncAt]));
   const [now, setNow] = useState(Date.now());
@@ -173,7 +187,7 @@ export default function Report({ me, reload, goTo }) {
   // Ngày không còn là cột riêng: hiện thành thanh tiêu đề phía trên mỗi nhóm ngày.
   const dateBar = nested && show.date;
   const dateCol = show.date && !dateBar;
-  const nCols = 1 + dateCol + show.campaign + show.adset + prodCol + 7;
+  const nCols = 1 + dateCol + show.campaign + show.adset + prodCol + 1 + 7 + 4;
   const blocks = useMemo(() => {
     if (!nested) return sorted.map((r) => [r]);
     const m = new Map();
@@ -196,9 +210,13 @@ export default function Report({ me, reload, goTo }) {
     const known = rs.filter((r) => r.profit !== null && r.profit !== undefined);
     const profit = known.length ? known.reduce((s, r) => s + r.profit, 0) : null;
     const bes = [...new Set(rs.map((r) => r.breakeven).filter((v) => v !== null && v !== undefined))];
+    const impressions = rs.reduce((s, r) => s + (r.impressions || 0), 0);
+    const clicks = rs.reduce((s, r) => s + (r.clicks || 0), 0);
+    const freq = impressions ? rs.reduce((s, r) => s + (r.frequency || 0) * (r.impressions || 0), 0) / impressions : 0;
     const daily = rs.filter((r) => r.adsetBudget > 0 && r.adsetBudgetType !== 'lifetime').reduce((s, r) => s + r.adsetBudget, 0);
     return {
-      spend, leads, profit, daily, bes,
+      spend, leads, profit, daily, bes, impressions, clicks, frequency: freq,
+      ctr: impressions ? (clicks / impressions) * 100 : null, cpm: impressions ? Math.round((spend / impressions) * 1000) : null, cpc: clicks ? Math.round(spend / clicks) : null,
       costPerLead: leads ? Math.round(spend / leads) : null,
       profitPerLead: profit !== null && leads ? Math.round(profit / leads) : null,
       complete: known.length === rs.length && rs.every((r) => r.complete),
@@ -219,9 +237,9 @@ export default function Report({ me, reload, goTo }) {
   const togglePage = () => setPicked((p) => { const n = new Set(p); sorted.forEach((r) => (pageAll ? n.delete(keyOf(r)) : n.add(keyOf(r)))); return n; });
   const sel = chosen.reduce((s, r) => ({ spend: s.spend + (r.spend || 0), leads: s.leads + (r.leads || 0), profit: s.profit + (r.profit || 0), known: s.known + (r.profit === null ? 0 : 1) }), { spend: 0, leads: 0, profit: 0, known: 0 });
   const cols = [
-    show.date && ['Ngày', (r) => viDate(r.date)], show.campaign && ['Chiến dịch', (r) => r.campaign], show.campaign && ['Tk fb ads', (r) => r.account], show.adset && ['Nhóm quảng cáo', (r) => r.adset], show.adset && ['Ngân sách nhóm', (r) => r.adsetBudget || ''],
+    show.date && ['Ngày', (r) => viDate(r.date)], show.campaign && ['Chiến dịch', (r) => r.campaign], show.campaign && ['Tk fb ads', (r) => r.account], show.adset && ['Nhóm quảng cáo', (r) => r.adset], show.adset && ['Ngân sách nhóm', (r) => r.adsetBudget || ''], show.adset && ['ID nhóm', (r) => r.adsetId || ''], show.campaign && ['ID chiến dịch', (r) => r.campaignId || ''], ['Đề xuất', (r) => (r.verdict ? VERDICTS[r.verdict].label + (r.reasons?.length ? ': ' + r.reasons.join('; ') : '') : '')],
     show.product && ['Mã SP', (r) => r.product || ''], ['Chi tiêu', (r) => r.spend], ['Số lead', (r) => r.leads], ['Giá số', (r) => r.costPerLead],
-    ['Hòa vốn', (r) => r.breakeven], ['Lãi/lead', (r) => r.profitPerLead], ['Tổng lợi nhuận', (r) => r.profit],
+    ['Hòa vốn', (r) => r.breakeven], ['Lãi/lead', (r) => r.profitPerLead], ['Tổng lợi nhuận', (r) => r.profit], ['CPM', (r) => r.cpm ?? ''], ['CPC', (r) => r.cpc ?? ''], ['CTR (%)', (r) => (r.ctr == null ? '' : r.ctr.toFixed(2))], ['Tần suất', (r) => (r.frequency ? r.frequency.toFixed(2) : '')],
   ].filter(Boolean);
   async function editBreakeven(codes) {
     codes = [...new Set(codes.filter(Boolean))];
@@ -280,6 +298,23 @@ export default function Report({ me, reload, goTo }) {
     a.click();
     URL.revokeObjectURL(a.href);
   }
+  const pctTxt = (n) => (n === null || n === undefined ? '—' : `${n.toFixed(2)}%`);
+  const decTxt = (n) => (n ? n.toFixed(2) : '—');
+  const advCell = (r) => (r.verdict ? (
+    <td data-label="Đề xuất" className="adv-cell">
+      <span className={`badge ${r.verdict}`}>{VERDICTS[r.verdict].icon} {VERDICTS[r.verdict].label}</span>
+      {(r.flags || []).map((f) => <span key={f} className="badge flag">{FLAGS[f]}</span>)}
+      {r.reasons?.length > 0 && <ul>{r.reasons.map((x) => <li key={x}>{x}</li>)}</ul>}
+    </td>
+  ) : <td data-label="Đề xuất" />);
+  const metricCells = (r) => (
+    <>
+      <td data-label="CPM" className="num">{r.cpm ? money(r.cpm) : '—'}</td>
+      <td data-label="CPC" className="num">{r.cpc ? money(r.cpc) : '—'}</td>
+      <td data-label="CTR" className="num">{pctTxt(r.ctr)}</td>
+      <td data-label="Tần suất" className="num">{decTxt(r.frequency)}</td>
+    </>
+  );
   // Một dòng số liệu: 'solo' = dòng thường, 'child' = nhóm QC nằm dưới dòng chiến dịch.
   const renderRow = (r, kind, campCell, multiProd) => {
     const child = kind.startsWith('child');
@@ -292,20 +327,22 @@ export default function Report({ me, reload, goTo }) {
             {dateCol && <td data-label="Ngày">{viDate(r.date)}</td>}
             {show.campaign && <td className="name">{campCell}</td>}
           </>}
-        {show.adset && <td className={`name ${child ? 'grp-adset' : ''}`} data-label="Nhóm QC">{r.adset || <em>chưa rõ</em>}{r.adsetStatus && (r.adsetStatus === 'ACTIVE' ? <span className="on-tag" title="Trạng thái: ACTIVE">Bật</span> : <span className="off-tag" title={`Trạng thái: ${r.adsetStatus}`}>Tắt</span>)}{multiProd && r.product && <span className="grp-sp sm">{r.product}</span>}{r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</small>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
+        {show.adset && <td className={`name ${child ? 'grp-adset' : ''}`} data-label="Nhóm QC">{r.adset ? <Clamp text={r.adset} /> : <em>chưa rõ</em>}{r.adsetStatus && (r.adsetStatus === 'ACTIVE' ? <span className="on-tag" title="Trạng thái: ACTIVE">Bật</span> : <span className="off-tag" title={`Trạng thái: ${r.adsetStatus}`}>Tắt</span>)}{multiProd && r.product && <span className="grp-sp sm">{r.product}</span>}{r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</small>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
         {prodCol && <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>}
+        {advCell(r)}
         <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && <button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend([r])}>✎</button>}{r.account && <small className="pc" title="% cộng thêm vào chi tiêu">{sadj[ek(r)] ? adjText(1 + sadj[ek(r)] / 100) : '0%'}</small>}</td>
         <td data-label="Số lead" className="num">{money(r.leads)}</td>
         <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
         <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}>✎</button>}</td>
         <td data-label="Lãi/lead" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>
         <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}<button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}>✎</button><small className="pc" title="Chỉ lấy % này của tổng lợi nhuận (cả lãi lẫn lỗ)">{Math.round(r.profitPct * 100) / 100 + '%'}</small></td>
+        {metricCells(r)}
         <td data-label="Cập nhật lúc">{stamp(syncByName[r.account])}</td>
       </tr>
     );
   };
   const Th = ({ k, text, num, children }) => (
-    <th className={`sortable ${num ? 'num' : ''} ${sort.key === k ? 'sorted' : ''}`} aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+    <th className={`sortable ${k === 'leads' ? 'col-lead' : ''} ${num ? 'num' : ''} ${sort.key === k ? 'sorted' : ''}`} aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button type="button" onClick={() => sortBy(k, text)} title="Bấm để sắp xếp">
         {children}<i className="arrow">{sort.key === k ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}</i>
       </button>
@@ -337,9 +374,20 @@ export default function Report({ me, reload, goTo }) {
           <details className="multi">
             <summary>{pickedProd.length === 0 ? 'Tất cả' : pickedProd.length === 1 ? pickedProd[0] : `${pickedProd.length} mã`}</summary>
             <div className="multi-list">
-              <label><input type="checkbox" checked={pickedProd.length === 0} onChange={() => set({ product: '', adset: '' })} /> Tất cả</label>
+              <label><input type="checkbox" checked={pickedProd.length === 0} onChange={() => set({ product: '', campaign: '', adset: '' })} /> Tất cả</label>
               {optProducts.map((p) => (
-                <label key={p}><input type="checkbox" checked={pickedProd.includes(p)} onChange={() => set({ adset: '', product: (pickedProd.includes(p) ? pickedProd.filter((x) => x !== p) : [...pickedProd, p]).join(',') })} /> {p}</label>
+                <label key={p}><input type="checkbox" checked={pickedProd.includes(p)} onChange={() => set({ campaign: '', adset: '', product: (pickedProd.includes(p) ? pickedProd.filter((x) => x !== p) : [...pickedProd, p]).join(',') })} /> {p}</label>
+              ))}
+            </div>
+          </details>
+        </div>
+        <div className="field">Chiến dịch
+          <details className="multi">
+            <summary>{pickedCamp.length === 0 ? 'Tất cả' : pickedCamp.length === 1 ? (optCampaigns.find((c) => c.id === pickedCamp[0])?.name || '1 chiến dịch') : `${pickedCamp.length} chiến dịch`}</summary>
+            <div className="multi-list">
+              <label><input type="checkbox" checked={pickedCamp.length === 0} onChange={() => set({ campaign: '', adset: '' })} /> Tất cả</label>
+              {optCampaigns.map((c) => (
+                <label key={c.id}><input type="checkbox" checked={pickedCamp.includes(c.id)} onChange={() => set({ adset: '', campaign: (pickedCamp.includes(c.id) ? pickedCamp.filter((x) => x !== c.id) : [...pickedCamp, c.id]).join(',') })} /> {c.name}</label>
               ))}
             </div>
           </details>
@@ -356,6 +404,7 @@ export default function Report({ me, reload, goTo }) {
           </details>
         </div>
         <div className="actions">
+          <button className={showSettings ? 'active' : ''} title="Chỉnh ngưỡng để cột Đề xuất đánh giá" onClick={() => setShowSettings((v) => !v)}>⚙ Cài đặt ngưỡng</button>
           <button className="primary" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Đang lấy…' : 'Lấy số mới'}</button>
           {me.sheet && (
             <>
@@ -380,6 +429,7 @@ export default function Report({ me, reload, goTo }) {
           )}
         </div>
       </section>
+      {showSettings && data?.settings && <Settings initial={data.settings} onSaved={() => load(true)} onClose={() => setShowSettings(false)} />}
 
       {message && <p className="notice">{message}</p>}
       {errors.map((a) => <p className="notice error" key={a._id}>{a.name}: {a.lastError}</p>)}
@@ -415,8 +465,10 @@ export default function Report({ me, reload, goTo }) {
                   {show.campaign && <Th k="campaign" text>Chiến dịch</Th>}
                   {show.adset && <Th k="adset" text>Nhóm quảng cáo</Th>}
                   {prodCol && <Th k="product" text>Mã SP</Th>}
+                  <Th k="verdict" text>Đề xuất</Th>
                   <Th k="spend" num>Chi tiêu</Th><Th k="leads" num>Số lead</Th><Th k="costPerLead" num>Giá số</Th>
                   <Th k="breakeven" num>Hòa vốn</Th><Th k="profitPerLead" num>Lãi/lead</Th><Th k="profit" num>Tổng lợi nhuận</Th>
+                  <Th k="cpm" num>CPM</Th><Th k="cpc" num>CPC</Th><Th k="ctr" num>CTR</Th><Th k="frequency" num>Tần suất</Th>
                   <Th k="updated">Cập nhật lúc</Th>
                 </tr>
               </thead>
@@ -427,7 +479,7 @@ export default function Report({ me, reload, goTo }) {
                   const body = (() => {
                   const prods = [...new Set(rs.map((r) => r.product).filter(Boolean))];
                   const campCell = (
-                    <>{r0.campaign}{show.product && !prodCol && (prods.length ? prods.map((p) => <span key={p} className="grp-sp">{p}</span>) : <span className="grp-sp none">chưa rõ mã SP</span>)}{r0.campaignId && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r0.campaignId, 'ID chiến dịch')}>ID: {r0.campaignId}</small>}{r0.account && <small className="ids">{platOf(r0.account)} · TK: {r0.account}</small>}</>
+                    <><Clamp text={r0.campaign} />{show.product && !prodCol && (prods.length ? prods.map((p) => <span key={p} className="grp-sp">{p}</span>) : <span className="grp-sp none">chưa rõ mã SP</span>)}{r0.account && <small className="ids">{platOf(r0.account)} · TK: {r0.account}</small>}{r0.campaignId && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r0.campaignId, 'ID chiến dịch')}>ID: {r0.campaignId}</small>}</>
                   );
                   if (solo) return renderRow(r0, 'solo', campCell);
                   const gk = `${show.date ? r0.date : ''}|${r0.campaignId || r0.campaign}|${r0.account}`;
@@ -448,12 +500,14 @@ export default function Report({ me, reload, goTo }) {
                         <small className="grp-meta">{a.active < rs.length ? `${a.active} đang chạy · ${rs.length - a.active} tắt` : 'Tất cả đang chạy'}</small>
                         {a.daily > 0 && <small className="grp-meta">Tổng ngân sách: {money(a.daily)}/ngày</small>}
                       </td>
+                      <td data-label="Đề xuất" />
                       <td data-label="Chi tiêu" className="num"><b>{money(a.spend)}</b><button className="edit-be" title="Sửa % chi tiêu cho cả chiến dịch này" onClick={() => editSpend(rs)}>✎</button></td>
                       <td data-label="Số lead" className="num"><b>{money(a.leads)}</b></td>
                       <td data-label="Giá số" className="num"><b>{money(a.costPerLead)}</b></td>
                       <td data-label="Hòa vốn" className="num">{a.bes.length === 1 ? money(a.bes[0]) : a.bes.length ? <small className="pc">nhiều mức</small> : '—'}{a.products.length > 0 && <button className="edit-be" title={`Sửa giá hòa vốn của ${a.products.join(', ')}`} onClick={() => editBreakeven(a.products)}>✎</button>}</td>
                       <td data-label="Lãi/lead" className={`num ${tone(a.profitPerLead)}`}><b>{signed(a.profitPerLead)}</b></td>
                       <td data-label="Tổng lợi nhuận" className={`num ${tone(a.profit)}`}><b>{signed(a.profit)}</b>{a.profit !== null && !a.complete && ' *'}<button className="edit-be" title="Sửa % lợi nhuận cho cả chiến dịch này" onClick={() => editProfitPct(rs)}>✎</button></td>
+                      {metricCells(a)}
                       <td data-label="Cập nhật lúc">{stamp(syncByName[r0.account])}</td>
                     </tr>,
                     ...(open ? rs.map((r, i) => renderRow(r, i === rs.length - 1 ? 'child last' : 'child', null, show.product && prods.length > 1)) : []),
@@ -489,13 +543,14 @@ export default function Report({ me, reload, goTo }) {
               {last && data.rows.length > 0 && (
                 <tfoot>
                   <tr>
-                    <td className="name" colSpan={1 + dateCol + show.campaign + show.adset + prodCol}>TỔNG</td>
+                    <td className="name" colSpan={1 + dateCol + show.campaign + show.adset + prodCol + 1}>TỔNG</td>
                     <td data-label="Chi tiêu" className="num">{money(t.spend)}</td>
                     <td data-label="Số lead" className="num">{money(t.leads)}</td>
                     <td data-label="Giá số" className="num">{money(t.costPerLead)}</td>
                     <td />
                     <td data-label="Lãi/lead" className={`num ${tone(t.profitPerLead)}`}>{signed(t.profitPerLead)}</td>
                     <td data-label="Tổng lợi nhuận" className={`num ${tone(t.profit)}`}>{signed(t.profit)}</td>
+                    {metricCells(agg(sorted))}
                     <td />
                   </tr>
                 </tfoot>

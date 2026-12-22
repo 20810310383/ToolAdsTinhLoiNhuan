@@ -39,6 +39,9 @@ function finish(row) {
     product: row.product,
     spend,
     leads,
+    impressions: row.impressions,
+    clicks: row.clicks,
+    frequency: row.impressions > 0 ? row.freqWeighted / row.impressions : 0,
     costPerLead: leads ? spend / leads : null,
     // Hòa vốn của dòng gộp nhiều sản phẩm là trung bình theo số lead.
     breakeven: row.products.size === 1 ? row.breakeven : knownLeads ? breakevenSum / knownLeads : null,
@@ -52,7 +55,7 @@ function newRow() {
   return {
     date: '', campaign: '', campaignId: '', adsetId: '', adset: '', adsetBudget: 0, adsetBudgetType: '', adsetStatus: '', product: '', breakeven: null,
     accounts: new Set(), products: new Set(),
-    spend: 0, leads: 0, count: 0, known: 0, knownSpend: 0, knownLeads: 0, breakevenSum: 0,
+    spend: 0, leads: 0, impressions: 0, clicks: 0, freqWeighted: 0, count: 0, known: 0, knownSpend: 0, knownLeads: 0, breakevenSum: 0,
   };
 }
 
@@ -60,6 +63,9 @@ function add(row, f) {
   row.count += 1;
   row.spend += f.spend;
   row.leads += f.leads;
+  row.impressions += f.impressions || 0;
+  row.clicks += f.clicks || 0;
+  row.freqWeighted += (f.frequency || 0) * (f.impressions || 0);
   row.accounts.add(f.account);
   row.products.add(f.productCode);
   if (f.breakeven !== null) {

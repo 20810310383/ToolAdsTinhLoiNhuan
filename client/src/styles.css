@@ -76,7 +76,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px 20px 48px; }
 .table { overflow-x: auto; padding: 0; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
-th { background: var(--soft); color: var(--muted); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+th { background: var(--soft); color: var(--ink); font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--soft); }
 td.name { white-space: normal; min-width: 220px; font-weight: 500; }
@@ -299,7 +299,7 @@ main { padding-left: 14px; padding-right: 14px; }
 @media (min-width: 761px) {
   .card.table table { font-size: 13px; }
   .card.table th, .card.table td { padding: 9px 8px; }
-  .card.table th.sortable button { padding: 9px 8px; gap: 4px; font-size: 11px; letter-spacing: .02em; }
+  .card.table th.sortable button { padding: 9px 8px; gap: 4px; font-size: 12px; letter-spacing: .02em; }
   .card.table td.name { min-width: 150px; max-width: 320px; }
   th.pick, td.pick { width: 34px; padding: 0 0 0 10px; }
   .card.table td.pick input { width: 16px; min-height: 16px; }
@@ -827,3 +827,105 @@ tbody tr:has(.off-tag) td.grp-adset { color: #7a8396; }
 .dup-calc span { font-size: 11.5px; color: var(--muted, #8a94a6); }
 .dup-calc .minus b { color: #e53935; } .dup-calc .plus b { color: #2e7d32; }
 .dup-calc .now { background: #e8f1ff; } .dup-calc .now b { color: #1a5fd0; }
+
+/* Báo cáo gộp Đề xuất */
+.adv-cell{min-width:220px;max-width:340px;white-space:normal}
+.adv-cell ul{margin:4px 0 0;padding-left:16px;font-size:12px;color:var(--muted)}
+.id-cell .ids{cursor:pointer;color:var(--muted);font-size:12px}
+
+/* Cài đặt ngưỡng ngay trên báo cáo */
+.settings-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.settings-head h3 { margin: 0; font-size: 16px; }
+.filters .actions button.active { background: #e8f0fe; border-color: #4f7cff; }
+
+/* Tên chiến dịch / nhóm QC: 1 dòng */
+.clamp1 { display: block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+
+/* Bảng báo cáo: sát lề hai bên, cột gọn để thu nhỏ màn là thấy đủ bảng */
+@media (min-width: 761px) {
+  .bar, main { max-width: none; }
+  main { padding-left: 8px; padding-right: 8px; }
+  .card.table table { font-size: 12.5px; }
+  .card.table th, .card.table td { padding: 8px 5px; }
+  .card.table th { font-size: 12px; letter-spacing: 0; }
+  .card.table th.sortable button { padding: 8px 5px; gap: 3px; font-size: 12px; letter-spacing: 0; }
+  .card.table td.num { font-variant-numeric: tabular-nums; }
+  .card.table td.name { min-width: 120px; max-width: 240px; }
+  .clamp1 { max-width: 200px; }
+}
+
+/* Số trong bảng luôn nằm 1 dòng; % của ô vẫn nằm dòng dưới */
+@media (min-width: 761px) {
+  .card.table td.num, .card.table th.num { white-space: nowrap; }
+  .card.table td.num .edit-be { margin-left: 2px; width: 20px; height: 20px; }
+}
+
+/* Bảng báo cáo: kẻ mờ ngăn cột, thêm chút khoảng thở */
+@media (min-width: 761px) {
+  .card.table th, .card.table td { padding-left: 8px; padding-right: 8px; border-right: 1px solid rgba(100, 116, 139, .13); }
+  .card.table th:last-child, .card.table td:last-child { border-right: 0; }
+  .card.table th.sortable button { padding-left: 8px; padding-right: 8px; }
+  .card.table tbody td { border-bottom-color: rgba(100, 116, 139, .16); }
+  .card.table th { border-bottom: 2px solid rgba(100, 116, 139, .25); }
+}
+
+/* Cột Số lead: hẹp vừa đủ chữ số */
+@media (min-width: 761px) {
+  .card.table th.col-lead, .card.table td[data-label="Số lead"] { width: 1%; padding-left: 4px; padding-right: 4px; }
+  .card.table th.col-lead button { padding-left: 4px; padding-right: 4px; }
+}
+
+/* Đầu trang báo cáo gọn và đẹp hơn */
+.page-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding: 2px 6px 0; margin-bottom: 14px; }
+.page-head h1 { flex: 1 1 100%; font-size: 26px; font-weight: 800; }
+.page-head p { flex: 1 1 100%; margin: 0 0 6px; }
+.page-head .lead-pick { flex-direction: row; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 13.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.page-head .lead-pick select { height: 38px; min-width: 210px; font-size: 14px; font-weight: 600; color: var(--ink); background-color: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 1px 2px rgba(15, 23, 42, .05); }
+.filters { box-shadow: 0 2px 10px rgba(15, 23, 42, .06); border-radius: 14px; }
+.filters > label { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.filters .actions { gap: 10px; }
+
+
+/* Zoom nhỏ (<=90%): tăng cỡ chữ bảng để bù, đỡ bị bé khó nhìn */
+@media (min-width: 761px) and (max-resolution: 0.9dppx) {
+  .card.table table { font-size: 14px; }
+  .card.table th { font-size: 14px; }
+  .card.table th.sortable button { font-size: 14px; }
+  .card.table td .pc { font-size: 12.5px; }
+  .card.table .clamp1 { max-width: 240px; }
+}
+@media (min-width: 761px) and (max-resolution: 0.8dppx) {
+  .card.table table { font-size: 15.5px; }
+  .card.table th { font-size: 15px; }
+  .card.table th.sortable button { font-size: 15px; }
+  .card.table td .pc { font-size: 13.5px; }
+  .card.table .clamp1 { max-width: 280px; }
+}
+@media (min-width: 761px) and (max-resolution: 0.7dppx) {
+  .card.table table { font-size: 17px; }
+  .card.table th { font-size: 16px; }
+  .card.table th.sortable button { font-size: 16px; }
+  .card.table td .pc { font-size: 14.5px; }
+}
+
+/* Đầu trang: trái, tiêu đề + ô chọn cùng hàng */
+.page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 6px 20px; padding: 4px 4px 14px; margin: 0 0 16px; border-bottom: 1px solid var(--line); text-align: left; max-width: none; background: none; box-shadow: none; border-radius: 0; border-left: 0; border-right: 0; border-top: 0; }
+.page-head h1 { flex: 0 1 auto; margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.01em; text-align: left; }
+.page-head h1::after { content: ""; display: block; width: 44px; height: 4px; margin-top: 6px; border-radius: 4px; background: linear-gradient(90deg, #2563eb, #60a5fa); }
+.page-head p { flex: 1 1 100%; order: 3; margin: 2px 0 0; color: var(--muted); text-align: left; }
+.page-head .lead-pick { order: 2; margin: 0; }
+.page-head .lead-pick select { box-shadow: 0 2px 8px rgba(15,23,42,.08); border-color: #cbd5e1; }
+
+/* Bảng báo cáo: cố định hàng tiêu đề khi cuộn dọc */
+@media (min-width: 761px) {
+  .card.table.stack { overflow: auto; max-height: calc(100vh - var(--header-h, 64px) - 24px); }
+  .card.table.stack thead th { position: sticky; top: 0; z-index: 3; background: #f1f5f9; box-shadow: 0 1px 0 rgba(100,116,139,.3); }
+}
+
+/* Thanh cuộn mảnh cho bảng báo cáo */
+.card.table.stack { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+.card.table.stack::-webkit-scrollbar { width: 7px; height: 7px; }
+.card.table.stack::-webkit-scrollbar-track { background: transparent; }
+.card.table.stack::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+.card.table.stack::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+.card.table.stack::-webkit-scrollbar-corner { background: transparent; }

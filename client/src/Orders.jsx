@@ -164,10 +164,10 @@ export default function Orders() {
             </div>
             <div className="tg-actions">
               <span>Nguồn lead cho báo cáo:</span>
-              <button type="button" className={info.leadSource === 'orders' ? 'primary' : ''} onClick={() => setSource('orders')}>Đơn hàng (API này) – khuyến nghị</button>
-              <button type="button" className={info.leadSource === 'meta' ? 'primary' : ''} onClick={() => setSource('meta')}>Meta – không khuyến khích</button>
+              <button type="button" className={info.leadSource === 'orders' ? 'primary' : ''} onClick={() => setSource('orders')}>Lead trang tính</button>
+              <button type="button" className={info.leadSource === 'meta' ? 'primary' : ''} onClick={() => setSource('meta')}>Lead Meta trả về</button>
             </div>
-            <p className="hint"><b>Đơn hàng (khuyến nghị):</b> lead là số đơn thật đổ về qua URL API ở trên, đếm theo ngày, số điện thoại và ID nhóm quảng cáo (cùng SĐT trong cùng ngày + nhóm chỉ tính 1 lead). Sát thực tế hơn, nhưng chỉ đúng khi web bán hàng đã gửi đơn về đây.<br /><b>Meta (không khuyến khích):</b> lead đếm theo số Meta trả về, có thể lệch so với đơn thật.</p>
+            <p className="hint"><b>Lead trang tính:</b> lead là số đơn thật đổ về qua URL API ở trên, đếm theo ngày, số điện thoại và ID nhóm quảng cáo (cùng SĐT trong cùng ngày + nhóm chỉ tính 1 lead). Sát thực tế hơn, nhưng chỉ đúng khi web bán hàng đã gửi đơn về đây.<br /><b>Lead Meta trả về:</b> lead đếm theo số Meta trả về, có thể lệch so với đơn thật.</p>
           </>
         )}
         {msg && <p className={bad ? 'error' : 'hint'}>{msg}</p>}

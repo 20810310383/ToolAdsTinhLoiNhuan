@@ -4,7 +4,7 @@ import { api, copyText, day, loadOverride, money, saveOverride } from './api.js'
 
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['3 ngày', -2, 0], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
 
-const VERDICTS = {
+export const VERDICTS = {
   kill: { label: 'Nên tắt', icon: '⛔' },
   scale: { label: 'Nuôi / tăng ngân sách', icon: '🚀' },
   keep: { label: 'Giữ', icon: '✅' },
@@ -12,7 +12,7 @@ const VERDICTS = {
   unknown: { label: 'Chưa rõ hòa vốn', icon: '❔' },
 };
 const FILTERS = [['all', 'Tất cả'], ['kill', 'Nên tắt'], ['scale', 'Nuôi'], ['keep', 'Giữ'], ['warn', 'Có cảnh báo'], ['watch', 'Chưa đủ số']];
-const FLAGS = { lowCtr: 'CTR thấp', highFrequency: 'Tần suất cao', highCpm: 'CPM cao', highCpl: 'Giá số cao' };
+export const FLAGS = { lowCtr: 'CTR thấp', highFrequency: 'Tần suất cao', highCpm: 'CPM cao', highCpl: 'Giá số cao' };
 const STATUS = { ACTIVE: 'Đang chạy', PAUSED: 'Đã tắt', CAMPAIGN_PAUSED: 'Chiến dịch tắt', ADSET_PAUSED: 'Nhóm tắt', ARCHIVED: 'Lưu trữ', DELETED: 'Đã xóa', WITH_ISSUES: 'Có vấn đề', IN_PROCESS: 'Đang xử lý', PENDING_REVIEW: 'Chờ duyệt', DISAPPROVED: 'Bị từ chối' };
 
 // [khóa, nhãn, đơn vị, giải thích]
@@ -42,7 +42,7 @@ const dec = (n) => (n === null || n === undefined ? '—' : n.toFixed(2));
 const signed = (n) => (n === null || n === undefined ? '—' : `${n > 0 ? '+' : ''}${money(n)}`);
 const tone = (n) => (n === null || n === undefined ? '' : n >= 0 ? 'gain' : 'loss');
 
-function Settings({ initial, onSaved }) {
+export function Settings({ initial, onSaved, onClose }) {
   const [values, setValues] = useState(initial);
   const [note, setNote] = useState('');
   useEffect(() => setValues(initial), [initial]);
@@ -62,8 +62,11 @@ function Settings({ initial, onSaved }) {
   const reset = () => save({});
 
   return (
-    <details className="card settings">
-      <summary>Cài đặt ngưỡng đánh giá</summary>
+    <section className="card settings settings-panel">
+      <div className="settings-head">
+        <h3>⚙ Cài đặt ngưỡng đánh giá</h3>
+        {onClose && <button onClick={onClose}>Đóng ✕</button>}
+      </div>
       <p className="hint">Đây chỉ là mức gợi ý ban đầu. Mỗi sản phẩm có biên lợi nhuận khác nhau nên bạn hãy chỉnh cho hợp với mình.</p>
       {FIELDS.map(([title, list]) => (
         <fieldset key={title}>
@@ -89,7 +92,7 @@ function Settings({ initial, onSaved }) {
         <button onClick={reset}>Về mặc định</button>
       </div>
       {note && <p className="notice">{note}</p>}
-    </details>
+    </section>
   );
 }
 

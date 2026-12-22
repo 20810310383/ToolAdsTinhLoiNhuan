@@ -31,7 +31,7 @@ function reportParams(source) {
   // Một hoặc nhiều tài khoản, cách nhau bằng dấu phẩy.
   const accountId = text(source.accountId).split(',').map((x) => x.trim()).filter(isId).join(',');
   const list = (v) => text(v).split(',').map((x) => x.trim()).filter(Boolean).slice(0, 200).join(',');
-  return { from, to, group, accountId, product: list(source.product), adset: list(source.adset) };
+  return { from, to, group, accountId, product: list(source.product), adset: list(source.adset), campaign: list(source.campaign) };
 }
 
 export const router = express.Router();

@@ -42,7 +42,7 @@ async function trendOrderLeads(scope, from, to, force) {
   return { owns: (account) => owners.has(String(account.owner)), adset: ol.adset, campaign: ol.campaign };
 }
 
-export async function loadReport({ from, to, group, ownerId, accountId, product = '', adset = '', leadSource = '' }) {
+export async function loadReport({ from, to, group, ownerId, accountId, product = '', adset = '', campaign = '', leadSource = '' }) {
   if (!ownerId) throw new Error('Thiếu người dùng');
   const accounts = (await AdAccount.find({ owner: ownerId }).lean())
     .filter((a) => inAccounts(accountId, a));
@@ -82,6 +82,9 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
       account: account.name,
       productCode: code,
       breakeven: breakeven.get(code) ?? null,
+      impressions: s.impressions || 0,
+      clicks: s.clicks || 0,
+      frequency: s.frequency || 0,
       spend: s.spend * account.spendFactor,
       leads: byAdset
         ? (ownLeads ? ol.adset(account, s.date, s.adsetId) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0)
@@ -92,17 +95,28 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
   const options = {
     products: [...new Set(all.map((f) => f.productCode).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi')),
     adsets: byAdset
-      ? [...new Map(all.filter((f) => f.adsetId).map((f) => [f.adsetId, { id: f.adsetId, name: f.adsetName, product: f.productCode }])).values()]
+      ? [...new Map(all.filter((f) => f.adsetId).map((f) => [f.adsetId, { id: f.adsetId, campaignId: f.campaignId, name: f.adsetName, product: f.productCode }])).values()]
         .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
       : adsetDocs.map((a) => {
         const c = campaignById.get(a.campaignId);
-        return { id: a.adsetId, name: a.name || a.adsetId, product: c?.productCode || detectProduct(c?.name ?? '', codes) };
+        return { id: a.adsetId, campaignId: a.campaignId, name: a.name || a.adsetId, product: c?.productCode || detectProduct(c?.name ?? '', codes) };
       }).sort((a, b) => a.name.localeCompare(b.name, 'vi')),
   };
+  options.campaigns = [...new Map(all.filter((f) => f.campaignId).map((f) => [f.campaignId, { id: f.campaignId, name: f.campaignName || f.campaignId, product: f.productCode }])).values()]
+    .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  const wantCampaigns = String(campaign).split(',').filter(Boolean);
   const wantProducts = String(product).split(',').filter(Boolean);
   const wantAdsets = String(adset).split(',').filter(Boolean);
-  const facts = all.filter((f) => (!wantProducts.length || wantProducts.includes(f.productCode)) && (!wantAdsets.length || wantAdsets.includes(f.adsetId)));
-  return { ...buildReport(facts, group), options };
+  const facts = all.filter((f) => (!wantProducts.length || wantProducts.includes(f.productCode)) && (!wantAdsets.length || wantAdsets.includes(f.adsetId)) && (!wantCampaigns.length || wantCampaigns.includes(f.campaignId)));
+  const built = buildReport(facts, group);
+  const settings = await loadAdvisorSettings(ownerId);
+  const rangeDays = Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1);
+  built.rows = built.rows.map((r) => {
+    const base = { ...r, status: r.adsetStatus, budget: r.adsetBudget, budgetType: r.adsetBudgetType, days: r.date ? 1 : rangeDays };
+    const { verdict, reasons, flags, ctr, cpm, cpc } = evaluate(base, settings);
+    return { ...r, verdict, reasons, flags, ctr, cpm, cpc };
+  });
+  return { ...built, settings, options };
 }
 
 export async function loadAdvisorSettings(ownerId) {
