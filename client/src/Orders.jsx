@@ -48,6 +48,15 @@ function DupList({ dups, from, to }) {
   if (!dups) return <p className="hint">Đang tải…</p>;
   return (
     <div className="dup-wrap">
+      <div className="dup-calc">
+        <div><b>{dups.total}</b><span>Tổng đơn / lead</span></div>
+        <i>−</i>
+        <div className="minus"><b>{dups.dupCount}</b><span>Trùng</span></div>
+        <i>=</i>
+        <div className="plus"><b>{dups.unique}</b><span>Không trùng</span></div>
+        <i>→</i>
+        <div className="now"><b>{dups.enabled ? dups.unique : dups.total}</b><span>Lead hiện tại {dups.enabled ? '(đã lọc)' : '(chưa lọc)'}</span></div>
+      </div>
       <div className="dup-sum">
         <div><b>{dups.dupCount}</b><span>đơn trùng</span></div>
         <div><b>{dups.groups.length}</b><span>khách / SKU</span></div>

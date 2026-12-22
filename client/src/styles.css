@@ -819,3 +819,11 @@ tbody tr:has(.off-tag) td.grp-adset { color: #7a8396; }
   .day-sec.has-bar > .card { border-top: 1px solid var(--line); border-radius: 14px; }
   .date-bar-stats { margin-left: 0; width: 100%; }
 }
+
+.dup-calc { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.dup-calc > div { flex: 1; background: var(--soft, #f4f6fa); border-radius: 12px; padding: 10px 6px; text-align: center; }
+.dup-calc i { font-style: normal; font-weight: 700; color: #8a94a6; }
+.dup-calc b { display: block; font-size: 22px; line-height: 1.2; }
+.dup-calc span { font-size: 11.5px; color: var(--muted, #8a94a6); }
+.dup-calc .minus b { color: #e53935; } .dup-calc .plus b { color: #2e7d32; }
+.dup-calc .now { background: #e8f1ff; } .dup-calc .now b { color: #1a5fd0; }

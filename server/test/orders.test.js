@@ -99,3 +99,10 @@ test('lọc trùng: đơn không SKU thì phân biệt theo link trang đích', 
   assert.equal(g.length, 1);
   assert.deepEqual(g[0].dups.map((x) => x._id), [3]);
 });
+
+test('lọc trùng: cùng SĐT + cùng SKU nhưng khác nền tảng (fb/gg) vẫn là 1 lead', () => {
+  const o = (id, url, h) => ({ _id: id, owner: 'u', phone: '0900000008', landingUrl: url, date: '2026-12-20', time: new Date(`2026-12-20T${h}:00:00+07:00`) });
+  const g = _fd([o(1, 'https://s.vn/nvq1giayk333fb', '08'), o(2, 'https://s.vn/nvq1giayk333gg', '09'), o(3, 'https://s.vn/nvq1giayk333zl', '10')]);
+  assert.equal(g.length, 1);
+  assert.deepEqual(g[0].dups.map((x) => x._id), [2, 3]);
+});

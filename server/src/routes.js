@@ -501,7 +501,9 @@ router.get('/orders/duplicates', async (req, res) => {
     .map((g) => ({ ...g, dups: g.dups.filter((o) => o.date >= from) }))
     .filter((g) => g.dups.length)
     .sort((a, b) => new Date(b.dups.at(-1).time) - new Date(a.dups.at(-1).time));
-  res.json({ days: DEDUPE_DAYS, enabled: Boolean(req.user.dedupeOrders), groups, dupCount: groups.reduce((s, g) => s + g.dups.length, 0) });
+  const dupCount = groups.reduce((s, g) => s + g.dups.length, 0);
+  const total = await Order.countDocuments({ owner: req.user._id, date: { $gte: from, $lte: to } });
+  res.json({ days: DEDUPE_DAYS, enabled: Boolean(req.user.dedupeOrders), groups, dupCount, total, unique: total - dupCount });
 });
 
 router.get('/orders', async (req, res) => {
