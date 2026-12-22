@@ -1,5 +1,5 @@
 import MoneyInput from './MoneyInput.jsx';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, day, money } from './api.js';
 import { submitForm, useList } from './useList.js';
 
@@ -115,6 +115,41 @@ export default function Setup({ me, reload, goTo }) {
 
   const addById = (e) => submitForm(e, (data) => accounts.send('/accounts', 'POST', { ...data, spendFactor: 1 }));
 
+  // Google Ads: kết nối bằng OAuth (chuyển sang trang Google rồi quay lại với ?google=ok|error).
+  const [googleList, setGoogleList] = useState(null);
+  const connectGoogle = () => run('google', async () => {
+    const { url } = await api('/google/auth-url');
+    window.location.href = url;
+  });
+  const loadGoogle = () => run('glist', async () => setGoogleList(await api('/google/adaccounts')));
+  const disconnectGoogle = () => run('gdel', async () => {
+    await api('/me/google-token', { method: 'DELETE' });
+    setGoogleList(null);
+    await reload();
+  });
+  const addGoogle = (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const chosen = [...form.querySelectorAll('input[type=checkbox]:checked')];
+    if (!chosen.length) return setMessage('Hãy tích ít nhất một tài khoản Google Ads.');
+    run('gaccounts', async () => {
+      for (const box of chosen) {
+        const a = googleList.find((x) => x.actId === box.value);
+        const spendFactor = Number(form.elements[`gfactor-${a.actId}`].value) || 1;
+        if (!(await accounts.send('/accounts', 'POST', { platform: 'google', actId: a.actId, name: a.name, loginCustomerId: a.loginCustomerId, spendFactor }))) return;
+      }
+      goStep(2);
+    });
+  };
+  useEffect(() => {
+    const flag = new URLSearchParams(window.location.search);
+    if (!flag.get('google')) return;
+    setPicked(1);
+    setMessage(flag.get('google') === 'ok' ? 'Đã kết nối Google Ads. Bấm "Hiện tài khoản Google Ads" để chọn.' : `Kết nối Google Ads thất bại${flag.get('message') ? `: ${flag.get('message')}` : ''}`);
+    window.history.replaceState({}, '', window.location.pathname);
+    reload();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const [editing, setEditing] = useState(null);
   const saveProduct = (e) => submitForm(e, (data) => products.send('/products', 'PUT', data).then((r) => { setEditing(null); return r; }));
 
@@ -197,6 +232,30 @@ export default function Setup({ me, reload, goTo }) {
             <button className="primary" disabled={!!busy}>Thêm tài khoản đã chọn</button>
           </form>
         )}
+        <details open={!!me.hasGoogle || undefined}>
+          <summary>Google Ads {me.hasGoogle ? '(đã kết nối)' : '(tùy chọn)'}</summary>
+          {!me.hasGoogle && <button type="button" className="primary" disabled={!!busy} onClick={connectGoogle}>{busy === 'google' ? 'Đang mở…' : 'Kết nối Google Ads'}</button>}
+          {me.hasGoogle && (
+            <>
+              <button type="button" disabled={!!busy} onClick={loadGoogle}>{busy === 'glist' ? 'Đang đọc…' : 'Hiện tài khoản Google Ads'}</button>{' '}
+              <button type="button" className="link" disabled={!!busy} onClick={disconnectGoogle}>Ngắt kết nối</button>
+            </>
+          )}
+          {googleList && !googleList.length && <p>Không tìm thấy tài khoản Google Ads nào.</p>}
+          {!!googleList?.filter((a) => !added.has(String(a.actId))).length && (
+            <form onSubmit={addGoogle}>
+              {googleList.filter((a) => !added.has(String(a.actId))).map((a) => (
+                <div className="setup-row pick" key={a.actId}>
+                  <label><input type="checkbox" value={a.actId} />{a.name} <span className="hint">({a.actId}{a.currency && `, ${a.currency}`})</span></label>
+                  <label>{a.currency && a.currency !== 'VND' ? `Tỷ giá 1 ${a.currency} = ? đ` : 'Hệ số chi tiêu'}
+                    <input name={`gfactor-${a.actId}`} type="number" step="any" min="0" defaultValue={a.currency && a.currency !== 'VND' ? '' : 1} />
+                  </label>
+                </div>
+              ))}
+              <button className="primary" disabled={!!busy}>Thêm tài khoản Google đã chọn</button>
+            </form>
+          )}
+        </details>
         <details>
           <summary>Nhập ID bằng tay</summary>
           <form className="setup-row" onSubmit={addById}>

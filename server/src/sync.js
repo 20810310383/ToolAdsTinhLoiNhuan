@@ -1,6 +1,7 @@
 import { config } from './config.js';
 import { addDays, chunks, today } from './dates.js';
-import { fetchInsights, fetchStatuses } from './meta.js';
+import { accessToken, fetchGoogleInsights, fetchGoogleStatuses } from './google.js';
+import { fetchInsights as fetchMetaInsights, fetchStatuses as fetchMetaStatuses } from './meta.js';
 import { AdAccount, Adset, AdsetStat, Campaign, DailyStat, PriceSnapshot, AdsetSnapshot, User } from './models.js';
 import { runNotifications } from './notify.js';
 import { decrypt } from './secret.js';
@@ -23,12 +24,35 @@ function tokenFor(account, owners) {
   }
 }
 
-const metaOptions = (account, token) => ({
+const isGoogle = (account) => account.platform === 'google';
+
+// Google: mỗi người kết nối bằng tài khoản Google của mình (refresh token); developer token dùng chung của máy chủ.
+async function googleAuth(account, owners) {
+  const sealed = owners.get(String(account.owner))?.googleToken;
+  if (!sealed) throw new Error('Chưa kết nối Google Ads: vào mục Cài đặt để kết nối');
+  if (!config.googleDevToken || !config.googleClientId || !config.googleClientSecret) {
+    throw new Error('Máy chủ chưa cấu hình Google Ads (GOOGLE_ADS_DEVELOPER_TOKEN, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET)');
+  }
+  let refreshToken;
+  try {
+    refreshToken = decrypt(sealed, config.jwtSecret);
+  } catch {
+    throw new Error('Không đọc được token Google đã lưu, hãy kết nối lại');
+  }
+  const token = await accessToken({ refreshToken, clientId: config.googleClientId, clientSecret: config.googleClientSecret });
+  return { customerId: account.actId, loginCustomerId: account.loginCustomerId, token, devToken: config.googleDevToken, version: config.googleVersion };
+}
+
+// token là chuỗi (Meta) hoặc object tùy chọn đã dựng sẵn (Google).
+const metaOptions = (account, token) => (typeof token === 'object' ? token : {
   actId: account.actId,
   token,
   version: config.metaVersion,
   base: config.metaBase,
 });
+
+const fetchInsights = (opts) => (opts.customerId ? fetchGoogleInsights(opts) : fetchMetaInsights(opts));
+const fetchStatuses = (opts) => (opts.customerId ? fetchGoogleStatuses(opts) : fetchMetaStatuses(opts));
 
 const metricFields = (r) => ({
   spend: r.spend,
@@ -99,7 +123,7 @@ async function syncStatuses(account, token) {
   for (const [level, Model, key] of [['campaign', Campaign, 'campaignId'], ['adset', Adset, 'adsetId']]) {
     const statuses = await fetchStatuses({ ...metaOptions(account, token), level });
     if (!statuses.size) continue;
-    const unit = budgetUnit(account.currency);
+    const unit = isGoogle(account) ? 1 : budgetUnit(account.currency);
     await Model.bulkWrite([...statuses].map(([id, s]) => {
       const lifetime = !s.daily && s.lifetime > 0;
       return {
@@ -133,7 +157,7 @@ async function rollUpAdsetBudgets(account) {
 // Tài khoản lỗi token (hết hạn/sai) thì tạm nghỉ, tránh gọi Meta mỗi phút và đầy log.
 const BACKOFF_MS = 10 * 60000;
 const blocked = new Map();
-const isTokenError = (message) => /\b190\b|token/i.test(message);
+const isTokenError = (message) => /\b190\b|token|kết nối|invalid_grant|UNAUTHENTICATED/i.test(message);
 
 const hourFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', hourCycle: 'h23' });
 
@@ -167,7 +191,7 @@ export async function syncAll({ since, until, ownerId, auto = false } = {}) {
   until ||= today();
   since ||= addDays(until, 1 - config.syncDays);
   const accounts = await AdAccount.find(ownerId ? { owner: ownerId } : {});
-  const owners = await User.find({ _id: { $in: accounts.map((a) => a.owner).filter(Boolean) } }, 'metaToken role');
+  const owners = await User.find({ _id: { $in: accounts.map((a) => a.owner).filter(Boolean) } }, 'metaToken googleToken role');
   const byId = new Map(owners.map((u) => [String(u._id), u]));
   const results = [];
   for (const account of accounts) {
@@ -180,7 +204,7 @@ export async function syncAll({ since, until, ownerId, auto = false } = {}) {
     }
     running.add(id);
     try {
-      await syncAccount(account, tokenFor(account, byId), since, until);
+      await syncAccount(account, isGoogle(account) ? await googleAuth(account, byId) : tokenFor(account, byId), since, until);
       if (until >= today()) await snapshotToday(account).catch((err) => console.error('Không chụp được số theo giờ:', err.message));
       account.lastSyncAt = new Date();
       account.lastError = '';

@@ -42,7 +42,7 @@ async function trendOrderLeads(scope, from, to, force) {
   return { owns: (account) => owners.has(String(account.owner)), adset: ol.adset, campaign: ol.campaign };
 }
 
-export async function loadReport({ from, to, group, ownerId, accountId, product = '', adset = '' }) {
+export async function loadReport({ from, to, group, ownerId, accountId, product = '', adset = '', leadSource = '' }) {
   if (!ownerId) throw new Error('Thiếu người dùng');
   const accounts = (await AdAccount.find({ owner: ownerId }).lean())
     .filter((a) => inAccounts(accountId, a));
@@ -111,7 +111,7 @@ export async function loadAdvisorSettings(ownerId) {
 }
 
 /** Gộp số liệu theo chiến dịch hoặc nhóm quảng cáo rồi đưa ra đề xuất tắt / giữ / nuôi. */
-export async function loadAdvisor({ from, to, level = 'campaign', ownerId, accountId, onlyActive = false }) {
+export async function loadAdvisor({ from, to, level = 'campaign', ownerId, accountId, onlyActive = false, leadSource = '' }) {
   if (!ownerId) throw new Error('Thiếu người dùng');
   const adset = level === 'adset';
   const accounts = (await AdAccount.find({ owner: ownerId }).lean())
@@ -353,7 +353,7 @@ export async function loadTrendGrid({ from, to, productCode, accountId, ownerId,
 }
 
 /** Bảng "Care ads": mỗi dòng = một nhân viên (chủ tài khoản) × một mã sản phẩm trong một ngày. */
-export async function loadCare({ date, ownerId, accountId }) {
+export async function loadCare({ date, ownerId, accountId, leadSource = '' }) {
   const scope = await trendScope(ownerId, accountId);
   const { accounts } = scope;
   const byId = new Map(accounts.map((a) => [String(a._id), a]));
@@ -367,7 +367,7 @@ export async function loadCare({ date, ownerId, accountId }) {
   const campaignById = new Map(campaigns.map((c) => [c.campaignId, c]));
   const campaignOf = new Map(campaigns.map((c) => [`${c.account}:${c.campaignId}`, c]));
   const adsetName = new Map(adsetDocs.map((a) => [`${a.account}:${a.adsetId}`, a.name]));
-  const ol = await orderLeadsFor(ownerId, date, date, ids);
+  const ol = await orderLeadsFor(ownerId, date, date, ids, leadSource);
   const groups = new Map();
   for (const s of adsetStats) {
     const account = byId.get(String(s.account));

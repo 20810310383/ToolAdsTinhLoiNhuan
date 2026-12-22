@@ -9,6 +9,7 @@ export const User = model('User', new Schema({
   role: { type: String, enum: ['admin', 'staff'], default: 'staff' },
   // Token Meta riêng (đã mã hóa); để trống thì dùng META_TOKEN chung của máy chủ.
   metaToken: { type: String, default: '' },
+  googleToken: { type: String, default: '' },
   // Google Sheet riêng của người này (URL Apps Script và mã bí mật đã mã hóa).
   sheetUrl: { type: String, default: '' },
   sheetSecret: { type: String, default: '' },
@@ -55,6 +56,7 @@ export const Order = model('Order', order);
 
 const adAccount = new Schema({
   actId: { type: String, required: true },
+  loginCustomerId: { type: String, default: '' },
   name: { type: String, required: true, trim: true },
   owner: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   // Nền tảng quảng cáo của tài khoản: facebook | google | zalo ... (hiện chỉ Facebook có kéo số).

@@ -18,8 +18,8 @@ export default function Accounts() {
     <>
       <label>Tên hiển thị<input name="name" defaultValue={a.name} required /></label>
       <label>Tính là 1 lead
-        <select name="leadAction" defaultValue={a.leadAction ?? DEFAULT_ACTION} key={actions.length}>
-          {actions.map((x) => <option key={x}>{x}</option>)}
+        <select name="leadAction" defaultValue={a.leadAction ?? (a.platform === 'google' ? 'conversions' : DEFAULT_ACTION)} key={actions.length}>
+          {['conversions', ...actions].filter((x, i, arr) => arr.indexOf(x) === i).map((x) => <option key={x}>{x}</option>)}
         </select>
       </label>
       <label>Hệ số chi tiêu<input name="spendFactor" type="number" step="any" min="0" defaultValue={a.spendFactor ?? 1} /></label>
@@ -30,7 +30,11 @@ export default function Accounts() {
     <>
       <form className="card filters" onSubmit={(e) => submitForm(e, (b) => send('/accounts', 'POST', b))}>
         <h3 className="card-title">Thêm tài khoản quảng cáo</h3>
-        <label>ID tài khoản quảng cáo<input name="actId" inputMode="numeric" required placeholder="1234567890" /></label>
+        <label>Nền tảng
+          <select name="platform"><option value="facebook">Meta (Facebook)</option><option value="google">Google Ads</option></select>
+        </label>
+        <label>ID tài khoản quảng cáo<input name="actId" inputMode="numeric" required placeholder="Meta: 1234567890 · Google: 123-456-7890" /></label>
+        <label>Login customer ID (Google, nếu qua MCC)<input name="loginCustomerId" inputMode="numeric" placeholder="tùy chọn" /></label>
         {fields()}
         <button className="primary">Thêm</button>
       </form>
@@ -44,7 +48,7 @@ export default function Accounts() {
         <form className="card filters acct" key={a._id} onSubmit={(e) => { e.preventDefault(); send(`/accounts/${a._id}`, 'PUT', Object.fromEntries(new FormData(e.target))); }}>
           <div className="acct-head">
             <span className="mini-avatar big">{(a.name || '?').slice(0, 1)}</span>
-            <span className="acct-title"><b>{a.name}</b><small>act_{a.actId}{a.currency ? ` · ${a.currency}` : ''}</small></span>
+            <span className="acct-title"><b>{a.name}</b><small>{a.platform === 'google' ? `Google · ${a.actId}` : `act_${a.actId}`}{a.currency ? ` · ${a.currency}` : ''}</small></span>
             <span className={`badge ${a.lastError ? 'bad' : a.lastSyncAt ? 'own' : 'shared'}`}>{a.lastError ? 'Lỗi' : a.lastSyncAt ? 'Đã đồng bộ' : 'Chưa đồng bộ'}</span>
           </div>
           <label>ID<input value={a.actId} readOnly /></label>

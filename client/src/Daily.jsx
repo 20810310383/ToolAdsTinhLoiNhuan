@@ -100,9 +100,9 @@ export default function Daily() {
       const spend = pick('spend', c.spend), leads = pick('leads', c.leads), breakeven = pick('breakeven', c.breakeven);
       sum[i].spend += spend || 0;
       sum[i].leads += leads || 0;
-      return { spend, leads, breakeven, costPerLead: leads > 0 ? spend / leads : null };
+      return { spend, leads, breakeven, costPerLead: leads > 0 ? (spend / leads) * 11 / 10 : null }; // giá số = chi tiêu/lead + 10%
     }) }));
-    const total = data.total.map((c, i) => ({ spend: sum[i].spend, leads: sum[i].leads, breakeven: c.breakeven, costPerLead: sum[i].leads > 0 ? sum[i].spend / sum[i].leads : null }));
+    const total = data.total.map((c, i) => ({ spend: sum[i].spend, leads: sum[i].leads, breakeven: c.breakeven, costPerLead: sum[i].leads > 0 ? (sum[i].spend / sum[i].leads) * 11 / 10 : null }));
     return { days, total };
   })();
   const editCount = Object.keys(edits).length;

@@ -15,8 +15,8 @@ test('buildMatrix gom theo ngày và mã sản phẩm', () => {
   assert.equal(d18[0].spend, null); // K226 chưa chạy ngày 18
   assert.equal(d18[1].spend, 150);
   assert.equal(d18[1].leads, 3);
-  assert.equal(d18[1].costPerLead, 50);
+  assert.equal(d18[1].costPerLead, 55);
   assert.equal(m.total[1].spend, 150);
-  assert.equal(m.total[0].costPerLead, 50);
+  assert.equal(m.total[0].costPerLead, 55);
   assert.equal(m.total[2].costPerLead, null);
 });

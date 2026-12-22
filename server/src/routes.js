@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { hashPassword, login, logout, publicUser, requireAdmin, requireUser } from './auth.js';
@@ -9,6 +10,7 @@ import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, Order
 import { DEDUPE_DAYS, findDuplicates, newOrderKey, normalizeOrder, withCode } from './orders.js';
 import { detectProduct, isGroup } from './report.js';
 import { decrypt, encrypt } from './secret.js';
+import { accessToken, authUrl, cleanCustomerId, exchangeCode, fetchGoogleAccounts, isCustomerId } from './google.js';
 import { fetchAdAccounts } from './meta.js';
 import { sendTelegram } from './notify.js';
 import { buildMatrix } from './matrix.js';
@@ -59,10 +61,65 @@ router.post('/orders/ingest/:key', async (req, res) => {
   }
 });
 
+// Google Ads: người dùng bấm "Kết nối" rồi Google chuyển hướng về đây (khác trang web nên không có cookie),
+// vì vậy danh tính nằm trong state có ký bằng bí mật của máy chủ.
+const signState = (userId) => {
+  const body = `${userId}.${Date.now()}`;
+  return `${body}.${createHmac('sha256', config.jwtSecret).update(body).digest('hex')}`;
+};
+function readState(state) {
+  const [userId, at, sig] = String(state || '').split('.');
+  if (!userId || !at || !sig) return null;
+  const good = createHmac('sha256', config.jwtSecret).update(`${userId}.${at}`).digest('hex');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(good);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  return Date.now() - Number(at) < 15 * 60 * 1000 ? userId : null;
+}
+const googleRedirect = (req) => config.googleRedirect || `${req.protocol}://${req.get('host')}/api/google/callback`;
+
+router.get('/google/callback', async (req, res) => {
+  const userId = readState(req.query.state);
+  const user = userId && isId(userId) ? await User.findById(userId) : null;
+  if (!user || !req.query.code) return res.redirect('/?google=error');
+  try {
+    const refresh = await exchangeCode({ code: String(req.query.code), clientId: config.googleClientId, clientSecret: config.googleClientSecret, redirectUri: googleRedirect(req) });
+    user.googleToken = encrypt(refresh, config.jwtSecret);
+    await user.save();
+    resyncOwner(user._id).catch(() => {});
+    res.redirect('/?google=ok');
+  } catch (err) {
+    res.redirect(`/?google=error&message=${encodeURIComponent(err.message.slice(0, 200))}`);
+  }
+});
+
 router.use(requireUser);
 
+const googleReady = () => Boolean(config.googleClientId && config.googleClientSecret && config.googleDevToken);
+
+router.get('/google/auth-url', (req, res) => {
+  if (!googleReady()) throw fail(400, 'Máy chủ chưa cấu hình Google Ads (xem mục Hướng dẫn)');
+  res.json({ url: authUrl({ clientId: config.googleClientId, redirectUri: googleRedirect(req), state: signState(String(req.user._id)) }) });
+});
+
+router.get('/google/adaccounts', async (req, res) => {
+  if (!req.user.googleToken) throw fail(400, 'Hãy kết nối Google Ads trước');
+  try {
+    const token = await accessToken({ refreshToken: decrypt(req.user.googleToken, config.jwtSecret), clientId: config.googleClientId, clientSecret: config.googleClientSecret });
+    res.json(await fetchGoogleAccounts({ token, devToken: config.googleDevToken, version: config.googleVersion }));
+  } catch (err) {
+    throw fail(400, err.message);
+  }
+});
+
+router.delete('/me/google-token', async (req, res) => {
+  req.user.googleToken = '';
+  await req.user.save();
+  res.json({ ok: true });
+});
+
 router.get('/me', async (req, res) => {
-  const bad = await AdAccount.exists({ owner: req.user._id, lastError: /\b190\b|token/i });
+  const bad = await AdAccount.exists({ owner: req.user._id, lastError: /\b190\b|token|kết nối lại|invalid_grant/i });
   const viewing = req.actor ? { id: String(req.user._id), name: req.user.name || req.user.username } : null;
   res.json({ ...publicUser(req.user), role: (req.actor ?? req.user).role, viewing, sheet: sheetEnabled(req.user), token: req.user.role === 'admin' && Boolean(config.metaToken), tokenError: Boolean(bad) });
 });
@@ -174,7 +231,7 @@ router.put('/me/password', async (req, res) => {
 // ---- Mỗi người (kể cả chủ web) tự cài và chỉ thấy dữ liệu của mình ----
 router.get('/report', async (req, res) => {
   const live = config.liveMinutes || config.syncMinutes;
-  res.json({ ...(await loadReport({ ...reportParams(req.query), ownerId: req.user._id })), refreshMinutes: live });
+  res.json({ ...(await loadReport({ ...reportParams(req.query), ownerId: req.user._id, leadSource: leadSourceOf(req) })), refreshMinutes: live });
 });
 
 router.get('/advisor', async (req, res) => {
@@ -182,7 +239,7 @@ router.get('/advisor', async (req, res) => {
   const level = text(req.query.level) === 'adset' ? 'adset' : 'campaign';
   const onlyActive = text(req.query.onlyActive) !== '0';
   const live = config.liveMinutes || config.syncMinutes;
-  res.json({ ...(await loadAdvisor({ from, to, level, accountId, onlyActive, ownerId: req.user._id })), refreshMinutes: live });
+  res.json({ ...(await loadAdvisor({ from, to, level, accountId, onlyActive, ownerId: req.user._id, leadSource: leadSourceOf(req) })), refreshMinutes: live });
 });
 
 // Chỉ chủ web được xem người khác: userId = id một người, hoặc "all". Nhân viên luôn chỉ thấy của mình.
@@ -195,7 +252,12 @@ const trendOwner = (req) => {
 };
 
 /** Nguồn lead người dùng chọn trên màn hình: 'meta' | 'orders'; rỗng = theo cài đặt mặc định. */
-const leadSourceOf = (req) => (['meta', 'orders'].includes(req.query.leadSource) ? req.query.leadSource : '');
+const leadSourceOf = (req) => {
+  if (['meta', 'orders'].includes(req.query.leadSource)) return req.query.leadSource;
+  // Admin xem dữ liệu của người khác: không giấu gì, luôn tính lead từ đơn hàng (trừ khi tự chọn Meta).
+  const u = text(req.query.userId);
+  return req.actor || ((req.user.role === 'admin') && u && u !== String(req.user._id)) ? 'orders' : '';
+};
 
 router.get('/trend', async (req, res) => {
   const date = isDate(req.query.date) ? req.query.date : today();
@@ -207,7 +269,7 @@ router.get('/trend', async (req, res) => {
 router.get('/care', async (req, res) => {
   const date = isDate(req.query.date) ? req.query.date : today();
   const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
-  res.json({ ...(await loadCare({ date, accountId, ownerId: trendOwner(req) })), refreshMinutes: 2 });
+  res.json({ ...(await loadCare({ date, accountId, ownerId: trendOwner(req), leadSource: leadSourceOf(req) })), refreshMinutes: 2 });
 });
 
 router.get('/price-sheet', async (req, res) => {
@@ -305,6 +367,7 @@ function accountFields(body = {}) {
     spendFactor,
     ...(text(body.platform) && { platform: text(body.platform).toLowerCase() }),
     ...(text(body.leadAction) && { leadAction: text(body.leadAction) }),
+    ...(String(body.loginCustomerId ?? '') !== '' && { loginCustomerId: cleanCustomerId(body.loginCustomerId) }),
   };
 }
 
@@ -321,9 +384,11 @@ router.get('/accounts', async (req, res) => {
 });
 
 router.post('/accounts', async (req, res) => {
-  const actId = text(req.body?.actId).replace(/^act_/, '');
-  if (!/^\d{5,25}$/.test(actId)) throw fail(400, 'ID tài khoản quảng cáo là dãy số');
+  const google = text(req.body?.platform).toLowerCase() === 'google';
+  const actId = google ? cleanCustomerId(req.body?.actId) : text(req.body?.actId).replace(/^act_/, '');
+  if (google ? !isCustomerId(actId) : !/^\d{5,25}$/.test(actId)) throw fail(400, google ? 'ID khách hàng Google Ads gồm 10 chữ số (xxx-xxx-xxxx)' : 'ID tài khoản quảng cáo là dãy số');
   const fields = { ...accountFields(req.body), owner: req.user._id };
+  if (google && !text(req.body?.leadAction)) fields.leadAction = 'conversions';
   // Chỉ báo trùng khi chính người này đã thêm; tài khoản của người khác không liên quan.
   if (await AdAccount.exists({ actId, owner: req.user._id })) throw fail(409, 'Tài khoản quảng cáo này đã được thêm rồi');
   res.status(201).json(await AdAccount.create({ actId, ...fields }));

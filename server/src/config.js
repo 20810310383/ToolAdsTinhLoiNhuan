@@ -15,6 +15,11 @@ export const config = {
   metaToken: env.META_TOKEN || '',
   metaVersion: env.META_API_VERSION || 'v26.0',
   metaBase: env.META_API_BASE || 'https://graph.facebook.com',
+  googleDevToken: env.GOOGLE_ADS_DEVELOPER_TOKEN || '',
+  googleClientId: env.GOOGLE_CLIENT_ID || '',
+  googleClientSecret: env.GOOGLE_CLIENT_SECRET || '',
+  googleVersion: env.GOOGLE_ADS_API_VERSION || 'v22',
+  googleRedirect: env.GOOGLE_REDIRECT_URI || '',
   syncMinutes: num(env.SYNC_MINUTES, 30),
   syncDays: num(env.SYNC_DAYS, 3),
   // Số phút giữa các lần lấy số "hôm nay" (0 = tắt, chỉ chạy đồng bộ đầy đủ).

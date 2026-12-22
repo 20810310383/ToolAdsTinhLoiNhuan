@@ -20,7 +20,8 @@ export function buildMatrix(rows) {
 
   const products = [...codes.keys()].sort((a, b) => (a === OTHER) - (b === OTHER) || a.localeCompare(b));
   const dates = [...days.keys()].sort();
-  const cost = (c) => (c.leads > 0 ? c.spend / c.leads : null);
+  // Giá số = (chi tiêu / lead) + 10%.
+  const cost = (c) => (c.leads > 0 ? (c.spend / c.leads) * 11 / 10 : null);
 
   const totals = Object.fromEntries(products.map((p) => [p, { spend: 0, leads: 0 }]));
   const outDays = dates.map((date) => {
