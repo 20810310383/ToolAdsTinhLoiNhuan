@@ -48,13 +48,14 @@ function finish(row) {
     profitPerLead: profit !== null && knownLeads ? profit / knownLeads : null,
     profit,
     complete,
+    orphans: row.orphans,
   };
 }
 
 function newRow() {
   return {
     date: '', campaign: '', campaignId: '', adsetId: '', adset: '', adsetBudget: 0, adsetBudgetType: '', adsetStatus: '', product: '', breakeven: null,
-    accounts: new Set(), products: new Set(),
+    accounts: new Set(), products: new Set(), orphans: [],
     spend: 0, leads: 0, impressions: 0, clicks: 0, freqWeighted: 0, count: 0, known: 0, knownSpend: 0, knownLeads: 0, breakevenSum: 0,
   };
 }
@@ -63,6 +64,7 @@ function add(row, f) {
   row.count += 1;
   row.spend += f.spend;
   row.leads += f.leads;
+  if (f.orphans?.length) row.orphans.push(...f.orphans);
   row.impressions += f.impressions || 0;
   row.clicks += f.clicks || 0;
   row.freqWeighted += (f.frequency || 0) * (f.impressions || 0);
@@ -115,12 +117,16 @@ export function buildReport(facts, group = 'daily') {
   rows.sort((a, b) => b.date.localeCompare(a.date) || b.spend - a.spend);
 
   const sum = finish({ ...total, products: new Set(['a', 'b']) });
+  // Xem theo nhóm: lead của đơn không thuộc nhóm nào không nằm trong dòng nào, nhưng vẫn tính vào tổng.
+  const extra = group === 'adset' || group === 'adsetAll' ? total.orphans.length : 0;
+  const totalLeads = sum.leads + extra;
   return {
     rows,
     total: {
       spend: sum.spend,
-      leads: sum.leads,
-      costPerLead: sum.costPerLead,
+      leads: totalLeads,
+      orphans: total.orphans,
+      costPerLead: totalLeads ? sum.spend / totalLeads : null,
       profit: sum.profit,
       profitPerLead: sum.profitPerLead,
       missingSpend: total.spend - total.knownSpend,

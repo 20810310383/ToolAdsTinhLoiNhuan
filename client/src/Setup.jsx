@@ -31,7 +31,8 @@ async function copy(value) {
   }
 }
 
-function Block({ n, title, done, bad, summary, open, onToggle, children }) {
+function Block({ n, title, done, bad, summary, open, onToggle, hidden, children }) {
+  if (hidden) return null; // tạm ẩn
   return (
     <section className={`card setup-step${done ? ' done' : ''}${bad ? ' bad' : ''}`}>
       <button type="button" className="setup-head" aria-expanded={open} onClick={onToggle}>
@@ -60,10 +61,11 @@ export default function Setup({ me, reload, goTo }) {
     !!me.sheet,
     accounts.items.some((a) => a.lastSyncAt),
   ];
-  const next = done.findIndex((d) => !d);
+  const HIDE_SHEET = true; // tạm ẩn bước Kết nối Google Sheet
+  const next = done.findIndex((d, i) => !d && !(HIDE_SHEET && i === 3));
   const current = picked ?? (next < 0 ? 4 : next);
   const step = (i) => ({
-    n: i + 1,
+    n: HIDE_SHEET && i > 3 ? i : i + 1,
     done: done[i],
     open: current === i || (i === 0 && !!me.tokenError),
     bad: i === 0 && !!me.tokenError,
@@ -284,12 +286,12 @@ export default function Setup({ me, reload, goTo }) {
         {done[2] && (
           <>
             <ul className="plain">{products.items.map((p) => (<li key={p._id}><b>{p.code}</b>: {money(p.breakeven)} đ <button type="button" className="link" onClick={() => setEditing(p)}>Sửa</button> <button type="button" className="link" onClick={() => window.confirm(`Xóa mã ${p.code}?`) && products.send(`/products/${p._id}`, 'DELETE')}>Xóa</button></li>))}</ul>
-            <button type="button" onClick={() => goStep(3)}>Xong, sang bước 4</button>
+            <button type="button" onClick={() => goStep(HIDE_SHEET ? 4 : 3)}>Xong, sang bước {HIDE_SHEET ? 4 : 4}</button>
           </>
         )}
       </Block>
 
-      <Block {...step(3)} title="Kết nối Google Sheet (tùy chọn)" summary={done[3] ? 'Đã kết nối' : 'Có thể dùng hoặc không'}>
+      <Block {...step(3)} hidden={HIDE_SHEET} title="Kết nối Google Sheet (tùy chọn)" summary={done[3] ? 'Đã kết nối' : 'Có thể dùng hoặc không'}>
         <p className="notice soft">Không bắt buộc: bạn có thể bỏ qua bước này và xem báo cáo trực tiếp trên web. Kết nối Sheet nếu muốn số tự chảy sang Google Sheet để xem trên điện thoại hoặc chia sẻ.</p>
         <ol>
           <li>Tạo Sheet tại <a href="https://sheets.new" target="_blank" rel="noreferrer">sheets.new</a> → menu <b>Tiện ích mở rộng</b> → <b>Apps Script</b>.</li>

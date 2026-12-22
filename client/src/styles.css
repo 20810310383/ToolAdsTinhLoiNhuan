@@ -929,3 +929,13 @@ tbody tr:has(.off-tag) td.grp-adset { color: #7a8396; }
 .card.table.stack::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
 .card.table.stack::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 .card.table.stack::-webkit-scrollbar-corner { background: transparent; }
+
+/* Lead không thuộc nhóm nào */
+.nogrp{white-space:nowrap;color:#6b7280;font-size:11px}
+.nogrp-i{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:#1677ff;font-weight:700}
+.nogrp-tip{max-height:260px;overflow:auto;font-size:12px;line-height:1.5;color:#0b3d91;text-align:left}
+.nogrp-item{margin-top:6px;padding-top:6px;border-top:1px dashed #91caff}
+.tiles .card .nogrp{display:block;margin-top:4px}
+.nogrp-note{color:#0b3d91;font-size:13px;margin:0 0 8px}
+.nogrp-item{background:#fff;border:1px solid #bae0ff;border-radius:8px;padding:10px 12px;margin-top:8px;font-size:13px;line-height:1.6;color:#0b3d91}
+.nogrp-why{color:#6b7280}

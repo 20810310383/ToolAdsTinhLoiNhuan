@@ -65,6 +65,7 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
   const codes = [...breakeven.keys()];
   const ol = await orderLeadsFor(ownerId, from, to, ids);
 
+  const orphanSeen = new Set();
   const all = stats.map((s) => {
     const account = byId.get(String(s.account));
     const campaign = campaignById.get(s.campaignId);
@@ -86,6 +87,12 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
       clicks: s.clicks || 0,
       frequency: s.frequency || 0,
       spend: s.spend * account.spendFactor,
+      orphans: (() => {
+        if (!ownLeads) return [];
+        const k = `${account.owner}|${s.date}|${s.campaignId}`;
+        if (byAdset) { if (orphanSeen.has(k)) return []; orphanSeen.add(k); }
+        return ol.noGroup(account, s.date, s.campaignId);
+      })(),
       leads: byAdset
         ? (ownLeads ? ol.adset(account, s.date, s.adsetId) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0)
         : (ownLeads ? ol.campaign(account, s.date, s.campaignId) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0),

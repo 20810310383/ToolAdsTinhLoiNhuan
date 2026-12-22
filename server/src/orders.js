@@ -239,12 +239,13 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
   const skip = await duplicateIds(ids, from, to);
   const rows = await Order.aggregate([
     { $match: { owner: { $in: ids }, date: { $gte: from, $lte: to }, ...(skip.length ? { _id: { $nin: skip } } : {}) } },
-    { $group: { _id: { owner: '$owner', date: '$date', adsetId: '$adsetId', campaignId: '$campaignId', phone: '$phone', sku: '$sku', product: '$product', landingUrl: '$landingUrl', id: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$phone', ''] } }, 0] }, null, '$_id'] } }, n: { $sum: 1 } } },
+    { $group: { _id: { owner: '$owner', date: '$date', adsetId: '$adsetId', campaignId: '$campaignId', phone: '$phone', sku: '$sku', product: '$product', landingUrl: '$landingUrl', id: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$phone', ''] } }, 0] }, null, '$_id'] } }, n: { $sum: 1 }, name: { $first: '$name' } } },
   ]);
   const own = new Set(users.map((u) => String(u._id)));
   const byAdset = new Map();
   const byCampaign = new Map();
   const lost = new Set();
+  const noGroup = new Map();
   const add = (map, key, who) => { if (!map.has(key)) map.set(key, new Set()); map.get(key).add(who); };
   for (const r of rows) {
     const { owner, date, adsetId, campaignId, phone, sku, product, landingUrl, id } = r._id;
@@ -252,7 +253,12 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
     if (adsetId) add(byAdset, `${owner}|${date}|${adsetId}`, who);
     const camp = campaignId || (adsetId ? campaignOfAdset(adsetId) : '');
     if (camp) add(byCampaign, `${owner}|${date}|${camp}`, who);
-    else lost.add(`${owner}|${date}|${who}`);
+    if (camp && !adsetId) {
+      const k = `${owner}|${date}|${camp}`;
+      if (!noGroup.has(k)) noGroup.set(k, new Map());
+      if (!noGroup.get(k).has(who)) noGroup.get(k).set(who, { phone: phone || '', name: r.name || '', date });
+    }
+    if (!camp) lost.add(`${owner}|${date}|${who}`);
   }
   return {
     /** Số lead (SĐT khác nhau theo ngày) của đơn không gắn được vào chiến dịch nào (thiếu ID). */
@@ -260,5 +266,7 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
     owns: (account) => own.has(String(account.owner)),
     adset: (account, date, id) => byAdset.get(`${account.owner}|${date}|${id}`)?.size ?? 0,
     campaign: (account, date, id) => byCampaign.get(`${account.owner}|${date}|${id}`)?.size ?? 0,
+    /** Đơn có ID chiến dịch nhưng không có ID nhóm: vẫn tính vào lead chiến dịch, không thuộc nhóm nào. */
+    noGroup: (account, date, id) => [...(noGroup.get(`${account.owner}|${date}|${id}`)?.values() ?? [])],
   };
 }

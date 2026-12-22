@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Tooltip } from 'antd';
+import { Drawer, Tooltip } from 'antd';
 import { api, copyText, day, loadOverride, money, saveOverride } from './api.js';
 import { FLAGS, Settings, VERDICTS } from './Advisor.jsx';
 
@@ -23,6 +23,28 @@ function Clamp({ text }) {
     <Tooltip title={text} color="#d9f7be" styles={{ container: { color: '#135200', fontWeight: 500 } }} mouseEnterDelay={0.15}>
       <span className="clamp1">{text}</span>
     </Tooltip>
+  );
+}
+
+// Lead từ đơn không có ID nhóm: vẫn tính vào tổng, ghi chú nhỏ bên dưới + dấu i mở Drawer xem chi tiết từng đơn.
+function NoGroup({ list }) {
+  const [open, setOpen] = useState(false);
+  if (!list?.length) return null;
+  return (
+    <small className="pc nogrp">
+      {list.length} lead không thuộc nhóm nào{' '}
+      <span className="nogrp-i" role="button" tabIndex={0} onClick={() => setOpen(true)} onKeyDown={(e) => e.key === 'Enter' && setOpen(true)}>ⓘ</span>
+      <Drawer title={`${list.length} đơn không thuộc nhóm quảng cáo nào`} open={open} onClose={() => setOpen(false)} size="default" styles={{ header: { background: '#e6f4ff' }, body: { background: '#f5faff' } }}>
+        <p className="nogrp-note">Các đơn này vẫn được tính vào số lead, nhưng không có ID nhóm quảng cáo nên không nằm ở nhóm nào trong bảng.</p>
+        {list.map((o, i) => (
+          <div key={i} className="nogrp-item">
+            <div>SĐT: <b>{o.phone || '—'}</b></div>
+            <div>Khách: <b>{o.name || '—'}</b>{o.date ? ` · ${viDate(o.date)}` : ''}</div>
+            <div className="nogrp-why">Đơn này đang không thuộc nhóm quảng cáo nào.</div>
+          </div>
+        ))}
+      </Drawer>
+    </small>
   );
 }
 
@@ -408,10 +430,10 @@ export default function Report({ me, reload, goTo }) {
           <button className="primary" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Đang lấy…' : 'Lấy số mới'}</button>
           {me.sheet && (
             <>
-              <select value={me.sheetMode} title="Cách tính trên Google Sheet" onChange={async (e) => { await api('/me/sheet-mode', { method: 'PUT', body: { mode: e.target.value } }); reload?.(); }}>
+              {false && <select value={me.sheetMode} title="Cách tính trên Google Sheet" onChange={async (e) => { await api('/me/sheet-mode', { method: 'PUT', body: { mode: e.target.value } }); reload?.(); }}>
                 <option value="server">Sheet: số cố định (máy chủ tính)</option>
                 <option value="formula">Sheet: công thức (Sheet tự tính)</option>
-              </select>
+              </select>}
               {/* Tạm ẩn nút đẩy báo cáo: <button disabled={!!busy} onClick={push}>{busy === 'sheet' ? 'Đang ghi…' : 'Đẩy sang Google Sheet'}</button> */}
               <span className="mkt">
                 <button onClick={() => setMktOpen((v) => !v)}>Xem báo cáo MKT</button>
@@ -438,7 +460,7 @@ export default function Report({ me, reload, goTo }) {
         <>
           <section className="tiles">
             <div className="card"><span>Chi tiêu</span><b>{money(t.spend)}</b></div>
-            <div className="card"><span>Số lead</span><b>{money(t.leads)}</b></div>
+            <div className="card"><span>Số lead</span><b>{money(t.leads)}</b><NoGroup list={t.orphans} /></div>
             <div className="card"><span>Giá số</span><b>{money(t.costPerLead)}</b></div>
             <div className={`card ${tone(t.profit)}`}><span>Tổng lợi nhuận</span><b>{signed(t.profit)}</b></div>
           </section>
