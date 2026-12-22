@@ -48,12 +48,11 @@ export async function requireUser(req, res, next) {
   const user = await User.findById(payload.sub);
   if (!user || user.passwordHash.slice(-10) !== payload.pw) return res.status(401).json({ error: 'Cần đăng nhập' });
   req.user = user;
-  // Admin chọn xem dữ liệu của người khác (header X-View-As): mọi API đọc chạy như thể là người đó, nhưng chỉ được xem.
+  // Admin chọn xem dữ liệu của người khác (header X-View-As): mọi API đọc chạy như thể là người đó, và được sửa như chủ tài khoản.
   const as = String(req.headers['x-view-as'] ?? '');
   if (user.role === 'admin' && /^[a-f\d]{24}$/i.test(as) && as !== String(user._id)) {
     const target = await User.findById(as);
     if (target) {
-      if (!['GET', 'HEAD'].includes(req.method)) return res.status(403).json({ error: 'Đang xem dữ liệu của người khác nên chỉ được xem, không sửa. Chọn lại "Dữ liệu của tôi" để thao tác.' });
       req.actor = user;
       req.user = target;
     }

@@ -256,7 +256,7 @@ const leadSourceOf = (req) => {
   if (['meta', 'orders'].includes(req.query.leadSource)) return req.query.leadSource;
   // Admin xem dữ liệu của người khác: không giấu gì, luôn tính lead từ đơn hàng (trừ khi tự chọn Meta).
   const u = text(req.query.userId);
-  return req.actor || ((req.user.role === 'admin') && u && u !== String(req.user._id)) ? 'orders' : '';
+  return ((req.user.role === 'admin') && u && u !== String(req.user._id)) ? 'orders' : '';
 };
 
 router.get('/trend', async (req, res) => {
