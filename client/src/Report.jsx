@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, copyText, day, loadOverride, money, saveOverride } from './api.js';
 
-const GROUPS = [['adset', 'Ngày + nhóm QC'], ['adsetAll', 'Nhóm QC'], ['daily', 'Ngày + chiến dịch'], ['campaign', 'Chiến dịch'], ['product', 'Sản phẩm'], ['day', 'Ngày']];
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
 
 const tone = (n) => (n === null ? '' : n >= 0 ? 'gain' : 'loss');
@@ -70,6 +69,7 @@ export default function Report({ me, reload, goTo }) {
     setSort((s) => (s.key !== key ? { key, dir: text ? 'asc' : 'desc' } : s.dir === (text ? 'asc' : 'desc') ? { key, dir: text ? 'desc' : 'asc' } : { key: '', dir: 'desc' }));
   };
   const [picked, setPicked] = useState(() => new Set());
+  const [folded, setFolded] = useState(() => new Set());
   const set = (patch) => { setPage(1); setPicked(new Set()); setFilter((f) => ({ ...f, ...patch })); };
 
   const load = useCallback(async (quiet) => {
@@ -146,8 +146,6 @@ export default function Report({ me, reload, goTo }) {
   const left = lastSync ? Math.round((new Date(lastSync).getTime() + (data?.refreshMinutes || 5) * 60000 - now) / 1000) : 0;
   const errors = accounts.filter((a) => a.lastError);
   const t = data?.total;
-  const pages = Math.max(1, Math.ceil((data?.rows.length || 0) / size));
-  const curPage = Math.min(page, pages);
   const sorted = useMemo(() => {
     const rows = data?.rows || [];
     if (!sort.key) return rows;
@@ -168,7 +166,52 @@ export default function Report({ me, reload, goTo }) {
   const spendPct = (r) => [...new Set(String(r.account || '').split(', ').map((n) => { const a = accounts.find((x) => x.name === n); return a ? (a.currency && a.currency !== 'VND' ? 'tỷ giá ' + (a.spendFactor ?? 1) : adjText(a.spendFactor ?? 1)) : null; }).filter((v) => v !== null))].join(' / ');
   const platOf = (name) => { const a = accounts.find((x) => x.name === name); return PLATFORMS[a?.platform || 'facebook'] || a?.platform; };
   const keyOf = (r) => `${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
-  const pageRows = sorted.slice((curPage - 1) * size, curPage * size);
+  // Xem theo nhóm QC: các dòng cùng ngày + cùng chiến dịch gộp thành 1 dòng cha, nhóm QC nằm bên dưới.
+  const nested = !!show.adset;
+  // Khi gộp theo chiến dịch, mã SP nằm luôn trong ô chiến dịch thay vì cột riêng.
+  const prodCol = !!show.product && !(nested && show.campaign);
+  // Ngày không còn là cột riêng: hiện thành thanh tiêu đề phía trên mỗi nhóm ngày.
+  const dateBar = nested && show.date;
+  const dateCol = show.date && !dateBar;
+  const nCols = 1 + dateCol + show.campaign + show.adset + prodCol + 7;
+  const blocks = useMemo(() => {
+    if (!nested) return sorted.map((r) => [r]);
+    const m = new Map();
+    for (const r of sorted) {
+      const k = `${show.date ? r.date : ''}|${r.campaignId || r.campaign}|${r.account}`;
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(r);
+    }
+    const out = [...m.values()];
+    // Ngày hiển thị thành thanh tiêu đề phía trên: xếp theo ngày (mới nhất trước), trong mỗi ngày giữ thứ tự đang sắp xếp.
+    if (dateBar) out.sort((a, b) => String(b[0].date).localeCompare(String(a[0].date)));
+    return out;
+  }, [sorted, nested, show.date, dateBar]);
+  const pages = Math.max(1, Math.ceil(blocks.length / size));
+  const curPage = Math.min(page, pages);
+  const pageBlocks = blocks.slice((curPage - 1) * size, curPage * size);
+  const agg = (rs) => {
+    const spend = rs.reduce((s, r) => s + (r.spend || 0), 0);
+    const leads = rs.reduce((s, r) => s + (r.leads || 0), 0);
+    const known = rs.filter((r) => r.profit !== null && r.profit !== undefined);
+    const profit = known.length ? known.reduce((s, r) => s + r.profit, 0) : null;
+    const bes = [...new Set(rs.map((r) => r.breakeven).filter((v) => v !== null && v !== undefined))];
+    const daily = rs.filter((r) => r.adsetBudget > 0 && r.adsetBudgetType !== 'lifetime').reduce((s, r) => s + r.adsetBudget, 0);
+    return {
+      spend, leads, profit, daily, bes,
+      costPerLead: leads ? Math.round(spend / leads) : null,
+      profitPerLead: profit !== null && leads ? Math.round(profit / leads) : null,
+      complete: known.length === rs.length && rs.every((r) => r.complete),
+      products: [...new Set(rs.map((r) => r.product).filter(Boolean))],
+      active: rs.filter((r) => !r.adsetStatus || r.adsetStatus === 'ACTIVE').length,
+    };
+  };
+  const toggleMany = (rs) => setPicked((p) => {
+    const n = new Set(p); const all = rs.every((r) => n.has(keyOf(r)));
+    rs.forEach((r) => (all ? n.delete(keyOf(r)) : n.add(keyOf(r))));
+    return n;
+  });
+  const toggleFold = (k) => setFolded((f) => { const n = new Set(f); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const chosen = sorted.filter((r) => picked.has(keyOf(r)));
   const pageAll = sorted.length > 0 && sorted.every((r) => picked.has(keyOf(r)));
   const pageSome = sorted.some((r) => picked.has(keyOf(r)));
@@ -237,6 +280,30 @@ export default function Report({ me, reload, goTo }) {
     a.click();
     URL.revokeObjectURL(a.href);
   }
+  // Một dòng số liệu: 'solo' = dòng thường, 'child' = nhóm QC nằm dưới dòng chiến dịch.
+  const renderRow = (r, kind, campCell, multiProd) => {
+    const child = kind.startsWith('child');
+    return (
+      <tr key={keyOf(r)} className={`${child ? 'grp-child ' + kind : ''} ${picked.has(keyOf(r)) ? 'picked' : ''}`}>
+        <td className="pick" data-label="Chọn"><input type="checkbox" aria-label="Chọn dòng" checked={picked.has(keyOf(r))} onChange={() => toggle(r)} /></td>
+        {child
+          ? (dateCol || show.campaign) && <td className="grp-rail" colSpan={dateCol + show.campaign} />
+          : <>
+            {dateCol && <td data-label="Ngày">{viDate(r.date)}</td>}
+            {show.campaign && <td className="name">{campCell}</td>}
+          </>}
+        {show.adset && <td className={`name ${child ? 'grp-adset' : ''}`} data-label="Nhóm QC">{r.adset || <em>chưa rõ</em>}{r.adsetStatus && (r.adsetStatus === 'ACTIVE' ? <span className="on-tag" title="Trạng thái: ACTIVE">Bật</span> : <span className="off-tag" title={`Trạng thái: ${r.adsetStatus}`}>Tắt</span>)}{multiProd && r.product && <span className="grp-sp sm">{r.product}</span>}{r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</small>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
+        {prodCol && <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>}
+        <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && <button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend([r])}>✎</button>}{r.account && <small className="pc" title="% cộng thêm vào chi tiêu">{sadj[ek(r)] ? adjText(1 + sadj[ek(r)] / 100) : '0%'}</small>}</td>
+        <td data-label="Số lead" className="num">{money(r.leads)}</td>
+        <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
+        <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}>✎</button>}</td>
+        <td data-label="Lãi/lead" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>
+        <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}<button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}>✎</button><small className="pc" title="Chỉ lấy % này của lợi nhuận khi dương, lỗ giữ nguyên">{r.profit < 0 ? 'lỗ: giữ nguyên' : Math.round(r.profitPct * 100) / 100 + '%'}</small></td>
+        <td data-label="Cập nhật lúc">{stamp(syncByName[r.account])}</td>
+      </tr>
+    );
+  };
   const Th = ({ k, text, num, children }) => (
     <th className={`sortable ${num ? 'num' : ''} ${sort.key === k ? 'sorted' : ''}`} aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button type="button" onClick={() => sortBy(k, text)} title="Bấm để sắp xếp">
@@ -255,11 +322,6 @@ export default function Report({ me, reload, goTo }) {
             <button key={label} className={filter.from === day(a) && filter.to === day(b) ? 'active' : ''} onClick={() => set({ from: day(a), to: day(b) })}>{label}</button>
           ))}
         </div>
-        <label>Xem theo
-          <select value={group} onChange={(e) => set({ group: e.target.value })}>
-            {GROUPS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-        </label>
         <div className="field">Tài khoản
           <details className="multi">
             <summary>{pickedAcc.length === 0 || pickedAcc.length === accounts.length ? 'Tất cả' : pickedAcc.length === 1 ? (accounts.find((a) => a._id === pickedAcc[0])?.name || '1 tài khoản') : `${pickedAcc.length} tài khoản`}</summary>
@@ -336,43 +398,98 @@ export default function Report({ me, reload, goTo }) {
           {t.missingSpend > 0 && (
             <p className="notice">Có {money(t.missingSpend)} đ chi tiêu chưa xác định được giá hòa vốn nên chưa tính vào lợi nhuận (khai báo ở mục Hòa vốn hoặc gán ở mục Chiến dịch).</p>
           )}
-          <section className="card table stack">
-            <table>
+          {(() => {
+            // Chia các khối của trang hiện tại theo ngày: mỗi ngày một thanh tiêu đề (nằm ngoài bảng) + một bảng.
+            const days = [];
+            for (const rs of pageBlocks) {
+              const d = dateBar ? rs[0].date : '';
+              if (!days.length || days[days.length - 1].date !== d) days.push({ date: d, blocks: [] });
+              days[days.length - 1].blocks.push(rs);
+            }
+            if (!days.length) days.push({ date: '', blocks: [] });
+            const head = (
               <thead>
                 <tr>
                   <th className="pick"><input type="checkbox" aria-label="Chọn tất cả các trang" checked={pageAll} ref={(el) => { if (el) el.indeterminate = pageSome && !pageAll; }} onChange={togglePage} /></th>
-                  {show.date && <Th k="date" text>Ngày</Th>}
+                  {dateCol && <Th k="date" text>Ngày</Th>}
                   {show.campaign && <Th k="campaign" text>Chiến dịch</Th>}
                   {show.adset && <Th k="adset" text>Nhóm quảng cáo</Th>}
-                  {show.product && <Th k="product" text>Mã SP</Th>}
+                  {prodCol && <Th k="product" text>Mã SP</Th>}
                   <Th k="spend" num>Chi tiêu</Th><Th k="leads" num>Số lead</Th><Th k="costPerLead" num>Giá số</Th>
                   <Th k="breakeven" num>Hòa vốn</Th><Th k="profitPerLead" num>Lãi/lead</Th><Th k="profit" num>Tổng lợi nhuận</Th>
                   <Th k="updated">Cập nhật lúc</Th>
                 </tr>
               </thead>
+            );
+            const renderBlock = (rs) => {
+                  const r0 = rs[0];
+                  const solo = !nested || rs.length === 1;
+                  const body = (() => {
+                  const prods = [...new Set(rs.map((r) => r.product).filter(Boolean))];
+                  const campCell = (
+                    <>{r0.campaign}{show.product && !prodCol && (prods.length ? prods.map((p) => <span key={p} className="grp-sp">{p}</span>) : <span className="grp-sp none">chưa rõ mã SP</span>)}{r0.campaignId && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r0.campaignId, 'ID chiến dịch')}>ID: {r0.campaignId}</small>}{r0.account && <small className="ids">{platOf(r0.account)} · TK: {r0.account}</small>}</>
+                  );
+                  if (solo) return renderRow(r0, 'solo', campCell);
+                  const gk = `${show.date ? r0.date : ''}|${r0.campaignId || r0.campaign}|${r0.account}`;
+                  const open = !folded.has(gk);
+                  const a = agg(rs);
+                  const allOn = rs.every((r) => picked.has(keyOf(r)));
+                  const someOn = rs.some((r) => picked.has(keyOf(r)));
+                  return [
+                    <tr key={'g' + gk} className={`grp-head ${open ? 'open' : ''} ${allOn ? 'picked' : ''}`}>
+                      <td className="pick" data-label="Chọn"><input type="checkbox" aria-label="Chọn cả chiến dịch" checked={allOn} ref={(el) => { if (el) el.indeterminate = someOn && !allOn; }} onChange={() => toggleMany(rs)} /></td>
+                      {dateCol && <td data-label="Ngày"><span className="grp-date">{viDate(r0.date)}</span></td>}
+                      <td className="name grp-camp">
+                        <button type="button" className="grp-fold" aria-expanded={open} title={open ? 'Thu gọn các nhóm' : 'Mở các nhóm'} onClick={() => toggleFold(gk)}>{open ? '▾' : '▸'}</button>
+                        <div className="grp-camp-body">{campCell}</div>
+                      </td>
+                      <td className="name grp-sum">
+                        <span className="grp-badge">{rs.length} nhóm quảng cáo</span>
+                        <small className="grp-meta">{a.active < rs.length ? `${a.active} đang chạy · ${rs.length - a.active} tắt` : 'Tất cả đang chạy'}</small>
+                        {a.daily > 0 && <small className="grp-meta">Tổng ngân sách: {money(a.daily)}/ngày</small>}
+                      </td>
+                      <td data-label="Chi tiêu" className="num"><b>{money(a.spend)}</b><button className="edit-be" title="Sửa % chi tiêu cho cả chiến dịch này" onClick={() => editSpend(rs)}>✎</button></td>
+                      <td data-label="Số lead" className="num"><b>{money(a.leads)}</b></td>
+                      <td data-label="Giá số" className="num"><b>{money(a.costPerLead)}</b></td>
+                      <td data-label="Hòa vốn" className="num">{a.bes.length === 1 ? money(a.bes[0]) : a.bes.length ? <small className="pc">nhiều mức</small> : '—'}{a.products.length > 0 && <button className="edit-be" title={`Sửa giá hòa vốn của ${a.products.join(', ')}`} onClick={() => editBreakeven(a.products)}>✎</button>}</td>
+                      <td data-label="Lãi/lead" className={`num ${tone(a.profitPerLead)}`}><b>{signed(a.profitPerLead)}</b></td>
+                      <td data-label="Tổng lợi nhuận" className={`num ${tone(a.profit)}`}><b>{signed(a.profit)}</b>{a.profit !== null && !a.complete && ' *'}<button className="edit-be" title="Sửa % lợi nhuận cho cả chiến dịch này" onClick={() => editProfitPct(rs)}>✎</button></td>
+                      <td data-label="Cập nhật lúc">{stamp(syncByName[r0.account])}</td>
+                    </tr>,
+                    ...(open ? rs.map((r, i) => renderRow(r, i === rs.length - 1 ? 'child last' : 'child', null, show.product && prods.length > 1)) : []),
+                  ];
+                  })();
+                  return body;
+            };
+            return days.map((day, di) => {
+              const last = di === days.length - 1;
+              const dayRows = dateBar ? sorted.filter((r) => r.date === day.date) : [];
+              const d = dateBar && agg(dayRows);
+              const camps = dateBar && new Set(dayRows.map((r) => `${r.campaignId || r.campaign}|${r.account}`)).size;
+              return (
+                <div key={'day' + day.date} className={`day-sec ${dateBar ? 'has-bar' : ''}`}>
+                  {dateBar && day.blocks.length > 0 && (
+                    <div className="date-bar-in">
+                      <span className="date-bar-day">{viDate(day.date)}</span>
+                      <span className="date-bar-sub">{camps} chiến dịch</span>
+                      <span className="date-bar-stats">
+                        <span>Chi tiêu <b>{money(d.spend)}</b></span>
+                        <span>Lead <b>{money(d.leads)}</b></span>
+                        <span>Lợi nhuận <b className={tone(d.profit)}>{signed(d.profit)}</b></span>
+                      </span>
+                    </div>
+                  )}
+          <section className="card table stack">
+            <table>
+              {head}
               <tbody>
-                {pageRows.map((r) => (
-                  <tr key={keyOf(r)} className={picked.has(keyOf(r)) ? 'picked' : ''}>
-                    <td className="pick" data-label="Chọn"><input type="checkbox" aria-label="Chọn dòng" checked={picked.has(keyOf(r))} onChange={() => toggle(r)} /></td>
-                    {show.date && <td data-label="Ngày">{viDate(r.date)}</td>}
-                    {show.campaign && <td className="name">{r.campaign}{r.campaignId && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r.campaignId, 'ID chiến dịch')}>ID: {r.campaignId}</small>}{r.account && <small className="ids">{platOf(r.account)} · TK: {r.account}</small>}</td>}
-                    {show.adset && <td className="name">{r.adset || <em>chưa rõ</em>}{r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}{r.adsetStatus && r.adsetStatus !== 'ACTIVE' ? ' · tắt' : ''}</small>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
-                    {show.product && <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>}
-                    <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && <button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend([r])}>✎</button>}{r.account && <small className="pc" title="% cộng thêm vào chi tiêu">{sadj[ek(r)] ? adjText(1 + sadj[ek(r)] / 100) : '0%'}</small>}</td>
-                    <td data-label="Số lead" className="num">{money(r.leads)}</td>
-                    <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
-                    <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}>✎</button>}</td>
-                    <td data-label="Lãi/lead" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>
-                    <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}<button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}>✎</button><small className="pc" title="Chỉ lấy % này của lợi nhuận khi dương, lỗ giữ nguyên">{r.profit < 0 ? 'lỗ: giữ nguyên' : Math.round(r.profitPct * 100) / 100 + '%'}</small></td>
-                    <td data-label="Cập nhật lúc">{stamp(syncByName[r.account])}</td>
-                  </tr>
-                ))}
-                {!data.rows.length && <tr><td colSpan="13" className="empty">Chưa có số trong khoảng này. Bấm "Lấy số mới".</td></tr>}
+                {day.blocks.map(renderBlock)}
+                {!data.rows.length && <tr><td colSpan={nCols} className="empty">Chưa có số trong khoảng này. Bấm "Lấy số mới".</td></tr>}
               </tbody>
-              {data.rows.length > 0 && (
+              {last && data.rows.length > 0 && (
                 <tfoot>
                   <tr>
-                    <td className="name" colSpan={1 + show.date + show.campaign + show.adset + show.product}>TỔNG</td>
+                    <td className="name" colSpan={1 + dateCol + show.campaign + show.adset + prodCol}>TỔNG</td>
                     <td data-label="Chi tiêu" className="num">{money(t.spend)}</td>
                     <td data-label="Số lead" className="num">{money(t.leads)}</td>
                     <td data-label="Giá số" className="num">{money(t.costPerLead)}</td>
@@ -385,14 +502,18 @@ export default function Report({ me, reload, goTo }) {
               )}
             </table>
           </section>
-          {data.rows.length > 10 && (
+                </div>
+              );
+            });
+          })()}
+          {blocks.length > 10 && (
             <div className="pager">
-              <span>{(curPage - 1) * size + 1}–{Math.min(curPage * size, data.rows.length)} / {data.rows.length} dòng</span>
+              <span>{(curPage - 1) * size + 1}–{Math.min(curPage * size, blocks.length)} / {blocks.length} {nested ? 'chiến dịch' : 'dòng'}</span>
               <button disabled={curPage <= 1} onClick={() => setPage(curPage - 1)}>‹ Trước</button>
               <b>Trang {curPage}/{pages}</b>
               <button disabled={curPage >= pages} onClick={() => setPage(curPage + 1)}>Sau ›</button>
               <select value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }}>
-                {[20, 50, 100].map((n) => <option key={n} value={n}>{n} dòng/trang</option>)}
+                {[20, 50, 100].map((n) => <option key={n} value={n}>{n} {nested ? 'chiến dịch' : 'dòng'}/trang</option>)}
               </select>
             </div>
           )}

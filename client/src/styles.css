@@ -747,3 +747,74 @@ table.daily.compact input.dcell { min-width: 56px; width: 64px; min-height: 24px
 .dup-sub { font-size: 12.5px; margin-top: 3px; color: #4a5568; }
 tr.ord-dup td { background: #fdf3f2; }
 .ord-dup-tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 6px; background: #e53935; color: #fff; font-size: 11px; font-weight: 700; cursor: help; }
+
+/* ===== Báo cáo theo nhóm QC: dòng chiến dịch (cha) + nhóm QC (con) ===== */
+tbody tr.grp-head td { background: #f4f7fe; border-top: 1px solid #d9e2fb; border-bottom-color: #e3e9fa; }
+tbody tr.grp-head:hover td { background: #edf2fe; }
+tbody tr.grp-head.picked td { background: var(--brand-soft); }
+tbody tr.grp-head td.pick { box-shadow: inset 3px 0 0 var(--brand); }
+tbody tr.grp-head td b { font-weight: 700; color: #1d2940; }
+tbody tr.grp-head td.gain b { color: inherit; }
+tbody tr.grp-head td.loss b { color: inherit; }
+.grp-date { display: inline-block; padding: 3px 9px; border-radius: 999px; background: #fff; border: 1px solid #d9e2fb; color: #2c3f72; font-weight: 700; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+td.grp-camp { position: relative; }
+td.grp-camp .grp-camp-body { padding-left: 34px; font-weight: 700; color: #1d2940; }
+.grp-fold { position: absolute; left: 10px; top: 12px; width: 24px; height: 24px; min-height: 0; padding: 0; display: inline-grid; place-items: center; border: 1px solid #cbd6f6; border-radius: 7px; background: #fff; color: var(--brand); font-size: 12px; line-height: 1; cursor: pointer; transition: background .15s, transform .15s; }
+.grp-fold:hover { background: var(--brand); color: #fff; border-color: var(--brand); }
+.grp-fold:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+td.grp-sum { min-width: 200px; }
+.grp-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--brand); color: #fff; font-size: 12px; font-weight: 600; }
+.grp-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #fff; opacity: .85; }
+td.grp-sum small.grp-meta { display: block; margin-top: 4px; color: var(--muted); font-size: 11.5px; font-weight: 400; }
+
+tbody tr.grp-child td { padding-top: 9px; padding-bottom: 9px; font-size: 13.5px; border-bottom-color: #eef1f7; }
+tbody tr.grp-child td.pick { box-shadow: inset 3px 0 0 #c9d5fb; }
+tbody tr.grp-child.last td { border-bottom: 1px solid var(--line); }
+/* Đường nối dạng cây nằm trong ô trống bên trái (không đè lên chữ của nhóm). */
+td.grp-rail { position: relative; background: #fafbfe; }
+tbody tr.grp-child:hover td.grp-rail { background: var(--soft); }
+td.grp-rail::before { content: ''; position: absolute; right: 22px; top: -1px; bottom: -1px; border-left: 2px solid #d3dcf5; }
+td.grp-rail::after { content: ''; position: absolute; right: 0; top: 50%; width: 22px; border-top: 2px solid #d3dcf5; }
+tr.grp-child.last td.grp-rail::before { bottom: 50%; border-bottom-left-radius: 8px; }
+td.grp-adset { position: relative; box-shadow: inset 3px 0 0 #d3dcf5; }
+tbody tr.grp-child:hover td.grp-adset { box-shadow: inset 3px 0 0 var(--brand); }
+/* Mã SP gắn trong ô chiến dịch */
+.grp-sp { display: inline-block; margin: 0 0 0 8px; padding: 1px 8px; border-radius: 6px; background: #eaf0ff; border: 1px solid #cbd6f6; color: #2c3f72; font-size: 11.5px; font-weight: 700; letter-spacing: .3px; vertical-align: 2px; }
+.grp-sp.none { background: #fff7e8; border-color: #f2dcae; color: #8a5a00; font-weight: 600; }
+.grp-sp.sm { font-size: 11px; padding: 0 6px; }
+/* Nhãn "Tắt" cho nhóm QC đã tắt */
+.off-tag, .on-tag { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 0 5px 0 4px; border-radius: 999px; background: #f2f4f7; border: 1px solid #e0e4eb; color: #6b7487; font-size: 9px; font-weight: 700; line-height: 13px; letter-spacing: .3px; text-transform: uppercase; vertical-align: 2px; white-space: nowrap; }
+.off-tag::before, .on-tag::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #a3abba; }
+.on-tag { background: #e9f9ef; border-color: #bfe8cf; color: #15803d; }
+.on-tag::before { background: #22c55e; }
+tbody tr:has(.off-tag) td.grp-adset { color: #7a8396; }
+
+/* Thanh ngày phía trên mỗi nhóm ngày (thay cho cột Ngày) */
+.day-sec { margin-bottom: 18px; }
+.day-sec > .card { margin-bottom: 0; }
+.day-sec.has-bar > .card { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+.date-bar-in { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 11px 16px; background: linear-gradient(90deg, #1f3a8a, #3655c9); color: #fff; border-radius: 14px 14px 0 0; box-shadow: var(--shadow); }
+.date-bar-day { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; letter-spacing: .2px; font-variant-numeric: tabular-nums; }
+.date-bar-day::before { content: ''; width: 14px; height: 14px; border-radius: 3px; border: 2px solid rgba(255,255,255,.85); border-top-width: 4px; box-sizing: border-box; }
+.date-bar-sub { padding: 2px 9px; border-radius: 999px; background: rgba(255,255,255,.16); font-size: 12px; font-weight: 600; }
+.date-bar-stats { margin-left: auto; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 22px; font-size: 14px; font-weight: 600; color: rgba(255,255,255,.9); }
+.date-bar-stats b { color: #fff; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; margin-left: 6px; }
+.date-bar-stats b.gain, .date-bar-stats b.loss { background: none; padding: 0; }
+.date-bar-stats b.gain { color: #8ff0b8; }
+.date-bar-stats b.loss { color: #ffb4b4; }
+
+@media (max-width: 760px) {
+  .stack tr.grp-head { border: 1px solid #cbd6f6; border-left: 4px solid var(--brand); background: #f4f7fe; margin-bottom: 6px; }
+  .stack tr.grp-head td, .stack tr.grp-head td.pick { background: none; box-shadow: none; border-top: 0; }
+  .stack td.grp-camp .grp-camp-body { padding-left: 32px; }
+  .stack .grp-fold { top: 8px; left: 0; }
+  .stack td.grp-sum { display: block; border-bottom: 1px solid #dfe6fa; }
+  .stack tr.grp-child { margin-left: 18px; border-left: 3px solid #c9d5fb; border-radius: 10px; box-shadow: none; }
+  .stack tr.grp-child td, .stack tr.grp-child td.pick { box-shadow: none; }
+  .stack tr.grp-child.last { margin-bottom: 14px; }
+  .stack td.grp-adset { padding-left: 0; }
+  .stack td.grp-adset::before, .stack td.grp-adset::after { display: none; }
+  .date-bar-in { border-radius: 12px; margin-bottom: 8px; }
+  .day-sec.has-bar > .card { border-top: 1px solid var(--line); border-radius: 14px; }
+  .date-bar-stats { margin-left: 0; width: 100%; }
+}
