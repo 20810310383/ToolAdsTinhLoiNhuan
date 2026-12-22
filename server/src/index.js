@@ -29,7 +29,7 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Không tìm thấy'
 const contact = process.env.PRIVACY_CONTACT_EMAIL
   ? `Email: <a href="mailto:${process.env.PRIVACY_CONTACT_EMAIL}">${process.env.PRIVACY_CONTACT_EMAIL}</a>`
   : 'Please contact the administrator of this service.';
-for (const name of ['privacy', 'terms']) {
+for (const name of ['about', 'privacy', 'terms']) {
   const file = readFileSync(fileURLToPath(new URL(`./pages/${name}.html`, import.meta.url)), 'utf8')
     .replaceAll('{{UPDATED}}', '2026-12-22')
     .replaceAll('{{CONTACT}}', contact);
