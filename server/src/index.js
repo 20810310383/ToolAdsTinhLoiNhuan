@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import mongoose from 'mongoose';
@@ -24,6 +24,17 @@ app.disable('x-powered-by');
 app.use(express.json({ limit: '2mb' }));
 app.use('/api', router);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Không tìm thấy' }));
+
+// Trang công khai (chính sách bảo mật / điều khoản) cho Google xác minh; không có link trong giao diện.
+const contact = process.env.PRIVACY_CONTACT_EMAIL
+  ? `Email: <a href="mailto:${process.env.PRIVACY_CONTACT_EMAIL}">${process.env.PRIVACY_CONTACT_EMAIL}</a>`
+  : 'Please contact the administrator of this service.';
+for (const name of ['privacy', 'terms']) {
+  const file = readFileSync(fileURLToPath(new URL(`./pages/${name}.html`, import.meta.url)), 'utf8')
+    .replaceAll('{{UPDATED}}', '2026-12-22')
+    .replaceAll('{{CONTACT}}', contact);
+  app.get(`/${name}`, (req, res) => res.type('html').send(file));
+}
 
 const dist = fileURLToPath(new URL('../../client/dist', import.meta.url));
 if (existsSync(dist)) {
