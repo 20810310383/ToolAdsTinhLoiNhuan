@@ -336,7 +336,7 @@ router.get('/report/matrix', async (req, res) => {
   const end = isDate(req.query.to) ? req.query.to : today();
   const start = isDate(req.query.from) ? req.query.from : `${end.slice(0, 8)}01`;
   if (start > end) throw fail(400, 'Khoảng ngày không hợp lệ');
-  const report = await loadReport({ from: start, to: end, group: 'daily', ownerId: req.user._id });
+  const report = await loadReport({ from: start, to: end, group: 'daily', ownerId: req.user._id, leadSource: leadSourceOf(req) });
   res.json({ from: start, to: end, ...buildMatrix(report.rows) });
 });
 

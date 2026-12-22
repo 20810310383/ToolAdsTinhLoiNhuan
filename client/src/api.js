@@ -2,7 +2,12 @@
 export const getViewAs = () => { try { return localStorage.getItem('adsViewAs') || ''; } catch { return ''; } };
 export const setViewAs = (id) => { try { id ? localStorage.setItem('adsViewAs', id) : localStorage.removeItem('adsViewAs'); } catch {} };
 
+/** Nguồn lead admin chọn khi đang xem dữ liệu người khác (không ghi vào cài đặt của họ). */
+export const getViewLead = () => { try { return localStorage.getItem('adsViewLead') || 'orders'; } catch { return 'orders'; } };
+export const setViewLead = (v) => { try { localStorage.setItem('adsViewLead', v); } catch {} };
+
 export async function api(path, { method = 'GET', body } = {}) {
+  if (method === 'GET' && getViewAs() && !/[?&]leadSource=/.test(path)) path += (path.includes('?') ? '&' : '?') + 'leadSource=' + getViewLead();
   const headers = { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(getViewAs() ? { 'X-View-As': getViewAs() } : {}) };
   const res = await fetch(`/api${path}`, {
     method,

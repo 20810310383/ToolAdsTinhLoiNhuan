@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, getViewAs, setViewAs } from './api.js';
+import { api, getViewAs, setViewAs, getViewLead, setViewLead } from './api.js';
 import Advisor from './Advisor.jsx';
 import Accounts from './Accounts.jsx';
 import Care from './Care.jsx';
@@ -166,7 +166,7 @@ export default function App() {
           )}
           {LEAD_PAGES.includes(current) && (
             <label className="lead-pick">Số lead lấy từ
-              <select value={me.leadSource || 'meta'} title="Nguồn tính số lead cho các trang báo cáo" onChange={async (e) => { try { await api('/me/lead-source', { method: 'PUT', body: { leadSource: e.target.value } }); await load(); } catch (err) { alert(err.message); } }}>
+              <select value={me.viewing ? getViewLead() : me.leadSource || 'meta'} title="Nguồn tính số lead cho các trang báo cáo" onChange={async (e) => { if (me.viewing) { setViewLead(e.target.value); window.location.reload(); return; } try { await api('/me/lead-source', { method: 'PUT', body: { leadSource: e.target.value } }); await load(); } catch (err) { alert(err.message); } }}>
                 <option value="meta">Meta (số Meta trả về)</option>
                 <option value="orders">Đơn hàng (đếm từ đơn, khuyến nghị)</option>
               </select>
