@@ -125,6 +125,7 @@ export function buildReport(facts, group = 'daily') {
     total: {
       spend: sum.spend,
       leads: totalLeads,
+      adsLeads: sum.leads,
       orphans: total.orphans,
       costPerLead: totalLeads ? sum.spend / totalLeads : null,
       profit: sum.profit,
