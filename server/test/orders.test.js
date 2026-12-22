@@ -78,3 +78,9 @@ test('lọc trùng: cùng SĐT + SKU trong 2 ngày chỉ giữ đơn sớm nhấ
   assert.equal(g[0].kept._id, 1);
   assert.deepEqual(g[0].dups.map((x) => x._id), [2, 3, 5].filter((x) => x !== 5));
 });
+
+import { leadKey } from '../src/orders.js';
+test('leadKey: khác SKU là lead khác, cùng SKU dù khác định dạng SĐT là 1', () => {
+  assert.notEqual(leadKey('0900000001', 'A'), leadKey('0900000001', 'B'));
+  assert.equal(leadKey('+84900000001', 'a '), leadKey('0900000001', 'A'));
+});
