@@ -35,8 +35,8 @@ export default function Report({ me, reload, goTo }) {
   const kOf = (r) => { const v = Number(pcts[ek(r)]); return v > 0 ? v / 100 : 1; };
   const data = useMemo(() => {
     if (!raw) return raw;
-    // Chỉ nhân khi lợi nhuận dương; lỗ (âm) giữ nguyên 100%.
-    const sc = (o, k) => { const g = o.profit > 0 ? k : 1; return { ...o, profitPct: k * 100, profit: o.profit === null ? null : o.profit * g, profitPerLead: o.profitPerLead == null ? o.profitPerLead : o.profitPerLead * g }; };
+    // Nhân % cho cả lãi lẫn lỗ.
+    const sc = (o, k) => { const g = k; return { ...o, profitPct: k * 100, profit: o.profit === null ? null : o.profit * g, profitPerLead: o.profitPerLead == null ? o.profitPerLead : o.profitPerLead * g }; };
     // Bước 1: cộng thêm % chi tiêu của riêng dòng; lợi nhuận trừ phần chi tiêu tăng thêm.
     const withSpend = raw.rows.map((r) => {
       const p = Number(sadj[ek(r)]);
@@ -254,7 +254,7 @@ export default function Report({ me, reload, goTo }) {
   function editProfitPct(rows) {
     const keys = [...new Set(rows.map(ek))];
     const cur = new Set(rows.map((r) => Math.round(kOf(r) * 10000) / 100));
-    const v = window.prompt(`TỔNG LỢI NHUẬN của ${keys.length} dòng\nChỉ lấy bao nhiêu % tổng lợi nhuận?\n\n• Nhập 80  → lấy 80% (lợi nhuận 100.000 hiển thị 80.000)\n• Nhập 100, 0 hoặc để trống → giữ nguyên\n• Nhập 120 → lấy 120%\n\nChỉ áp dụng khi lợi nhuận DƯƠNG; dòng đang lỗ (âm) luôn giữ nguyên.\nChỉ đổi cách hiển thị trong bảng này (lưu trên trình duyệt), không ảnh hưởng Google Sheet/Telegram.`, cur.size === 1 ? [...cur][0] : '100');
+    const v = window.prompt(`TỔNG LỢI NHUẬN của ${keys.length} dòng\nChỉ lấy bao nhiêu % tổng lợi nhuận?\n\n• Nhập 80  → lấy 80% (lợi nhuận 100.000 hiển thị 80.000)\n• Nhập 100, 0 hoặc để trống → giữ nguyên\n• Nhập 120 → lấy 120%\n\nÁp dụng cho cả dòng lãi lẫn dòng lỗ (lỗ 100.000 với 80% hiển thị -80.000).\nChỉ đổi cách hiển thị trong bảng này (lưu trên trình duyệt), không ảnh hưởng Google Sheet/Telegram.`, cur.size === 1 ? [...cur][0] : '100');
     if (v === null) return;
     let n = String(v).trim() === '' ? 100 : Number(String(v).replace(',', '.').replace(/[%\s]/g, ''));
     if (n === 0) n = 100; // bỏ trống hoặc 0 = giữ nguyên
@@ -299,7 +299,7 @@ export default function Report({ me, reload, goTo }) {
         <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
         <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}>✎</button>}</td>
         <td data-label="Lãi/lead" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>
-        <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}<button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}>✎</button><small className="pc" title="Chỉ lấy % này của lợi nhuận khi dương, lỗ giữ nguyên">{r.profit < 0 ? 'lỗ: giữ nguyên' : Math.round(r.profitPct * 100) / 100 + '%'}</small></td>
+        <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}<button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}>✎</button><small className="pc" title="Chỉ lấy % này của tổng lợi nhuận (cả lãi lẫn lỗ)">{Math.round(r.profitPct * 100) / 100 + '%'}</small></td>
         <td data-label="Cập nhật lúc">{stamp(syncByName[r.account])}</td>
       </tr>
     );
