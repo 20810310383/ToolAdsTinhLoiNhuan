@@ -69,7 +69,7 @@ export function authUrl({ clientId, redirectUri, state }) {
 
 const headers = ({ token, devToken, loginCustomerId }) => ({
   Authorization: `Bearer ${token}`,
-  'developer-token': devToken,
+  ...(devToken && { 'developer-token': devToken }),
   'Content-Type': 'application/json',
   ...(loginCustomerId && { 'login-customer-id': cleanCustomerId(loginCustomerId) }),
 });

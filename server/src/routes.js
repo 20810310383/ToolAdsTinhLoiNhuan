@@ -95,7 +95,7 @@ router.get('/google/callback', async (req, res) => {
 
 router.use(requireUser);
 
-const googleReady = () => Boolean(config.googleClientId && config.googleClientSecret && config.googleDevToken);
+const googleReady = () => Boolean(config.googleClientId && config.googleClientSecret);
 
 router.get('/google/auth-url', (req, res) => {
   if (!googleReady()) throw fail(400, 'Máy chủ chưa cấu hình Google Ads (xem mục Hướng dẫn)');

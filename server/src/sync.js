@@ -26,12 +26,12 @@ function tokenFor(account, owners) {
 
 const isGoogle = (account) => account.platform === 'google';
 
-// Google: mỗi người kết nối bằng tài khoản Google của mình (refresh token); developer token dùng chung của máy chủ.
+// Google: mỗi người kết nối bằng tài khoản Google của mình (refresh token); chỉ cần OAuth Client ID/Secret của project Google Cloud (không còn dùng developer token).
 async function googleAuth(account, owners) {
   const sealed = owners.get(String(account.owner))?.googleToken;
   if (!sealed) throw new Error('Chưa kết nối Google Ads: vào mục Cài đặt để kết nối');
-  if (!config.googleDevToken || !config.googleClientId || !config.googleClientSecret) {
-    throw new Error('Máy chủ chưa cấu hình Google Ads (GOOGLE_ADS_DEVELOPER_TOKEN, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET)');
+  if (!config.googleClientId || !config.googleClientSecret) {
+    throw new Error('Máy chủ chưa cấu hình Google Ads (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET)');
   }
   let refreshToken;
   try {
