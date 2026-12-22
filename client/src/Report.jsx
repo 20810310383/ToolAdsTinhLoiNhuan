@@ -40,7 +40,7 @@ function NoGroup({ list }) {
           <div key={i} className="nogrp-item">
             <div>SĐT: <b>{o.phone || '—'}</b></div>
             <div>Khách: <b>{o.name || '—'}</b>{o.date ? ` · ${viDate(o.date)}` : ''}</div>
-            <div className="nogrp-why">Đơn này đang không thuộc nhóm quảng cáo nào.</div>
+            <div className="nogrp-why">Đơn này đang không thuộc nhóm quảng cáo nào{o.noCampaign ? ' (thiếu cả ID chiến dịch và ID nhóm)' : ''}.</div>
           </div>
         ))}
       </Drawer>
@@ -182,6 +182,7 @@ export default function Report({ me, reload, goTo }) {
   const left = lastSync ? Math.round((new Date(lastSync).getTime() + (data?.refreshMinutes || 5) * 60000 - now) / 1000) : 0;
   const errors = accounts.filter((a) => a.lastError);
   const t = data?.total;
+  const lostList = data?.unattributedList || [];
   const sorted = useMemo(() => {
     const rows = data?.rows || [];
     if (!sort.key) return rows;
@@ -460,13 +461,10 @@ export default function Report({ me, reload, goTo }) {
         <>
           <section className="tiles">
             <div className="card"><span>Chi tiêu</span><b>{money(t.spend)}</b></div>
-            <div className="card"><span>Số lead</span><b>{money(t.leads)}</b><NoGroup list={t.orphans} /></div>
-            <div className="card"><span>Giá số</span><b>{money(t.costPerLead)}</b></div>
+            <div className="card"><span>Số lead</span><b>{money(t.leads + lostList.length)}</b><NoGroup list={[...(t.orphans || []), ...lostList]} /></div>
+            <div className="card"><span>Giá số</span><b>{money(t.leads + lostList.length ? t.spend / (t.leads + lostList.length) : null)}</b></div>
             <div className={`card ${tone(t.profit)}`}><span>Tổng lợi nhuận</span><b>{signed(t.profit)}</b></div>
           </section>
-          {data.unattributed > 0 && (
-            <p className="notice">Có {money(data.unattributed)} đơn chưa rõ nguồn (thiếu ID chiến dịch / nhóm quảng cáo, ví dụ đơn đặt thử) nên không tính vào chiến dịch nào ở bảng dưới.</p>
-          )}
           {t.missingSpend > 0 && (
             <p className="notice">Có {money(t.missingSpend)} đ chi tiêu chưa xác định được giá hòa vốn nên chưa tính vào lợi nhuận (khai báo ở mục Hòa vốn hoặc gán ở mục Chiến dịch).</p>
           )}
@@ -567,8 +565,8 @@ export default function Report({ me, reload, goTo }) {
                   <tr>
                     <td className="name" colSpan={1 + dateCol + show.campaign + show.adset + prodCol + 1}>TỔNG</td>
                     <td data-label="Chi tiêu" className="num">{money(t.spend)}</td>
-                    <td data-label="Số lead" className="num">{money(t.leads)}</td>
-                    <td data-label="Giá số" className="num">{money(t.costPerLead)}</td>
+                    <td data-label="Số lead" className="num">{money(t.leads + lostList.length)}</td>
+                    <td data-label="Giá số" className="num">{money(t.leads + lostList.length ? t.spend / (t.leads + lostList.length) : null)}</td>
                     <td />
                     <td data-label="Lãi/lead" className={`num ${tone(t.profitPerLead)}`}>{signed(t.profitPerLead)}</td>
                     <td data-label="Tổng lợi nhuận" className={`num ${tone(t.profit)}`}>{signed(t.profit)}</td>

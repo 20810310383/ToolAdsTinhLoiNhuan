@@ -244,7 +244,7 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
   const own = new Set(users.map((u) => String(u._id)));
   const byAdset = new Map();
   const byCampaign = new Map();
-  const lost = new Set();
+  const lost = new Map();
   const noGroup = new Map();
   const add = (map, key, who) => { if (!map.has(key)) map.set(key, new Set()); map.get(key).add(who); };
   for (const r of rows) {
@@ -258,11 +258,12 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
       if (!noGroup.has(k)) noGroup.set(k, new Map());
       if (!noGroup.get(k).has(who)) noGroup.get(k).set(who, { phone: phone || '', name: r.name || '', date });
     }
-    if (!camp) lost.add(`${owner}|${date}|${who}`);
+    if (!camp && !lost.has(`${owner}|${date}|${who}`)) lost.set(`${owner}|${date}|${who}`, { phone: phone || '', name: r.name || '', date, noCampaign: true });
   }
   return {
     /** Số lead (SĐT khác nhau theo ngày) của đơn không gắn được vào chiến dịch nào (thiếu ID). */
     unattributed: lost.size,
+    unattributedList: [...lost.values()],
     owns: (account) => own.has(String(account.owner)),
     adset: (account, date, id) => byAdset.get(`${account.owner}|${date}|${id}`)?.size ?? 0,
     campaign: (account, date, id) => byCampaign.get(`${account.owner}|${date}|${id}`)?.size ?? 0,
