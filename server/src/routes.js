@@ -7,7 +7,7 @@ import { normalizeSettings } from './advisor.js';
 import { loadAdvisor, loadAdvisorSettings, loadReport, loadTrend, loadTrendGrid, loadCare, loadPriceSheet } from './data.js';
 import { addDays, isDate, today } from './dates.js';
 import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, Order, Product, ReportOverride, User } from './models.js';
-import { DEDUPE_DAYS, DEDUPE_LOOKBACK, findDuplicates, newOrderKey, normalizeOrder, withCode } from './orders.js';
+import { countSkus, DEDUPE_DAYS, DEDUPE_LOOKBACK, filterSku, findDuplicates, NO_SKU, newOrderKey, normalizeOrder, withCode } from './orders.js';
 import { detectProduct, isGroup } from './report.js';
 import { decrypt, encrypt } from './secret.js';
 import { accessToken, authUrl, cleanCustomerId, exchangeCode, fetchGoogleAccounts, isCustomerId } from './google.js';
@@ -527,6 +527,11 @@ router.get('/orders', async (req, res) => {
     const re = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     q.$or = ['name', 'phone', 'address', 'product', 'sku', 'orderCode', 'campaignName', 'adsetId', 'campaignId'].map((f) => ({ [f]: re }));
   }
+  // Lọc theo SKU: SKU có thể nằm trong link nên phải tính cho từng đơn rồi lọc theo _id.
+  const light = await Order.find(q, 'sku product landingUrl').lean();
+  const skus = countSkus(light); // danh sách cho ô chọn, tính trước khi lọc SKU
+  const sku = text(req.query.sku).toLowerCase();
+  if (sku) q._id = { $in: light.filter((o) => (filterSku(o) || NO_SKU) === sku).map((o) => o._id) };
   const page = Math.max(1, Number(req.query.page) || 1);
   const size = Math.min(200, Math.max(1, Number(req.query.size) || 50));
   const [items, total, sum] = await Promise.all([
@@ -543,7 +548,7 @@ router.get('/orders', async (req, res) => {
     const dup = new Map(findDuplicates(pool).flatMap((g) => g.dups.map((o) => [String(o._id), g.kept.time])));
     for (const o of items) if (dup.has(String(o._id))) { o.dup = true; o.dupOf = dup.get(String(o._id)); }
   }
-  res.json({ items, total, page, size, cod: sum[0]?.cod ?? 0, qty: sum[0]?.qty ?? 0 });
+  res.json({ items, total, page, size, skus, cod: sum[0]?.cod ?? 0, qty: sum[0]?.qty ?? 0 });
 });
 
 router.delete('/orders/:id', async (req, res) => {

@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CaretDownOutlined, CaretUpOutlined, DownOutlined, EditOutlined, InfoCircleOutlined, RightOutlined, SettingOutlined, SwapOutlined } from '@ant-design/icons';
+import { CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, DownOutlined, EditOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined } from '@ant-design/icons';
 import { Drawer, Tooltip } from 'antd';
 import { api, copyText, day, loadOverride, money, saveOverride } from './api.js';
 import { FLAGS, Settings, VERDICTS } from './Advisor.jsx';
 
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
+
+// Thẻ đề xuất phía trên bảng: bấm để lọc, bấm lại để bỏ lọc. "Có cảnh báo" độc lập với đề xuất nên có thể trùng dòng với thẻ khác.
+const VCARDS = [['kill', 'Nên tắt', <StopOutlined key="i" />], ['scale', 'Nên nuôi', <RiseOutlined key="i" />], ['keep', 'Giữ', <CheckCircleOutlined key="i" />], ['warn', 'Có cảnh báo', <WarningOutlined key="i" />]];
+const isVerdict = (r, v) => (v === 'warn' ? r.flags?.length > 0 : r.verdict === v);
 
 const tone = (n) => (n === null ? '' : n >= 0 ? 'gain' : 'loss');
 // Có dấu +/− để không chỉ dựa vào màu.
@@ -27,21 +31,23 @@ function Clamp({ text }) {
   );
 }
 
-// Lead từ đơn không có ID nhóm: vẫn tính vào tổng, ghi chú nhỏ bên dưới + dấu i mở Drawer xem chi tiết từng đơn.
+// Lead từ đơn không nằm ở nhóm nào trong bảng: vẫn tính vào tổng, ghi chú nhỏ bên dưới + dấu i mở Drawer xem chi tiết từng đơn.
 function NoGroup({ list }) {
   const [open, setOpen] = useState(false);
   if (!list?.length) return null;
   return (
     <small className="pc nogrp">
-      {list.length} lead không thuộc nhóm nào{' '}
+      {list.length} lead ngoài nhóm{' '}
       <span className="nogrp-i" role="button" tabIndex={0} onClick={() => setOpen(true)} onKeyDown={(e) => e.key === 'Enter' && setOpen(true)}><InfoCircleOutlined /></span>
       <Drawer title={`${list.length} đơn không thuộc nhóm quảng cáo nào`} open={open} onClose={() => setOpen(false)} size="default" styles={{ header: { background: '#e6f4ff' }, body: { background: '#f5faff' } }}>
-        <p className="nogrp-note">Các đơn này vẫn được tính vào số lead, nhưng không có ID nhóm quảng cáo nên không nằm ở nhóm nào trong bảng.</p>
+        <p className="nogrp-note">Tổng lead gồm cả lead không thuộc nhóm nào. Cùng SĐT và cùng SKU trong một ngày chỉ tính 1 lead; nếu bật lọc trùng ở trang Đơn hàng thì đặt lại trong 2 ngày cũng không tính thêm. Giá số = Chi tiêu ÷ Tổng lead.<br />Khi lọc sản phẩm, đơn được xếp theo SKU, không có SKU thì theo link khách bấm vào.</p>
         {list.map((o, i) => (
           <div key={i} className="nogrp-item">
             <div>SĐT: <b>{o.phone || '—'}</b></div>
             <div>Khách: <b>{o.name || '—'}</b>{o.date ? ` · ${viDate(o.date)}` : ''}</div>
-            <div className="nogrp-why">Đơn này đang không thuộc nhóm quảng cáo nào{o.noCampaign ? ' (thiếu cả ID chiến dịch và ID nhóm)' : ''}.</div>
+            <div>SKU: <b>{o.sku || 'không xác định'}</b></div>
+            {/^https?:\/\//i.test(o.landingUrl || '') && <div className="nogrp-link">Link: <a href={o.landingUrl} target="_blank" rel="noreferrer">{o.landingUrl.replace(/^https?:\/\//i, '').split(/[?#]/)[0]}</a></div>}
+            <div className="nogrp-why">{o.why}</div>
           </div>
         ))}
       </Drawer>
@@ -103,6 +109,8 @@ export default function Report({ me, reload, goTo }) {
     setPage(1);
     setSort((s) => (s.key !== key ? { key, dir: text ? 'asc' : 'desc' } : s.dir === (text ? 'asc' : 'desc') ? { key, dir: text ? 'desc' : 'asc' } : { key: '', dir: 'desc' }));
   };
+  const [verdict, setVerdict] = useState('');
+  const pickVerdict = (v) => { setPage(1); setPicked(new Set()); setVerdict((old) => (old === v ? '' : v)); };
   const [picked, setPicked] = useState(() => new Set());
   const [folded, setFolded] = useState(() => new Set());
   const set = (patch) => { setPage(1); setPicked(new Set()); setFilter((f) => ({ ...f, ...patch })); };
@@ -174,7 +182,6 @@ export default function Report({ me, reload, goTo }) {
   const optProducts = data?.options?.products || [];
   const optAdsets = (data?.options?.adsets || []).filter((a) => (!pickedProd.length || pickedProd.includes(a.product)) && (!pickedCamp.length || pickedCamp.includes(a.campaignId)));
   const lastSync = accounts.map((a) => a.lastSyncAt).filter(Boolean).sort().at(-1);
-  const syncByName = Object.fromEntries(accounts.map((a) => [a.name, a.lastSyncAt]));
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -185,9 +192,9 @@ export default function Report({ me, reload, goTo }) {
   const t = data?.total;
   const lostList = data?.unattributedList || [];
   const sorted = useMemo(() => {
-    const rows = data?.rows || [];
+    const rows = (data?.rows || []).filter((r) => !verdict || isVerdict(r, verdict));
     if (!sort.key) return rows;
-    const val = (r) => (sort.key === 'updated' ? (syncByName[r.account] ? new Date(syncByName[r.account]).getTime() : null) : r[sort.key]);
+    const val = (r) => r[sort.key];
     const k = sort.dir === 'asc' ? 1 : -1;
     return [...rows].sort((a, b) => {
       const x = val(a), y = val(b);
@@ -195,7 +202,7 @@ export default function Report({ me, reload, goTo }) {
       if (y === null || y === undefined || y === '') return -1;
       return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'vi', { numeric: true })) * k;
     });
-  }, [data, sort, accounts]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, sort, accounts, verdict]); // eslint-disable-line react-hooks/exhaustive-deps
   const PLATFORMS = { facebook: 'Facebook', google: 'Google', zalo: 'Zalo', tiktok: 'TikTok' };
   // Hiển thị/nhập theo "% cộng thêm": +10 là tăng 10%, -5 là giảm 5%, 0 là giữ nguyên.
   const adj = (f) => Math.round((f - 1) * 10000) / 100;
@@ -211,7 +218,7 @@ export default function Report({ me, reload, goTo }) {
   // Ngày không còn là cột riêng: hiện thành thanh tiêu đề phía trên mỗi nhóm ngày.
   const dateBar = nested && show.date;
   const dateCol = show.date && !dateBar;
-  const nCols = 1 + dateCol + show.campaign + show.adset + prodCol + 1 + 7 + 4;
+  const nCols = 1 + dateCol + show.campaign + show.adset + prodCol + 1 + 6 + 4;
   const blocks = useMemo(() => {
     if (!nested) return sorted.map((r) => [r]);
     const m = new Map();
@@ -248,6 +255,9 @@ export default function Report({ me, reload, goTo }) {
       active: rs.filter((r) => !r.adsetStatus || r.adsetStatus === 'ACTIVE').length,
     };
   };
+  // Dòng TỔNG: khi đang lọc theo thẻ đề xuất thì chỉ cộng các dòng đang hiện.
+  const foot = verdict ? agg(sorted) : t;
+  const vLabel = VCARDS.find(([k]) => k === verdict)?.[1];
   const toggleMany = (rs) => setPicked((p) => {
     const n = new Set(p); const all = rs.every((r) => n.has(keyOf(r)));
     rs.forEach((r) => (all ? n.delete(keyOf(r)) : n.add(keyOf(r))));
@@ -361,7 +371,6 @@ export default function Report({ me, reload, goTo }) {
         <td data-label="Lãi/lead" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>
         <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}<button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}><EditOutlined /></button><small className="pc" title="Chỉ lấy % này của tổng lợi nhuận (cả lãi lẫn lỗ)">{Math.round(r.profitPct * 100) / 100 + '%'}</small></td>
         {metricCells(r)}
-        <td data-label="Cập nhật lúc">{stamp(syncByName[r.account])}</td>
       </tr>
     );
   };
@@ -460,12 +469,21 @@ export default function Report({ me, reload, goTo }) {
 
       {t && (
         <>
+          <div className="report-tiles">
           <section className="tiles">
             <div className="card"><span>Chi tiêu</span><b>{money(t.spend)}</b></div>
-            <div className="card"><span>Số lead</span><b>{money(t.leads + lostList.length)}</b><NoGroup list={[...(t.orphans || []), ...lostList]} /></div>
-            <div className="card"><span>Giá số</span><b>{money(t.leads + lostList.length ? t.spend / (t.leads + lostList.length) : null)}</b></div>
+            <div className="card"><span>Số lead</span><b>{money(t.leads)}</b><NoGroup list={[...(t.orphans || []), ...lostList]} /></div>
+            <div className="card"><span>Giá số</span><b>{money(t.leads ? t.spend / t.leads : null)}</b></div>
             <div className={`card ${tone(t.profit)}`}><span>Tổng lợi nhuận</span><b>{signed(t.profit)}</b></div>
           </section>
+          <section className="tiles verdicts" aria-label="Lọc bảng theo đề xuất">
+            {VCARDS.map(([k, label, icon]) => (
+              <button key={k} type="button" className={`card ${k}${verdict === k ? ' on' : ''}`} aria-pressed={verdict === k} title={verdict === k ? 'Bấm lại để bỏ lọc' : `Chỉ xem các dòng: ${label}`} onClick={() => pickVerdict(k)}>
+                <span>{icon} {label}</span><b>{data.rows.filter((r) => isVerdict(r, k)).length}</b>
+              </button>
+            ))}
+          </section>
+          </div>
           {t.missingSpend > 0 && (
             <p className="notice">Có {money(t.missingSpend)} đ chi tiêu chưa xác định được giá hòa vốn nên chưa tính vào lợi nhuận (khai báo ở mục Hòa vốn hoặc gán ở mục Chiến dịch).</p>
           )}
@@ -490,7 +508,6 @@ export default function Report({ me, reload, goTo }) {
                   <Th k="spend" num>Chi tiêu</Th><Th k="leads" num>Số lead</Th><Th k="costPerLead" num>Giá số</Th>
                   <Th k="breakeven" num>Hòa vốn</Th><Th k="profitPerLead" num>Lãi/lead</Th><Th k="profit" num>Tổng lợi nhuận</Th>
                   <Th k="cpm" num>CPM</Th><Th k="cpc" num>CPC</Th><Th k="ctr" num>CTR</Th><Th k="frequency" num>Tần suất</Th>
-                  <Th k="updated">Cập nhật lúc</Th>
                 </tr>
               </thead>
             );
@@ -529,7 +546,6 @@ export default function Report({ me, reload, goTo }) {
                       <td data-label="Lãi/lead" className={`num ${tone(a.profitPerLead)}`}><b>{signed(a.profitPerLead)}</b></td>
                       <td data-label="Tổng lợi nhuận" className={`num ${tone(a.profit)}`}><b>{signed(a.profit)}</b>{a.profit !== null && !a.complete && ' *'}<button className="edit-be" title="Sửa % lợi nhuận cho cả chiến dịch này" onClick={() => editProfitPct(rs)}><EditOutlined /></button></td>
                       {metricCells(a)}
-                      <td data-label="Cập nhật lúc">{stamp(syncByName[r0.account])}</td>
                     </tr>,
                     ...(open ? rs.map((r, i) => renderRow(r, i === rs.length - 1 ? 'child last' : 'child', null, show.product && prods.length > 1)) : []),
                   ];
@@ -560,19 +576,19 @@ export default function Report({ me, reload, goTo }) {
               <tbody>
                 {day.blocks.map(renderBlock)}
                 {!data.rows.length && <tr><td colSpan={nCols} className="empty">Chưa có số trong khoảng này. Bấm "Lấy số mới".</td></tr>}
+                {data.rows.length > 0 && !sorted.length && <tr><td colSpan={nCols} className="empty">Không có dòng nào thuộc "{vLabel}". <button type="button" onClick={() => pickVerdict(verdict)}>Xem tất cả</button></td></tr>}
               </tbody>
-              {last && data.rows.length > 0 && (
+              {last && sorted.length > 0 && (
                 <tfoot>
                   <tr>
-                    <td className="name" colSpan={1 + dateCol + show.campaign + show.adset + prodCol + 1}>TỔNG</td>
-                    <td data-label="Chi tiêu" className="num">{money(t.spend)}</td>
+                    <td className="name" colSpan={1 + dateCol + show.campaign + show.adset + prodCol + 1}>TỔNG{verdict && ` (${vLabel})`}</td>
+                    <td data-label="Chi tiêu" className="num">{money(foot.spend)}</td>
                     <td data-label="Số lead" className="num">{money(agg(sorted).leads)}</td>
                     <td data-label="Giá số" className="num">{money(agg(sorted).costPerLead)}</td>
                     <td />
-                    <td data-label="Lãi/lead" className={`num ${tone(t.profitPerLead)}`}>{signed(t.profitPerLead)}</td>
-                    <td data-label="Tổng lợi nhuận" className={`num ${tone(t.profit)}`}>{signed(t.profit)}</td>
+                    <td data-label="Lãi/lead" className={`num ${tone(foot.profitPerLead)}`}>{signed(foot.profitPerLead)}</td>
+                    <td data-label="Tổng lợi nhuận" className={`num ${tone(foot.profit)}`}>{signed(foot.profit)}</td>
                     {metricCells(agg(sorted))}
-                    <td />
                   </tr>
                 </tfoot>
               )}

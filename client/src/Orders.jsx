@@ -77,9 +77,9 @@ function DupList({ dups, from, to }) {
 }
 
 export default function Orders() {
-  const [q, setQ] = useState({ from: day(), to: day(), adsetId: '', search: '' });
+  const [q, setQ] = useState({ from: day(), to: day(), adsetId: '', sku: '', search: '' });
   const [page, setPage] = useState(1);
-  const [data, setData] = useState({ items: [], total: 0, size: 50, cod: 0, qty: 0 });
+  const [data, setData] = useState({ items: [], total: 0, size: 50, cod: 0, qty: 0, skus: [] });
   const [info, setInfo] = useState(null);
   const [msg, setMsg] = useState('');
   const [bad, setBad] = useState(false);
@@ -92,14 +92,14 @@ export default function Orders() {
   const [dups, setDups] = useState(null);
 
   const last = useRef(''); // truy vấn gần nhất đã bấm Tìm, để tự làm mới đúng bộ lọc đó
-  function loadList(p = page, silent = false) {
+  function loadList(p = page, silent = false, query = q) {
     let qs = last.current;
     if (!silent) {
       const u = new URLSearchParams({ page: p, size: 50 });
-      Object.entries(q).forEach(([k, v]) => { if (v) u.set(k, v.trim()); });
+      Object.entries(query).forEach(([k, v]) => { if (v) u.set(k, v.trim()); });
       qs = last.current = u.toString();
     }
-    api(`/orders?${qs}`).then(setData).catch((e) => { if (!silent) { setBad(true); setMsg(e.message); } });
+    api(`/orders?${qs}`).then((d) => { if (qs === last.current) setData(d); }).catch((e) => { if (!silent) { setBad(true); setMsg(e.message); } });
   }
   const loadInfo = () => api('/me/orders-api').then(setInfo).catch((e) => { setBad(true); setMsg(e.message); });
   useEffect(() => { loadInfo(); }, []);
@@ -111,6 +111,13 @@ export default function Orders() {
 
   const set = (k) => (e) => setQ((s) => ({ ...s, [k]: e.target.value }));
   const search = (e) => { e.preventDefault(); if (page === 1) loadList(1); else setPage(1); };
+  function pickSku(e) { // chọn SKU là lọc ngay
+    const next = { ...q, sku: e.target.value };
+    setQ(next);
+    if (page === 1) loadList(1, false, next); else setPage(1);
+  }
+  const skus = data.skus || [];
+  const skuOpts = q.sku && !skus.some((s) => s.sku === q.sku) ? [{ sku: q.sku, count: 0 }, ...skus] : skus; // giữ SKU đang chọn dù kỳ này không có đơn
   const say = (m, b = false) => { setMsg(m); setBad(b); };
 
   async function copy() {
@@ -193,6 +200,12 @@ export default function Orders() {
           <label>Từ ngày<input type="date" value={q.from} onChange={set('from')} /></label>
           <label>Đến ngày<input type="date" value={q.to} onChange={set('to')} /></label>
           <label>ID nhóm quảng cáo<input value={q.adsetId} onChange={set('adsetId')} /></label>
+          <label title="Đơn không có SKU thì lấy SKU theo link khách bấm vào">SKU
+            <select value={q.sku} onChange={pickSku}>
+              <option value="">Tất cả SKU</option>
+              {skuOpts.map((s) => <option key={s.sku} value={s.sku}>{s.sku === '-' ? 'Không xác định' : s.sku.toUpperCase()} ({s.count})</option>)}
+            </select>
+          </label>
           <label className="ord-filter-wide">Tìm kiếm<input placeholder="Tên, SĐT, SKU, mã đơn…" value={q.search} onChange={set('search')} /></label>
           <button className="primary">Lọc</button>
         </form>

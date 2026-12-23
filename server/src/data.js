@@ -5,6 +5,7 @@ import { buildTrend } from './trend.js';
 import { buildPriceRow } from './priceSheet.js';
 import { addDays } from './dates.js';
 import { loadOrderLeadHours, loadOrderLeads } from './orders.js';
+import { splitLeads } from './leftover.js';
 
 /** Lấy số trong database rồi tính báo cáo. Mỗi người chỉ thấy số của chính mình (`ownerId`). */
 /** accountId rỗng = tất cả; có thể là nhiều id cách nhau bằng dấu phẩy. */
@@ -19,6 +20,30 @@ async function orderLeadsFor(ownerId, from, to, accountIds, force = '') {
   const map = new Map();
   for (const x of [...b, ...a]) if (x.campaignId) map.set(x.adsetId, x.campaignId);
   return loadOrderLeads(ownerId, from, to, (id) => map.get(id) || '', force);
+}
+
+/** Tra cứu nhóm và chiến dịch theo ID: { account, campaignId, name } / { account, name, product }. */
+async function adIndex(accountIds, codes) {
+  const [seen, docs, campaigns] = await Promise.all([
+    AdsetStat.aggregate([
+      { $match: { account: { $in: accountIds } } },
+      { $group: { _id: { adsetId: '$adsetId', campaignId: '$campaignId', account: '$account' } } },
+    ]),
+    Adset.find({ account: { $in: accountIds } }, 'account adsetId campaignId name').lean(),
+    Campaign.find({ account: { $in: accountIds } }, 'account campaignId name productCode').lean(),
+  ]);
+  const adsets = new Map();
+  const campaignIndex = new Map();
+  for (const x of [...seen.map((s) => s._id), ...docs]) {
+    if (!x.adsetId) continue;
+    const old = adsets.get(x.adsetId);
+    adsets.set(x.adsetId, { account: String(x.account), campaignId: x.campaignId || old?.campaignId || '', name: x.name || old?.name || '' });
+    if (x.campaignId && !campaignIndex.has(x.campaignId)) campaignIndex.set(x.campaignId, { account: String(x.account), name: '', product: '' });
+  }
+  for (const c of campaigns) {
+    campaignIndex.set(c.campaignId, { account: String(c.account), name: c.name || '', product: c.productCode || detectProduct(c.name ?? '', codes) });
+  }
+  return { adsets, campaignIndex };
 }
 
 /** Lead lũy kế theo giờ từ đơn cho các tài khoản đang xem; null nếu không ai tính theo đơn. force: 'meta' | 'orders' | ''. */
@@ -44,10 +69,11 @@ async function trendOrderLeads(scope, from, to, force) {
 
 export async function loadReport({ from, to, group, ownerId, accountId, product = '', adset = '', campaign = '', leadSource = '' }) {
   if (!ownerId) throw new Error('Thiếu người dùng');
-  const accounts = (await AdAccount.find({ owner: ownerId }).lean())
-    .filter((a) => inAccounts(accountId, a));
+  const allAccounts = await AdAccount.find({ owner: ownerId }).lean();
+  const accounts = allAccounts.filter((a) => inAccounts(accountId, a));
   const byId = new Map(accounts.map((a) => [String(a._id), a]));
   const ids = accounts.map((a) => a._id);
+  const allIds = allAccounts.map((a) => a._id);
 
   const byAdset = group === 'adset' || group === 'adsetAll' || !!adset;
   const [stats, campaigns, products, adsetDocs] = await Promise.all([
@@ -63,9 +89,10 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
   const campaignById = new Map(campaigns.map((c) => [c.campaignId, c]));
   const breakeven = new Map(products.map((p) => [p.code, p.breakeven]));
   const codes = [...breakeven.keys()];
-  const ol = await orderLeadsFor(ownerId, from, to, ids);
+  // Tra ID theo mọi tài khoản của người dùng: đơn của tài khoản khác không bị nhầm là đơn thiếu ID.
+  const { adsets, campaignIndex } = await adIndex(allIds, codes);
+  const ol = await loadOrderLeads(ownerId, from, to, (id) => adsets.get(id)?.campaignId || '');
 
-  const orphanSeen = new Set();
   const all = stats.map((s) => {
     const account = byId.get(String(s.account));
     const campaign = campaignById.get(s.campaignId);
@@ -87,12 +114,6 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
       clicks: s.clicks || 0,
       frequency: s.frequency || 0,
       spend: s.spend * account.spendFactor,
-      orphans: (() => {
-        if (!ownLeads) return [];
-        const k = `${account.owner}|${s.date}|${s.campaignId}`;
-        if (byAdset) { if (orphanSeen.has(k)) return []; orphanSeen.add(k); }
-        return ol.noGroup(account, s.date, s.campaignId);
-      })(),
       leads: byAdset
         ? (ownLeads ? ol.adset(account, s.date, s.adsetId) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0)
         : (ownLeads ? ol.campaign(account, s.date, s.campaignId) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0),
@@ -116,6 +137,18 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
   const wantAdsets = String(adset).split(',').filter(Boolean);
   const facts = all.filter((f) => (!wantProducts.length || wantProducts.includes(f.productCode)) && (!wantAdsets.length || wantAdsets.includes(f.adsetId)) && (!wantCampaigns.length || wantCampaigns.includes(f.campaignId)));
   const built = buildReport(facts, group);
+  // Lead từ đơn không nằm ở dòng nào: lọc cùng điều kiện với bảng (sản phẩm theo SKU của đơn, không có thì theo link).
+  const left = ol && splitLeads({
+    leads: ol.leads, stats, byAdset, adsets, campaigns: campaignIndex, viewed: new Set(byId.keys()),
+    codes: [...new Set([...codes, ...[...campaignIndex.values()].map((c) => c.product).filter(Boolean)])],
+    wantProducts, wantCampaigns, wantAdsets,
+  });
+  if (left) {
+    // Tổng = lead trong các dòng + lead không nằm ở dòng nào.
+    const leads = built.total.leads + left.list.length;
+    built.total = { ...built.total, leads, costPerLead: leads ? built.total.spend / leads : null, orphans: left.inCampaign };
+    options.products = [...new Set([...options.products, ...left.products])].sort((a, b) => a.localeCompare(b, 'vi'));
+  }
   const settings = await loadAdvisorSettings(ownerId);
   const rangeDays = Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1);
   built.rows = built.rows.map((r) => {
@@ -123,7 +156,7 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
     const { verdict, reasons, flags, ctr, cpm, cpc } = evaluate(base, settings);
     return { ...r, verdict, reasons, flags, ctr, cpm, cpc };
   });
-  return { ...built, settings, options, unattributed: ol?.unattributed ?? null, unattributedList: ol?.unattributedList ?? [] };
+  return { ...built, settings, options, unattributed: left?.list.length ?? null, unattributedList: left?.list ?? [] };
 }
 
 export async function loadAdvisorSettings(ownerId) {

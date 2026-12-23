@@ -106,3 +106,13 @@ test('lọc trùng: cùng SĐT + cùng SKU nhưng khác nền tảng (fb/gg) v�
   assert.equal(g.length, 1);
   assert.deepEqual(g[0].dups.map((x) => x._id), [2, 3]);
 });
+
+import { countSkus, filterSku } from '../src/orders.js';
+test('bộ lọc SKU: SKU > link khách bấm vào > tên sản phẩm', () => {
+  assert.equal(filterSku({ sku: ' GiayK343 ', landingUrl: 'https://s.vn/nvq1giayk226fb' }), 'giayk343');
+  assert.equal(filterSku({ sku: '', product: 'Giày da', landingUrl: 'https://s.vn/nvq1giayk343fb?x=1' }), 'giayk343');
+  assert.equal(filterSku({ product: 'Giày da' }), 'giày da');
+  assert.equal(filterSku({}), '');
+  assert.deepEqual(countSkus([{}, {}, {}, { sku: 'GIAYK343' }, { landingUrl: 'https://s.vn/nvq1giayk343gg' }, { sku: 'k1' }]),
+    [{ sku: 'giayk343', count: 2 }, { sku: 'k1', count: 1 }, { sku: '-', count: 3 }]);
+});

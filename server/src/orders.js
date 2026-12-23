@@ -144,6 +144,18 @@ export function skuFromUrl(url) {
 // Khóa SKU của đơn: SKU > tên sản phẩm > SKU lấy từ link trang đích.
 export const skuKey = (o) => String(o.sku || o.product || skuFromUrl(o.landingUrl) || '').trim().toLowerCase();
 
+// SKU dùng cho bộ lọc trang Đơn hàng: SKU > SKU lấy từ link khách bấm vào > tên sản phẩm ('' = không xác định được).
+export const NO_SKU = '-';
+export const filterSku = (o) => (String(o.sku || '').trim() || skuFromUrl(o.landingUrl) || String(o.product || '').trim()).toLowerCase();
+
+/** Gom đơn theo SKU cho ô chọn: [{ sku, count }], nhiều đơn xếp trước, nhóm không xác định (NO_SKU) xếp cuối. */
+export function countSkus(orders) {
+  const m = new Map();
+  for (const o of orders) { const k = filterSku(o) || NO_SKU; m.set(k, (m.get(k) || 0) + 1); }
+  return [...m].map(([sku, count]) => ({ sku, count }))
+    .sort((a, b) => (a.sku === NO_SKU) - (b.sku === NO_SKU) || b.count - a.count || a.sku.localeCompare(b.sku));
+}
+
 // Khóa 1 lead: cùng SĐT + cùng SKU là 1; khác SKU là lead khác.
 export const leadKey = (phone, sku, product, landingUrl) => phoneKey(phone) + '|' + skuKey({ sku, product, landingUrl });
 
@@ -245,7 +257,7 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
   const byAdset = new Map();
   const byCampaign = new Map();
   const lost = new Map();
-  const noGroup = new Map();
+  const leads = [];
   const add = (map, key, who) => { if (!map.has(key)) map.set(key, new Set()); map.get(key).add(who); };
   for (const r of rows) {
     const { owner, date, adsetId, campaignId, phone, sku, product, landingUrl, id } = r._id;
@@ -253,11 +265,7 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
     if (adsetId) add(byAdset, `${owner}|${date}|${adsetId}`, who);
     const camp = campaignId || (adsetId ? campaignOfAdset(adsetId) : '');
     if (camp) add(byCampaign, `${owner}|${date}|${camp}`, who);
-    if (camp && !adsetId) {
-      const k = `${owner}|${date}|${camp}`;
-      if (!noGroup.has(k)) noGroup.set(k, new Map());
-      if (!noGroup.get(k).has(who)) noGroup.get(k).set(who, { phone: phone || '', name: r.name || '', date });
-    }
+    leads.push({ date, adsetId: adsetId || '', campaignId: camp || '', who, phone: phone || '', name: r.name || '', sku: sku || '', product: product || '', landingUrl: landingUrl || '' });
     if (!camp && !lost.has(`${owner}|${date}|${who}`)) lost.set(`${owner}|${date}|${who}`, { phone: phone || '', name: r.name || '', date, noCampaign: true });
   }
   return {
@@ -267,7 +275,7 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
     owns: (account) => own.has(String(account.owner)),
     adset: (account, date, id) => byAdset.get(`${account.owner}|${date}|${id}`)?.size ?? 0,
     campaign: (account, date, id) => byCampaign.get(`${account.owner}|${date}|${id}`)?.size ?? 0,
-    /** Đơn có ID chiến dịch nhưng không có ID nhóm: vẫn tính vào lead chiến dịch, không thuộc nhóm nào. */
-    noGroup: (account, date, id) => [...(noGroup.get(`${account.owner}|${date}|${id}`)?.values() ?? [])],
+    /** Từng lead kèm ID, SKU, link: dùng để tìm lead không nằm ở dòng nào của báo cáo (leftover.js). */
+    leads,
   };
 }
