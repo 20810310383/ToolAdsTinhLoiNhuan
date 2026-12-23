@@ -117,6 +117,10 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
       adsetBudget: s.adsetId ? adsetInfo.get(`${s.account}:${s.adsetId}`)?.budget || 0 : 0,
       adsetBudgetType: s.adsetId ? adsetInfo.get(`${s.account}:${s.adsetId}`)?.budgetType || '' : '',
       ...budgetCheck(s, adsetInfo.get(`${s.account}:${s.adsetId}`), campaign, account),
+      // Ngân sách để hiện ở cột chiến dịch (cả khi chưa vượt hạn mức). Không riêng = số cộng từ các nhóm.
+      campaignBudget: campaign?.budget || 0,
+      campaignBudgetType: campaign?.budgetType || '',
+      campaignOwnBudget: !!campaign?.ownBudget || (campaign?.budget > 0 && !adsetBudgeted.has(`${s.account}:${s.campaignId}`)),
       adsetStatus: s.adsetId ? adsetInfo.get(`${s.account}:${s.adsetId}`)?.status || '' : '',
       account: account.name,
       productCode: code,

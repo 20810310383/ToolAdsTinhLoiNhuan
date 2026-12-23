@@ -38,6 +38,9 @@ function finish(row) {
     budgetVnd: row.budgetVnd,
     budgetLevel: row.budgetLevel,
     budgetType: row.budgetType,
+    campaignBudget: row.campaignBudget,
+    campaignBudgetType: row.campaignBudgetType,
+    campaignOwnBudget: row.campaignOwnBudget,
     account: [...row.accounts].join(', '),
     product: row.product,
     spend,
@@ -56,7 +59,7 @@ function finish(row) {
 
 function newRow() {
   return {
-    date: '', campaign: '', campaignId: '', adsetId: '', adset: '', adsetBudget: 0, adsetBudgetType: '', adsetStatus: '', budgetVnd: 0, budgetLevel: '', budgetType: '', product: '', breakeven: null,
+    date: '', campaign: '', campaignId: '', adsetId: '', adset: '', adsetBudget: 0, adsetBudgetType: '', adsetStatus: '', budgetVnd: 0, budgetLevel: '', budgetType: '', campaignBudget: 0, campaignBudgetType: '', campaignOwnBudget: false, product: '', breakeven: null,
     accounts: new Set(), products: new Set(),
     spend: 0, leads: 0, impressions: 0, clicks: 0, freqWeighted: 0, count: 0, known: 0, knownSpend: 0, knownLeads: 0, breakevenSum: 0,
   };
@@ -95,6 +98,9 @@ export function buildReport(facts, group = 'daily') {
       if (group === 'daily' || group === 'campaign' || group === 'adset' || group === 'adsetAll') {
         row.campaign = f.campaignName;
         row.campaignId = f.campaignId;
+        row.campaignBudget = f.campaignBudget || 0;
+        row.campaignBudgetType = f.campaignBudgetType || '';
+        row.campaignOwnBudget = !!f.campaignOwnBudget;
       }
       // Ngân sách cài ở chiến dịch: cảnh báo cả khi xem theo chiến dịch.
       if ((group === 'daily' || group === 'campaign') && f.budgetLevel === 'campaign') {
