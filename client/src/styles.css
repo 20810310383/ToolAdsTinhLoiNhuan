@@ -1226,3 +1226,12 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .ba-who small { color: var(--muted); }
 .ba-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
 .ba-foot > small { flex: 1 1 320px; color: var(--muted); line-height: 1.5; }
+
+/* Dòng tổng các mục đã tích, ở đầu bảng */
+tbody tr.pick-sum td { background: #fff7e0; border-top: 1px solid #f2d58a; border-bottom: 2px solid #f2d58a; font-weight: 700; color: #1d2940; }
+tbody tr.pick-sum:hover td { background: #fff3d1; }
+tbody tr.pick-sum td.name input { margin: 0 8px 0 0; vertical-align: middle; }
+tbody tr.pick-sum td.name small { display: inline-block; margin-left: 10px; font-weight: 500; color: var(--muted); }
+.stack tbody tr.pick-sum { border-color: #f2d58a; background: #fff7e0; }
+tbody tr.pick-sum td.gain { color: var(--gain); }
+tbody tr.pick-sum td.loss { color: var(--loss); }

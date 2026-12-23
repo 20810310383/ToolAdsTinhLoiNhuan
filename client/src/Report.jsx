@@ -769,6 +769,31 @@ export default function Report({ me, reload, goTo, can }) {
                 </tr>
               </thead>
             );
+            // Dòng tổng của các dòng đã tích, nằm ngay đầu bảng.
+            const pickRow = () => {
+              const a = agg(chosen);
+              const range = filter.from === filter.to ? viDate(filter.from) : `${viDate(filter.from)} – ${viDate(filter.to)}`;
+              return (
+                <tr className="pick-sum">
+                  <td className="name" colSpan={footSpan}>
+                    <input type="checkbox" aria-label="Bỏ tích tất cả" title="Bỏ tích tất cả" checked onChange={() => setPicked(new Set())} />
+                    <span>TỔNG ĐÃ TÍCH · {chosen.length} {show.adset ? 'nhóm quảng cáo' : 'dòng'}</span>
+                    <small>{range}{missing > 0 && ` · ${missing} mục đã tích không có số liệu`}</small>
+                  </td>
+                  {cells({
+                    spend: <td data-label="Chi tiêu" className="num">{money(a.spend)}</td>,
+                    leads: <td data-label="Số lead" className="num">{money(a.leads)}</td>,
+                    costPerLead: <td data-label="Giá số" className="num">{money(a.costPerLead)}</td>,
+                    product: firstNum >= 0 && vis.indexOf('product') > firstNum && <td />,
+                    verdict: firstNum >= 0 && vis.indexOf('verdict') > firstNum && <td />,
+                    breakeven: <td data-label="Hòa vốn" className="num">{a.bes.length === 1 ? money(a.bes[0]) : a.bes.length ? <small className="pc">nhiều mức</small> : '—'}</td>,
+                    profitPerLead: <td data-label="Lãi/lead" className={`num ${tone(a.profitPerLead)}`}>{signed(a.profitPerLead)}</td>,
+                    profit: <td data-label="Tổng lợi nhuận" className={`num ${tone(a.profit)}`}>{signed(a.profit)}{a.profit !== null && !a.complete && ' *'}</td>,
+                    ...metricMap(a),
+                  })}
+                </tr>
+              );
+            };
             const renderBlock = (rs) => {
                   const r0 = rs[0];
                   const solo = !nested || rs.length === 1;
@@ -839,6 +864,7 @@ export default function Report({ me, reload, goTo, can }) {
             <table>
               {head}
               <tbody>
+                {di === 0 && chosen.length > 0 && pickRow()}
                 {day.blocks.map(renderBlock)}
                 {!data.rows.length && <tr><td colSpan={nCols} className="empty">Chưa có số trong khoảng này. Bấm "Lấy số mới".</td></tr>}
                 {data.rows.length > 0 && !sorted.length && <tr><td colSpan={nCols} className="empty">Không có dòng nào thuộc "{vLabel}". <button type="button" onClick={() => pickVerdict(verdict)}>Xem tất cả</button></td></tr>}
