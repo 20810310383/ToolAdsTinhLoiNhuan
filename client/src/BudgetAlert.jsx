@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertOutlined, BellOutlined, CheckCircleFilled, CheckOutlined, ExclamationCircleFilled, SaveOutlined, SendOutlined, TeamOutlined } from '@ant-design/icons';
+import { AlertOutlined, BellOutlined, CheckCircleFilled, CheckOutlined, ExclamationCircleFilled, MailOutlined, SaveOutlined, SendOutlined, TeamOutlined } from '@ant-design/icons';
 import { Alert, Button, ConfigProvider, Skeleton, Switch, Tag, message } from 'antd';
 import MoneyInput from './MoneyInput.jsx';
 import { api, money } from './api.js';
@@ -17,18 +17,19 @@ export default function BudgetAlert({ goTo }) {
   const [limit, setLimit] = useState('');
   const [token, setToken] = useState('');
   const [chatId, setChatId] = useState('');
+  const [email, setEmail] = useState('');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [toast, holder] = message.useMessage();
 
-  useEffect(() => { api('/budget-alert').then((d) => { setSaved(d); setLimit(String(d.limit)); setChatId(d.mine.chatId); }).catch((e) => setError(e.status === 404 ? 'Máy chủ đang chạy bản cũ nên chưa có mục này. Hãy khởi động lại máy chủ rồi tải lại trang.' : e.message)); }, []);
+  useEffect(() => { api('/budget-alert').then((d) => { setSaved(d); setLimit(String(d.limit)); setChatId(d.mine.chatId); setEmail(d.mine.email || ''); }).catch((e) => setError(e.status === 404 ? 'Máy chủ đang chạy bản cũ nên chưa có mục này. Hãy khởi động lại máy chủ rồi tải lại trang.' : e.message)); }, []);
 
   const value = Number(limit) || 0;
   const valid = value >= MIN;
   const applied = saved?.enabled && value === saved.limit;
-  const tgDirty = saved && (token.trim() || chatId.trim() !== saved.mine.chatId);
-  const connected = saved && (saved.mine.hasToken || token.trim()) && chatId.trim();
-  const tg = { token: token.trim(), chatId: chatId.trim() };
+  const tgDirty = saved && (token.trim() || chatId.trim() !== saved.mine.chatId || email.trim() !== (saved.mine.email || ''));
+  const connected = saved && (((saved.mine.hasToken || token.trim()) && chatId.trim()) || email.trim());
+  const tg = { token: token.trim(), chatId: chatId.trim(), email: email.trim() };
   const ready = saved?.admins.filter((a) => a.ready) ?? [];
 
   // Mỗi phần lưu riêng, nên lưu phần này không làm mất số đang gõ dở ở phần kia.
@@ -48,14 +49,14 @@ export default function BudgetAlert({ goTo }) {
   const toggle = (on) => put('switch', { enabled: on }, (d) => (on ? `Đã bật, cảnh báo khi ngân sách vượt ${money(d.limit)}đ` : 'Đã tắt cảnh báo ngân sách'));
   const pickRepeat = (r) => r !== saved.repeat && put('repeat', { repeat: r }, () => (r ? `Còn vượt thì nhắc lại: ${repeatLabel(r).toLowerCase()}` : 'Mỗi mức ngân sách chỉ báo một lần'));
   async function saveTg() {
-    const d = await put('save', tg, () => 'Đã lưu Telegram của bạn');
-    if (d) { setToken(''); setChatId(d.mine.chatId); }
+    const d = await put('save', tg, () => 'Đã lưu nơi nhận tin của bạn');
+    if (d) { setToken(''); setChatId(d.mine.chatId); setEmail(d.mine.email); }
   }
   async function test() {
     setBusy('test');
     try {
-      await api('/budget-alert/test', { method: 'POST', body: { limit: value, ...tg } });
-      toast.success('Đã gửi tin mẫu, mở Telegram của bạn để xem');
+      const d = await api('/budget-alert/test', { method: 'POST', body: { limit: value, ...tg } });
+      toast.success(`Đã gửi tin mẫu qua ${d.sent.join(' và ')}, mở ra để xem`);
     } catch (e) { toast.error(e.message); }
     setBusy('');
   }
@@ -68,7 +69,7 @@ export default function BudgetAlert({ goTo }) {
           <span className="ba-icon"><AlertOutlined /></span>
           <div>
             <h3>Cảnh báo hạn mức ngân sách <Tag color="gold">Chỉ admin</Tag></h3>
-            <p>Nhóm quảng cáo nào đặt ngân sách vượt hạn mức sẽ báo về Telegram của admin và hiện đỏ trong báo cáo của nhân viên.</p>
+            <p>Nhóm quảng cáo nào đặt ngân sách vượt hạn mức sẽ báo về Telegram và mail của admin, đồng thời hiện đỏ trong báo cáo của nhân viên.</p>
           </div>
           <Switch checked={Boolean(saved?.enabled)} onChange={toggle} loading={busy === 'switch'} disabled={!saved || !!busy} checkedChildren="Bật" unCheckedChildren="Tắt" aria-label="Bật cảnh báo hạn mức ngân sách" />
         </header>
@@ -105,32 +106,36 @@ export default function BudgetAlert({ goTo }) {
             </div>
 
             <div className="ba-tg">
-              <h4><SendOutlined /> Telegram nhận tin của bạn</h4>
+              <h4><SendOutlined /> Nơi nhận tin của bạn</h4>
               <label>Bot token
                 <input type="password" autoComplete="new-password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={saved.mine.hasToken ? 'Đã lưu, để trống là giữ nguyên' : '123456789:AAF...'} />
               </label>
               <label>Chat ID
                 <input value={chatId} onChange={(e) => setChatId(e.target.value)} placeholder="123456789 hoặc -1001234567890" />
               </label>
+              <label className="ba-mail"><span><MailOutlined /> Mail nhận cảnh báo</span>
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ten@gmail.com, để trống là không gửi mail" />
+              </label>
+              {!saved.mailReady && <p className="ba-err ba-mail">Máy chủ chưa khai EMAIL_USER và EMAIL_PASS trong file .env nên chưa gửi được mail.</p>}
               <div className="ba-tg-foot">
                 <p>Dùng chung với trang Telegram. <button type="button" onClick={() => goTo('telegram')}>Xem cách lấy token và Chat ID</button></p>
                 <Button icon={<SendOutlined />} loading={busy === 'test'} disabled={!valid || !connected || !!busy} onClick={test}>Gửi tin thử</Button>
-                <Button type="primary" icon={<SaveOutlined />} loading={busy === 'save'} disabled={!tgDirty || !!busy} onClick={saveTg}>Lưu Telegram</Button>
+                <Button type="primary" icon={<SaveOutlined />} loading={busy === 'save'} disabled={!tgDirty || !!busy} onClick={saveTg}>Lưu</Button>
               </div>
             </div>
 
             <div className="ba-to">
               <span>Người nhận</span>
               {saved.admins.map((a) => (
-                <span key={a.id} className={`ba-who ${a.ready ? 'ok' : ''}`} title={a.ready ? 'Đã kết nối Telegram' : 'Chưa kết nối Telegram nên chưa nhận được tin'}>
-                  {a.ready ? <CheckCircleFilled /> : <ExclamationCircleFilled />}{a.name || a.username}{!a.ready && <small>chưa có Telegram</small>}
+                <span key={a.id} className={`ba-who ${a.ready ? 'ok' : ''}`} title={a.ready ? `Nhận qua ${[a.telegram && 'Telegram', a.mail && 'mail'].filter(Boolean).join(' và ')}` : 'Chưa có Telegram lẫn mail nên chưa nhận được tin'}>
+                  {a.ready ? <CheckCircleFilled /> : <ExclamationCircleFilled />}{a.name || a.username}<small>{a.ready ? [a.telegram && 'Telegram', a.mail && 'mail'].filter(Boolean).join(' + ') : 'chưa có nơi nhận'}</small>
                 </span>
               ))}
             </div>
             {!ready.length && (
               <Alert
                 type="warning" showIcon title="Chưa admin nào nhận được tin"
-                description="Nhập Bot token và Chat ID ở trên rồi bấm Lưu Telegram. Admin khác tự nhập ở tài khoản của họ."
+                description="Nhập Bot token và Chat ID, hoặc mail nhận cảnh báo ở trên rồi bấm Lưu. Admin khác tự nhập ở tài khoản của họ."
               />
             )}
 

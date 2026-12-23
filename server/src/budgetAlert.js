@@ -1,5 +1,6 @@
 import { Adset, AdAccount, AppSetting, Campaign, User } from './models.js';
 import { b, esc, LINE, money, sendTelegram, tokenOf } from './notify.js';
+import { mailReady, sendMail } from './mail.js';
 
 export const DEFAULT_LIMIT = 10_000_000;
 // Telegram nhận tối đa 4096 ký tự một tin, chừa chỗ cho dòng giờ ở cuối.
@@ -116,6 +117,51 @@ export function itemText(item, limit) {
   ].join('\n');
 }
 
+/** Một thẻ trong mail cảnh báo. Mail chỉ nhận CSS viết thẳng vào thẻ và chia cột bằng table. */
+function mailCard(item, limit, color) {
+  const per = item.budgetType === 'lifetime' ? 'trọn đời' : 'ngày';
+  const origin = item.currency.toUpperCase() !== 'VND' ? `<div style="font-size:12px;color:#8a8f98">${item.budget.toLocaleString('vi-VN')} ${esc(item.currency)}</div>` : '';
+  const percent = Math.max(1, Math.round((item.vnd / limit - 1) * 100)).toLocaleString('vi-VN');
+  const cell = (label, value, extra = '', tone = '#1f2329', bg = '#f6f7f9') =>
+    `<td width="33%" valign="top" style="padding:10px 8px;background:${bg};border:3px solid #ffffff;border-radius:10px;text-align:center"><div style="font-size:12px;color:#6b7079">${label}</div><div style="font-size:16px;font-weight:bold;color:${tone}">${value}</div>${extra}</td>`;
+  const row = (label, value) => `<tr><td width="92" valign="top" style="padding:3px 0;color:#8a8f98">${label}</td><td style="padding:3px 0;color:#1f2329">${value}</td></tr>`;
+  const ids = [['Tài khoản', item.actId], ['Chiến dịch', item.campaignId], ['Nhóm QC', item.adsetId]]
+    .filter(([, id]) => id).map(([label, id]) => `${label}: ${esc(id)}`).join(' &nbsp;·&nbsp; ');
+  return `<div style="margin:0 0 14px;border:1px solid #e6e8ec;border-left:4px solid ${color};border-radius:12px;padding:16px">
+<div style="font-size:16px;font-weight:bold;color:#1f2329;margin-bottom:8px">${esc(cut(item.campaign))}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;line-height:1.5">
+${row('Nhóm QC', item.level === 'adset' ? esc(cut(item.adset)) : '<i>Ngân sách cài ở chiến dịch, dùng chung các nhóm</i>')}
+${row('Người chạy', `<b>${esc(item.owners.map(person).join(', '))}</b>`)}
+${row('Tài khoản QC', `${esc(cut(item.account))} · ${esc(PLATFORM[item.platform] || item.platform || 'Facebook')}`)}
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:10px -3px 8px;line-height:1.4"><tr>
+${cell(`Đang cài / ${per}`, money(item.vnd), origin)}
+${cell('Hạn mức', money(limit))}
+${cell(`Vượt ${percent}%`, `+${money(item.vnd - limit)}`, '', color, '#fff1f0')}
+</tr></table>
+<div style="font-size:11px;color:#a0a5ad">${ids}</div>
+</div>`;
+}
+
+/** Nội dung HTML của mail cảnh báo, cùng dữ liệu với tin Telegram. */
+export function budgetMailHtml(items, limit, { again = false, test = false } = {}) {
+  const color = again ? '#d46b08' : '#cf1322';
+  const title = again ? 'Vẫn còn vượt hạn mức ngân sách' : 'Cảnh báo vượt hạn mức ngân sách';
+  return `<div style="background:#f0f2f5;padding:24px 12px;font-family:Arial,Helvetica,sans-serif">
+<table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden">
+<tr><td style="background:${color};padding:20px 24px;color:#ffffff">
+<div style="font-size:19px;font-weight:bold">${title}</div>
+<div style="font-size:13px;margin-top:4px">${items.length} mục đang cài quá ${money(limit)}</div>
+</td></tr>
+<tr><td style="padding:20px 20px 8px">
+${test ? '<div style="margin:0 0 14px;padding:10px 14px;background:#e6f4ff;border-radius:8px;font-size:13px;color:#0958d9">Đây là mail gửi thử, số liệu không có thật.</div>' : ''}
+${items.map((item) => mailCard(item, limit, color)).join('\n')}
+</td></tr>
+<tr><td style="padding:0 24px 22px;font-size:13px;color:#4b5058;line-height:1.6">Kiểm tra lại ngay, nếu cài nhầm thì sửa ngân sách trong trình quản lý quảng cáo.</td></tr>
+</table>
+</div>`;
+}
+
 /** Gom các mục thành tin nhắn không quá dài. Trả về [{ text, items }]. */
 export function budgetMessages(items, limit, again = false) {
   const chunks = [];
@@ -179,7 +225,28 @@ export async function activeLimit() {
 }
 
 export const alertAdmins = () => User.find({ role: 'admin' }).sort('username');
-export const canReceive = (u) => Boolean(u.tgToken && u.tgChatId);
+export const hasTelegram = (u) => Boolean(u.tgToken && u.tgChatId);
+export const hasMail = (u) => Boolean(u.alertEmail) && mailReady();
+export const canReceive = (u) => hasTelegram(u) || hasMail(u);
+
+export const mailSubject = (count, again = false) => `${again ? '🔁 Vẫn còn vượt' : '🚨 Vượt'} hạn mức ngân sách${count > 1 ? ` (${count} mục)` : ''}`;
+
+/**
+ * Các kênh nhận tin của một admin. Mỗi kênh có dấu "đã báo" riêng, nên kênh này lỗi không chặn kênh kia,
+ * và kênh mới thêm (ví dụ vừa nhập mail) được báo ngay các mục đang vượt.
+ */
+function channelsOf(u, { limit, epoch }) {
+  const list = [];
+  if (hasTelegram(u)) {
+    const token = tokenOf(u);
+    if (token) list.push({ name: 'Telegram', key: String(u._id), mark: sentMark({ limit, epoch, chatId: u.tgChatId, token }), send: (m) => sendTelegram(token, u.tgChatId, m.text) });
+    else console.warn(`Cảnh báo ngân sách ${u.username}: không đọc được token bot, hãy nhập lại token`);
+  }
+  if (hasMail(u)) {
+    list.push({ name: 'mail', key: `${u._id}_mail`, mark: [limit, epoch || 0, u.alertEmail].join('|'), send: (m, again) => sendMail(u.alertEmail, mailSubject(m.items.length, again), m.text, budgetMailHtml(m.items, limit, { again })) });
+  }
+  return list;
+}
 
 /** Gộp các lần gọi: đang chạy mà có số mới về thì chạy thêm đúng một lượt nữa, không bỏ sót và không gửi trùng. */
 export function coalesce(fn) {
@@ -220,27 +287,24 @@ async function sendBudgetAlerts() {
   ]);
   const items = findOver({ adsets, campaigns, accounts, limit });
   for (const u of admins) {
-    const token = tokenOf(u);
-    if (!token) {
-      console.warn(`Cảnh báo ngân sách ${u.username}: không đọc được token bot, hãy nhập lại token`);
-      continue;
-    }
-    const mark = sentMark({ limit, epoch, chatId: u.tgChatId, token });
-    const { fresh, again, keep } = splitSent(items, sentItems(sent[u._id], mark), { repeat: remind ? repeat : 0, now: Date.now(), fetched: fetchedAt });
-    try {
-      for (const [list, repeated] of [[fresh, false], [again, true]]) {
-        for (const m of budgetMessages(list, limit, repeated)) {
-          await sendTelegram(token, u.tgChatId, m.text);
-          for (const it of m.items) keep[it.key] = { budget: it.budget, at: Date.now() };
-          console.log(`Cảnh báo ngân sách: đã ${repeated ? 'nhắc lại' : 'gửi'} ${m.items.length} mục cho ${u.username}`);
+    for (const channel of channelsOf(u, { limit, epoch })) {
+      const { key, mark } = channel;
+      const { fresh, again, keep } = splitSent(items, sentItems(sent[key], mark), { repeat: remind ? repeat : 0, now: Date.now(), fetched: fetchedAt });
+      try {
+        for (const [list, repeated] of [[fresh, false], [again, true]]) {
+          for (const m of budgetMessages(list, limit, repeated)) {
+            await channel.send(m, repeated);
+            for (const it of m.items) keep[it.key] = { budget: it.budget, at: Date.now() };
+            console.log(`Cảnh báo ngân sách: đã ${repeated ? 'nhắc lại' : 'gửi'} ${m.items.length} mục cho ${u.username} qua ${channel.name}`);
+          }
         }
+      } catch (err) {
+        // Tin chưa gửi được thì không ghi là đã báo, lần dò sau gửi lại.
+        console.warn(`Cảnh báo ngân sách ${u.username} (${channel.name}): ${String(err.message).replace(/bot\d+:[\w-]+/g, 'bot***')}`);
+      } finally {
+        const next = { for: mark, items: keep };
+        if (JSON.stringify(next) !== JSON.stringify(sent[key])) await AppSetting.updateOne({ key: 'budget' }, { $set: { [`sent.${key}`]: next } });
       }
-    } catch (err) {
-      // Tin chưa gửi được thì không ghi là đã báo, lần dò sau gửi lại.
-      console.warn(`Cảnh báo ngân sách ${u.username}: ${String(err.message).replace(/bot\d+:[\w-]+/g, 'bot***')}`);
-    } finally {
-      const next = { for: mark, items: keep };
-      if (JSON.stringify(next) !== JSON.stringify(sent[u._id])) await AppSetting.updateOne({ key: 'budget' }, { $set: { [`sent.${u._id}`]: next } });
     }
   }
 }

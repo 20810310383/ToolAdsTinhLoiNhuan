@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { coalesce, budgetMessages, budgetVnd, findOver, overToSave, sentItems, sentMark, splitSent, statusFields } from '../src/budgetAlert.js';
+import { coalesce, budgetMessages, budgetVnd, findOver, overToSave, sentItems, sentMark, splitSent, statusFields, canReceive, mailSubject } from '../src/budgetAlert.js';
+import { config } from '../src/config.js';
+import { isEmail, mailBody } from '../src/mail.js';
 import { fetchStatuses } from '../src/meta.js';
 import { buildReport } from '../src/report.js';
 
@@ -142,4 +144,26 @@ test('báo cáo theo chiến dịch mang theo ngân sách cài ở chiến dịc
   const fact = { date: '2026-12-23', campaignId: 'c1', campaignName: 'CD', account: 'TK', productCode: '', breakeven: null, spend: 1, leads: 0, budgetVnd: 900000, budgetLevel: 'campaign', budgetType: 'daily' };
   for (const group of ['daily', 'campaign']) assert.equal(buildReport([fact], group).rows[0].budgetVnd, 900000);
   assert.equal(buildReport([{ ...fact, budgetLevel: 'adset' }], 'campaign').rows[0].budgetVnd, 0);
+});
+
+test('mail cảnh báo: kiểm tra địa chỉ, đổi tin Telegram sang mail, kênh nhận tin', () => {
+  assert.ok(isEmail('sep@congty.vn'));
+  for (const bad of ['', 'sep', 'sep@congty', 'a@b.vn, c@d.vn', 'a b@c.vn', 'Sep <a@b.vn>']) assert.equal(isEmail(bad), false, bad);
+  const mail = mailBody('Vượt', '<b>A &amp; B</b>\n<code>&lt;1&gt;</code>');
+  assert.equal(mail.text, 'A & B\n<1>');
+  assert.ok(mail.html.includes('<b>A &amp; B</b>'));
+  assert.match(mailSubject(1), /^🚨 Vượt hạn mức ngân sách$/);
+  assert.match(mailSubject(3, true), /Vẫn còn vượt.*\(3 mục\)/);
+
+  const before = [config.emailUser, config.emailPass];
+  try {
+    Object.assign(config, { emailUser: 'gui@gmail.com', emailPass: 'x' });
+    assert.equal(canReceive({ alertEmail: 'sep@congty.vn' }), true);
+    assert.equal(canReceive({ tgToken: 't', tgChatId: '1' }), true);
+    assert.equal(canReceive({ tgChatId: '1', alertEmail: '' }), false);
+    config.emailPass = '';
+    assert.equal(canReceive({ alertEmail: 'sep@congty.vn' }), false);
+  } finally {
+    Object.assign(config, { emailUser: before[0], emailPass: before[1] });
+  }
 });

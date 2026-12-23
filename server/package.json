@@ -14,6 +14,7 @@
     "dotenv": "^17.0.0",
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^9.11.5"
+    "mongoose": "^9.11.5",
+    "nodemailer": "^11.1.0"
   }
 }

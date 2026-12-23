@@ -13,8 +13,9 @@ import { detectProduct, isGroup } from './report.js';
 import { decrypt, encrypt } from './secret.js';
 import { accessToken, authUrl, cleanCustomerId, exchangeCode, fetchGoogleAccounts, isCustomerId } from './google.js';
 import { fetchAdAccounts } from './meta.js';
-import { activeLimit, alertAdmins, budgetMessages, budgetSetting, canReceive, REPEATS, runBudgetAlerts } from './budgetAlert.js';
+import { activeLimit, alertAdmins, budgetMailHtml, budgetMessages, budgetSetting, canReceive, hasMail, hasTelegram, mailSubject, REPEATS, runBudgetAlerts } from './budgetAlert.js';
 import { sendTelegram, tokenOf } from './notify.js';
+import { isEmail, mailReady, sendMail } from './mail.js';
 import { buildMatrix } from './matrix.js';
 import { isScriptUrl, pushMatrix, pushSheet, sheetEnabled, targetFor } from './sheet.js';
 import { resyncOwner, syncAll } from './sync.js';
@@ -674,17 +675,23 @@ async function assertNoTeams(id) {
 // ---- Quản lý đăng nhập: chỉ chủ web ----
 router.use(requireAdmin);
 
-// Cảnh báo hạn mức ngân sách: một hạn mức chung cho mọi tài khoản, tin gửi về Telegram của các admin.
+// Cảnh báo hạn mức ngân sách: một hạn mức chung cho mọi tài khoản, tin gửi về Telegram và mail của các admin.
 async function budgetView(me) {
   const [{ enabled, limit, repeat }, admins, members] = await Promise.all([budgetSetting(), alertAdmins(), User.countDocuments()]);
   return {
-    enabled, limit, repeat, members, minutes: config.budgetMinutes, mine: { hasToken: Boolean(me.tgToken), chatId: me.tgChatId || '' },
-    admins: admins.map((u) => ({ id: u._id, name: u.name || u.username, username: u.username, ready: canReceive(u) })),
+    enabled, limit, repeat, members, minutes: config.budgetMinutes, mailReady: mailReady(), mine: { hasToken: Boolean(me.tgToken), chatId: me.tgChatId || '', email: me.alertEmail || '' },
+    admins: admins.map((u) => ({ id: u._id, name: u.name || u.username, username: u.username, ready: canReceive(u), telegram: hasTelegram(u), mail: hasMail(u) })),
   };
 }
 router.get('/budget-alert', async (req, res) => res.json(await budgetView(req.actor ?? req.user)));
 
-// Trường nào không gửi lên thì giữ nguyên: hạn mức, công tắc, nhịp nhắc lại và Telegram được lưu riêng.
+const readAlertEmail = (v) => {
+  const email = String(v ?? '').trim().toLowerCase();
+  if (email && !isEmail(email)) throw fail(400, 'Địa chỉ mail không hợp lệ');
+  return email;
+};
+
+// Trường nào không gửi lên thì giữ nguyên: hạn mức, công tắc, nhịp nhắc lại, Telegram và mail được lưu riêng.
 router.put('/budget-alert', async (req, res) => {
   const old = await budgetSetting();
   const enabled = req.body?.enabled === undefined ? old.enabled : Boolean(req.body.enabled);
@@ -697,7 +704,8 @@ router.put('/budget-alert', async (req, res) => {
   const token = readTgToken(req.body?.token);
   if (token) me.tgToken = encrypt(token, config.jwtSecret);
   if (req.body?.chatId !== undefined) me.tgChatId = readChatId(req.body.chatId);
-  if (!canReceive(me)) me.tgEnabled = false;
+  if (req.body?.email !== undefined) me.alertEmail = readAlertEmail(req.body.email);
+  if (!hasTelegram(me)) me.tgEnabled = false;
   await me.save();
   // Vừa bật lại thì đổi epoch để nhắc lại các nhóm đang vượt (đổi hạn mức, bot, Chat ID cũng báo lại, xem sentMark).
   await AppSetting.updateOne({ key: 'budget' }, { $set: { enabled, limit, repeat, ...(enabled && !old.enabled ? { epoch: Date.now() } : {}) } }, { upsert: true });
@@ -705,12 +713,14 @@ router.put('/budget-alert', async (req, res) => {
   res.json(await budgetView(me));
 });
 
-// Gửi một tin mẫu về Telegram của chính admin đang bấm, dùng được cả token và Chat ID vừa nhập mà chưa lưu.
+// Gửi một tin mẫu về Telegram và mail của chính admin đang bấm, dùng được cả thông tin vừa nhập mà chưa lưu.
 router.post('/budget-alert/test', async (req, res) => {
   const admin = req.actor ?? req.user;
   const token = readTgToken(req.body?.token) || (admin.tgToken ? tokenOf(admin) : '');
   const chatId = req.body?.chatId === undefined ? admin.tgChatId : readChatId(req.body.chatId);
-  if (!token || !chatId) throw fail(400, 'Hãy nhập Bot token và Chat ID trước');
+  const email = req.body?.email === undefined ? admin.alertEmail : readAlertEmail(req.body.email);
+  const useTg = Boolean(token && chatId);
+  if (!useTg && !email) throw fail(400, 'Hãy nhập Bot token và Chat ID, hoặc mail nhận tin trước');
   const limit = Number(req.body?.limit) || (await budgetSetting()).limit;
   const vnd = limit * 10;
   const sample = {
@@ -718,12 +728,24 @@ router.post('/budget-alert/test', async (req, res) => {
     campaign: 'Chiến dịch mẫu', campaignId: '120000000000001', adset: 'Nhóm quảng cáo mẫu', adsetId: '120000000000002',
     account: 'Tài khoản mẫu', actId: '1000000000', owners: [{ name: 'Nguyễn Văn A', username: 'nguyenvana' }],
   };
-  try {
-    await sendTelegram(token, chatId, `🧪 <i>Tin gửi thử, số liệu không có thật</i>\n${budgetMessages([sample], limit)[0].text}`);
-  } catch (err) {
-    throw fail(400, `Telegram báo lỗi: ${String(err.message).replace(/bot\d+:[\w-]+/g, 'bot***')}`);
-  }
-  res.json({ ok: true });
+  const text = `🧪 <i>Tin gửi thử, số liệu không có thật</i>\n${budgetMessages([sample], limit)[0].text}`;
+  const sent = [];
+  const failed = [];
+  const attempt = async (name, send) => {
+    try {
+      await send();
+      sent.push(name);
+      console.log(`Gửi thử cảnh báo: ${admin.username} qua ${name} thành công`);
+    } catch (err) {
+      const reason = String(err.message).replace(/bot\d+:[\w-]+/g, 'bot***');
+      failed.push(`${name} báo lỗi: ${reason}`);
+      console.warn(`Gửi thử cảnh báo: ${admin.username} qua ${name} lỗi: ${reason}`);
+    }
+  };
+  if (useTg) await attempt('Telegram', () => sendTelegram(token, chatId, text));
+  if (email) await attempt('Mail', () => sendMail(email, `[Gửi thử] ${mailSubject(1)}`, text, budgetMailHtml([sample], limit, { test: true })));
+  if (failed.length) throw fail(400, [...failed, ...(sent.length ? [`Đã gửi được qua ${sent.join(', ')}`] : [])].join('. '));
+  res.json({ ok: true, sent });
 });
 
 router.get('/permissions/catalog', (req, res) => res.json({ pages: PAGES, presets: PRESETS, roles: ROLES }));

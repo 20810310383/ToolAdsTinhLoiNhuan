@@ -20,6 +20,8 @@ export const User = model('User', new Schema({
   // Thông báo Telegram: token bot (đã mã hóa), nơi nhận, mã cần báo (trống = tất cả), giờ im lặng, giờ tóm tắt (-1 = tắt).
   tgToken: { type: String, default: '' },
   tgChatId: { type: String, default: '' },
+  // Mail nhận cảnh báo ngân sách (chỉ admin dùng).
+  alertEmail: { type: String, default: '' },
   tgEnabled: { type: Boolean, default: false },
   tgCodes: { type: [String], default: [] },
   tgQuietFrom: { type: Number, default: null },
