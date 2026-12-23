@@ -965,9 +965,23 @@ tbody tr:has(.off-tag) td.grp-adset { color: #7a8396; }
 .date-bar-in .col-btn { background: rgba(255,255,255,.16); border-color: rgba(255,255,255,.35); color: #fff; }
 .date-bar-in .col-btn:hover { background: rgba(255,255,255,.3); color: #fff; }
 .col-bar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
-.col-pick { display: grid; grid-template-columns: repeat(2, auto); gap: 8px 18px; }
+.col-pick { display: grid; gap: 0; max-height: 65vh; overflow-y: auto; }
+.col-pick > small { margin-bottom: 4px; color: var(--muted); }
+.col-row { position: relative; display: flex; align-items: center; gap: 6px; min-height: 32px; border-radius: 6px; }
+.col-grip { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 32px; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 14px; cursor: grab; touch-action: none; }
+.col-grip:hover { background: var(--brand-soft); color: var(--brand); }
 .col-pick .ant-checkbox-wrapper { margin: 0; flex-direction: row; align-items: center; gap: 0; font-size: 14px; font-weight: 400; color: var(--ink); }
-.col-pick > .ant-btn { grid-column: 1 / -1; justify-self: start; margin-top: 4px; }
+.col-acts { display: flex; gap: 8px; margin-top: 8px; }
+/* Kéo đổi vị trí cột: cột đang kéo mờ đi, vạch màu báo chỗ sẽ thả */
+.col-moving { opacity: .4; }
+.drop-before::after, .drop-after::after { content: ''; position: absolute; z-index: 1; background: var(--brand); pointer-events: none; }
+th.drop-before::after, th.drop-after::after { top: 0; bottom: 0; width: 3px; }
+th.drop-before::after { left: 0; }
+th.drop-after::after { right: 0; }
+.col-row.drop-before::after, .col-row.drop-after::after { left: 0; right: 0; height: 2px; }
+.col-row.drop-before::after { top: -1px; }
+.col-row.drop-after::after { bottom: -1px; }
+body.col-dragging, body.col-dragging * { cursor: grabbing !important; user-select: none !important; }
 @media (max-width: 720px) { .date-bar-in .col-btn { order: 1; margin-left: auto; } .date-bar-in .date-bar-stats { order: 2; } }
 /* Cột "Lượt click vào liên kết": tiêu đề 2 dòng, cột co vừa đủ */
 .card.table th.col-clicks { width: 1%; }
