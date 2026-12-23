@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import { CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, DownOutlined, EditOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined, WarningFilled } from '@ant-design/icons';
 import { Button, Checkbox, Drawer, Popover, Tooltip } from 'antd';
 import { api, copyText, day, getViewAs, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
+import { mergeDays } from './mergeDays.js';
 import { FLAGS, Settings, VERDICTS } from './Advisor.jsx';
 
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['3 ngày', -2, 0], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
@@ -138,7 +139,7 @@ export default function Report({ me, reload, goTo, can }) {
       const ratio = total.profit ? profit / total.profit : 1;
       total = { ...total, profit, profitPerLead: total.profitPerLead == null ? total.profitPerLead : total.profitPerLead * ratio };
     }
-    return { ...raw, rows, total };
+    return { ...raw, rows: raw.merged ? mergeDays(rows, raw.merged) : rows, total };
   }, [raw, pcts, sadj]); // eslint-disable-line react-hooks/exhaustive-deps
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState('');
@@ -366,7 +367,7 @@ export default function Report({ me, reload, goTo, can }) {
 
   const { group } = filter;
   const isAdset = group === 'adset' || group === 'adsetAll';
-  const show = { date: group === 'daily' || group === 'day' || group === 'adset', campaign: group !== 'day', adset: isAdset, product: group !== 'day' };
+  const show = { date: group === 'daily' || group === 'day' || (group === 'adset' && !data?.merged), campaign: group !== 'day', adset: isAdset, product: group !== 'day' };
   const pickedProd = filter.product ? filter.product.split(',') : [];
   const pickedCamp = filter.campaign ? filter.campaign.split(',') : [];
   const optCampaigns = (data?.options?.campaigns || []).filter((c) => !pickedProd.length || pickedProd.includes(c.product));
@@ -503,10 +504,14 @@ export default function Report({ me, reload, goTo, can }) {
     } catch (e) { setMessage(e.message); }
   }
   // Chi tiêu: cộng thêm % cho đúng những dòng được chọn (không đụng tới các dòng khác).
-  function editSpend(rows) {
+  // Dòng gộp nhiều ngày: % vẫn lưu cho từng ngày bên trong.
+  const dayRowsOf = (r) => r.parts || [r];
+  const spendAdjText = (r) => { const s = new Set(dayRowsOf(r).map((x) => Number(sadj[ek(x)]) || 0)); return s.size > 1 ? 'nhiều mức' : adjText(1 + [...s][0] / 100); };
+  function editSpend(picks) {
+    const rows = picks.flatMap(dayRowsOf);
     const keys = [...new Set(rows.map(ek))];
     const cur = new Set(rows.map((r) => Number(sadj[ek(r)]) || 0));
-    const label = keys.length > 1 ? `${keys.length} dòng đã chọn` : 'dòng này';
+    const label = picks.length > 1 ? `${picks.length} dòng đã chọn` : 'dòng này';
     const v = window.prompt(`CHI TIÊU của ${label}\nCộng thêm bao nhiêu % so với số hiện tại?\n\n• Nhập 10  → chi tiêu tăng 10% (VD 1.000.000 thành 1.100.000)\n• Nhập -5  → chi tiêu giảm 5%\n• Nhập 0 hoặc để trống → giữ nguyên\n\nChỉ áp dụng cho ${label}; lợi nhuận tự trừ phần chênh lệch.`, cur.size === 1 ? String([...cur][0]) : '');
     if (v === null) return;
     const pct = parseAdj(v);
@@ -514,12 +519,13 @@ export default function Report({ me, reload, goTo, can }) {
     const next = { ...sadj };
     for (const k of keys) { if (!pct) delete next[k]; else next[k] = pct; }
     saveSadj(next);
-    setMessage(`Đã đặt chi tiêu ${pct > 0 ? '+' : ''}${pct}% cho ${keys.length} dòng.`);
+    setMessage(`Đã đặt chi tiêu ${pct > 0 ? '+' : ''}${pct}% cho ${picks.length} dòng.`);
   }
-  function editProfitPct(rows) {
+  function editProfitPct(picks) {
+    const rows = picks.flatMap(dayRowsOf);
     const keys = [...new Set(rows.map(ek))];
     const cur = new Set(rows.map((r) => Math.round(kOf(r) * 10000) / 100));
-    const v = window.prompt(`TỔNG LỢI NHUẬN của ${keys.length} dòng\nChỉ lấy bao nhiêu % tổng lợi nhuận?\n\n• Nhập 80  → lấy 80% (lợi nhuận 100.000 hiển thị 80.000)\n• Nhập 100, 0 hoặc để trống → giữ nguyên\n• Nhập 120 → lấy 120%\n\nÁp dụng cho cả dòng lãi lẫn dòng lỗ (lỗ 100.000 với 80% hiển thị -80.000).\nChỉ đổi cách hiển thị trong bảng này (lưu trên trình duyệt), không ảnh hưởng Google Sheet/Telegram.`, cur.size === 1 ? [...cur][0] : '100');
+    const v = window.prompt(`TỔNG LỢI NHUẬN của ${picks.length} dòng\nChỉ lấy bao nhiêu % tổng lợi nhuận?\n\n• Nhập 80  → lấy 80% (lợi nhuận 100.000 hiển thị 80.000)\n• Nhập 100, 0 hoặc để trống → giữ nguyên\n• Nhập 120 → lấy 120%\n\nÁp dụng cho cả dòng lãi lẫn dòng lỗ (lỗ 100.000 với 80% hiển thị -80.000).\nChỉ đổi cách hiển thị trong bảng này (lưu trên trình duyệt), không ảnh hưởng Google Sheet/Telegram.`, cur.size === 1 ? [...cur][0] : '100');
     if (v === null) return;
     let n = String(v).trim() === '' ? 100 : Number(String(v).replace(',', '.').replace(/[%\s]/g, ''));
     if (n === 0) n = 100; // bỏ trống hoặc 0 = giữ nguyên
@@ -527,7 +533,7 @@ export default function Report({ me, reload, goTo, can }) {
     const next = { ...pcts };
     for (const k of keys) { if (n === 100) delete next[k]; else next[k] = n; }
     savePcts(next);
-    setMessage(`Đã đặt tổng lợi nhuận lấy ${n}% cho ${keys.length} dòng.`);
+    setMessage(`Đã đặt tổng lợi nhuận lấy ${n}% cho ${picks.length} dòng.`);
   }
   const grid = () => [cols.map(([h]) => h), ...chosen.map((r) => cols.map(([, f]) => { const v = f(r); return v === null || v === undefined ? '' : v; }))];
   async function copyPicked() {
@@ -578,12 +584,12 @@ export default function Report({ me, reload, goTo, can }) {
         {cells({
           product: <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>,
           verdict: advCell(r),
-          spend: <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && edit && <button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend([r])}><EditOutlined /></button>}{r.account && <small className="pc" title="% cộng thêm vào chi tiêu">{sadj[ek(r)] ? adjText(1 + sadj[ek(r)] / 100) : '0%'}</small>}</td>,
+          spend: <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && edit && <button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend([r])}><EditOutlined /></button>}{r.account && <small className="pc" title="% cộng thêm vào chi tiêu">{spendAdjText(r)}</small>}</td>,
           leads: <td data-label="Số lead" className="num">{money(r.leads)}</td>,
           costPerLead: <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>,
           breakeven: <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && edit && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}><EditOutlined /></button>}</td>,
           profitPerLead: <td data-label="Lãi/lead" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>,
-          profit: <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}{edit && <button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}><EditOutlined /></button>}<small className="pc" title="Chỉ lấy % này của tổng lợi nhuận (cả lãi lẫn lỗ)">{Math.round(r.profitPct * 100) / 100 + '%'}</small></td>,
+          profit: <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}{edit && <button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}><EditOutlined /></button>}<small className="pc" title="Chỉ lấy % này của tổng lợi nhuận (cả lãi lẫn lỗ)">{r.profitPct === null ? 'nhiều mức' : Math.round(r.profitPct * 100) / 100 + '%'}</small></td>,
           ...metricMap(r),
         })}
       </tr>

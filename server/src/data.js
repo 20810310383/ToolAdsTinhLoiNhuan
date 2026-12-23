@@ -162,11 +162,14 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
   }
   const settings = await loadAdvisorSettings(ownerId);
   const rangeDays = Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1);
-  built.rows = built.rows.map((r) => {
+  const judge = (r) => {
     const base = { ...r, status: r.adsetStatus, budget: r.adsetBudget, budgetType: r.adsetBudgetType, days: r.date ? 1 : rangeDays };
     const { verdict, reasons, flags, ctr, cpm, cpc } = evaluate(base, settings);
     return { ...r, verdict, reasons, flags, ctr, cpm, cpc };
-  });
+  };
+  built.rows = built.rows.map(judge);
+  // Xem nhóm QC nhiều ngày: kèm dòng gộp cả khoảng (đánh giá tính trên cả khoảng); trình duyệt cộng số từ các dòng ngày.
+  if (group === 'adset' && from !== to) built.merged = buildReport(facts, 'adsetAll').rows.map(judge);
   return { ...built, settings, options, unattributed: left?.list.length ?? null, unattributedList: left?.list ?? [] };
 }
 
