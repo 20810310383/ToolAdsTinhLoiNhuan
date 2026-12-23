@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { EnterOutlined } from '@ant-design/icons';
 import { api, copyText, day, money } from './api.js';
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
@@ -173,7 +174,7 @@ export default function PriceGrid() {
                     {showAdsets && r.adsets.map((a) => (
                       <tr key={a.id} className="adset-row">
                         <td className="s1" />
-                        <td className="s2 adset-name" colSpan={3} title={`Chiến dịch: ${a.campaignName} · ID nhóm: ${a.id}`}><span className="an-name">↳ {a.name}</span><small className="an-camp">{a.campaignName}</small></td>
+                        <td className="s2 adset-name" colSpan={3} title={`Chiến dịch: ${a.campaignName} · ID nhóm: ${a.id}`}><span className="an-name"><EnterOutlined className="sub-ico" /> {a.name}</span><small className="an-camp">{a.campaignName}</small></td>
                         {a.prices.map((p, h) => (
                           <td key={h} className={`c ${tone(p, r.breakeven)}`}
                             title={p === null ? '' : `${a.name} · ${hh(h)} · giá số ${money(p)}`}>

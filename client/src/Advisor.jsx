@@ -1,15 +1,16 @@
 import MoneyInput from './MoneyInput.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CheckCircleOutlined, ClockCircleOutlined, CloseOutlined, EditOutlined, QuestionCircleOutlined, RiseOutlined, SettingOutlined, StopOutlined, WarningOutlined } from '@ant-design/icons';
 import { api, copyText, day, loadOverride, money, saveOverride } from './api.js';
 
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['3 ngày', -2, 0], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
 
 export const VERDICTS = {
-  kill: { label: 'Nên tắt', icon: '⛔' },
-  scale: { label: 'Nuôi / tăng ngân sách', icon: '🚀' },
-  keep: { label: 'Giữ', icon: '✅' },
-  watch: { label: 'Chưa đủ dữ liệu', icon: '⏳' },
-  unknown: { label: 'Chưa rõ hòa vốn', icon: '❔' },
+  kill: { label: 'Nên tắt', icon: <StopOutlined /> },
+  scale: { label: 'Nuôi / tăng ngân sách', icon: <RiseOutlined /> },
+  keep: { label: 'Giữ', icon: <CheckCircleOutlined /> },
+  watch: { label: 'Chưa đủ dữ liệu', icon: <ClockCircleOutlined /> },
+  unknown: { label: 'Chưa rõ hòa vốn', icon: <QuestionCircleOutlined /> },
 };
 const FILTERS = [['all', 'Tất cả'], ['kill', 'Nên tắt'], ['scale', 'Nuôi'], ['keep', 'Giữ'], ['warn', 'Có cảnh báo'], ['watch', 'Chưa đủ số']];
 export const FLAGS = { lowCtr: 'CTR thấp', highFrequency: 'Tần suất cao', highCpm: 'CPM cao', highCpl: 'Giá số cao' };
@@ -64,8 +65,8 @@ export function Settings({ initial, onSaved, onClose }) {
   return (
     <section className="card settings settings-panel">
       <div className="settings-head">
-        <h3>⚙ Cài đặt ngưỡng đánh giá</h3>
-        {onClose && <button onClick={onClose}>Đóng ✕</button>}
+        <h3><SettingOutlined /> Cài đặt ngưỡng đánh giá</h3>
+        {onClose && <button onClick={onClose}>Đóng <CloseOutlined /></button>}
       </div>
       <p className="hint">Đây chỉ là mức gợi ý ban đầu. Mỗi sản phẩm có biên lợi nhuận khác nhau nên bạn hãy chỉnh cho hợp với mình.</p>
       {FIELDS.map(([title, list]) => (
@@ -246,10 +247,10 @@ export default function Advisor() {
       {data && (
         <>
           <section className="tiles verdicts">
-            <button className={`card kill${verdict === 'kill' ? ' on' : ''}`} onClick={() => setVerdict('kill')}><span>⛔ Nên tắt</span><b>{s.kill}</b></button>
-            <button className={`card scale${verdict === 'scale' ? ' on' : ''}`} onClick={() => setVerdict('scale')}><span>🚀 Nên nuôi</span><b>{s.scale}</b></button>
-            <button className={`card keep${verdict === 'keep' ? ' on' : ''}`} onClick={() => setVerdict('keep')}><span>✅ Giữ</span><b>{s.keep}</b></button>
-            <button className={`card warn${verdict === 'warn' ? ' on' : ''}`} onClick={() => setVerdict('warn')}><span>⚠️ Có cảnh báo</span><b>{s.warn}</b></button>
+            <button className={`card kill${verdict === 'kill' ? ' on' : ''}`} onClick={() => setVerdict('kill')}><span><StopOutlined /> Nên tắt</span><b>{s.kill}</b></button>
+            <button className={`card scale${verdict === 'scale' ? ' on' : ''}`} onClick={() => setVerdict('scale')}><span><RiseOutlined /> Nên nuôi</span><b>{s.scale}</b></button>
+            <button className={`card keep${verdict === 'keep' ? ' on' : ''}`} onClick={() => setVerdict('keep')}><span><CheckCircleOutlined /> Giữ</span><b>{s.keep}</b></button>
+            <button className={`card warn${verdict === 'warn' ? ' on' : ''}`} onClick={() => setVerdict('warn')}><span><WarningOutlined /> Có cảnh báo</span><b>{s.warn}</b></button>
           </section>
 
           <div className="chips filter-chips">
@@ -260,7 +261,7 @@ export default function Advisor() {
 
           {sel.size > 0 && (
             <div className="chips filter-chips">
-              <button className="primary" onClick={bulkEdit}>✎ Sửa chi tiêu {sel.size} dòng đã chọn</button>
+              <button className="primary" onClick={bulkEdit}><EditOutlined /> Sửa chi tiêu {sel.size} dòng đã chọn</button>
               <button onClick={() => setSel(new Set())}>Bỏ chọn</button>
             </div>
           )}
@@ -292,7 +293,7 @@ export default function Advisor() {
                       <ul>{r.reasons.map((x) => <li key={x}>{x}</li>)}</ul>
                     </td>
                     <td data-label="Ngân sách" className="num budget">{r.budget ? <>{money(r.budget)}<small>{r.budgetType === 'lifetime' ? 'trọn đời' : '/ngày'}</small></> : '—'}</td>
-                    <td data-label="Chi tiêu" className="num">{money(r.spend)}<button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend(r)}>✎</button>{r.adjPct ? <small className="pc" title="% cộng thêm vào chi tiêu">{r.adjPct > 0 ? '+' : ''}{r.adjPct}%</small> : null}</td>
+                    <td data-label="Chi tiêu" className="num">{money(r.spend)}<button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend(r)}><EditOutlined /></button>{r.adjPct ? <small className="pc" title="% cộng thêm vào chi tiêu">{r.adjPct > 0 ? '+' : ''}{r.adjPct}%</small> : null}</td>
                     <td data-label="Lead" className="num">{money(r.leads)}</td>
                     <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
                     <td data-label="Lãi/lỗ" className={`num ${tone(r.profit)}`}>{signed(r.profit)}</td>

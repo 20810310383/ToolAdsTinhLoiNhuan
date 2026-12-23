@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ArrowRightOutlined, CheckOutlined, DeleteOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import { Drawer, Empty, Modal, Tag } from 'antd';
 import { api, day } from './api.js';
 
@@ -54,7 +55,7 @@ function DupList({ dups, from, to }) {
         <div className="minus"><b>{dups.dupCount}</b><span>Trùng</span></div>
         <i>=</i>
         <div className="plus"><b>{dups.unique}</b><span>Không trùng</span></div>
-        <i>→</i>
+        <i><ArrowRightOutlined /></i>
         <div className="now"><b>{dups.enabled ? dups.unique : dups.total}</b><span>Lead hiện tại {dups.enabled ? '(đã lọc)' : '(chưa lọc)'}</span></div>
       </div>
       <div className="dup-sum">
@@ -152,7 +153,7 @@ export default function Orders() {
       <section className="card">
         <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }} onClick={toggleApi}>
           <span>API nhận đơn hàng</span>
-          <button type="button" aria-expanded={apiOpen} onClick={(e) => { e.stopPropagation(); toggleApi(); }}>{apiOpen ? 'Thu gọn ▲' : 'Mở rộng ▼'}</button>
+          <button type="button" aria-expanded={apiOpen} onClick={(e) => { e.stopPropagation(); toggleApi(); }}>{apiOpen ? <>Thu gọn <UpOutlined /></> : <>Mở rộng <DownOutlined /></>}</button>
         </h3>
         {apiOpen && <p className="hint">Dán URL này vào web bán hàng của khách (gửi POST JSON mỗi khi đặt đơn thành công). Đơn đổ về đây và có thể dùng để tính lead theo ngày và ID nhóm quảng cáo.</p>}
         {apiOpen && info && (
@@ -198,7 +199,7 @@ export default function Orders() {
         {info && (
           <div className="ord-dedupe">
             <span className="ord-dedupe-label">Lọc đơn trùng</span>
-            <button type="button" className={info.dedupeOrders ? 'primary' : ''} onClick={() => setDedupe(!info.dedupeOrders)}>{info.dedupeOrders ? '✓ Đang bật' : 'Bật lọc trùng'}</button>
+            <button type="button" className={info.dedupeOrders ? 'primary' : ''} onClick={() => setDedupe(!info.dedupeOrders)}>{info.dedupeOrders ? <><CheckOutlined /> Đang bật</> : 'Bật lọc trùng'}</button>
             <button type="button" onClick={openDups}>Xem đơn trùng</button>
             <span className="hint">Cùng SĐT + cùng SKU đặt lại trong {info.dedupeDays || 2} ngày chỉ tính đơn sớm nhất; đơn không bị xóa, chỉ không được đếm lead.</span>
           </div>
@@ -224,7 +225,7 @@ export default function Orders() {
                   const cls = (NUM.has(n) ? 'ord-num ' : '') + (CUT.has(n) ? 'ord-cut ' : '') + (n === 'TỔNG THU (COD)' ? 'ord-total' : '') + (n === 'Họ tên' ? ' ord-strong' : '');
                   return <td key={n} className={cls.trim()} title={CUT.has(n) ? s : undefined}>{n === 'Thời gian' && o.dup && <span className="ord-dup-tag" title={`Trùng với đơn lúc ${fmtTime(o.dupOf)}${info?.dedupeOrders ? ' – không tính lead' : ' – lọc trùng đang tắt nên vẫn tính lead'}`}>Trùng</span>}{s || <i className="ord-empty">–</i>}</td>;
                 }))}
-                <td><button type="button" className="ord-del" onClick={() => remove(o)} title="Xóa đơn">✕</button></td>
+                <td><button type="button" className="ord-del" onClick={() => remove(o)} title="Xóa đơn"><DeleteOutlined /></button></td>
               </tr>
             ))}
             {!data.items.length && <tr><td colSpan={30} className="hint">Chưa có đơn nào.</td></tr>}

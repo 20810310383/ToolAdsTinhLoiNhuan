@@ -939,3 +939,11 @@ tbody tr:has(.off-tag) td.grp-adset { color: #7a8396; }
 .nogrp-note{color:#0b3d91;font-size:13px;margin:0 0 8px}
 .nogrp-item{background:#fff;border:1px solid #bae0ff;border-radius:8px;padding:10px 12px;margin-top:8px;font-size:13px;line-height:1.6;color:#0b3d91}
 .nogrp-why{color:#6b7280}
+
+/* Icon Ant Design */
+.app-ico { font-size: 18px; flex: none; }
+.logo .app-ico { font-size: 20px; }
+.ps-w .app-ico, .ps-ok .app-ico { font-size: 14px; }
+/* EnterOutlined quay trái, lật lại thành mũi tên dòng con */
+.sub-ico { transform: scaleX(-1); font-size: 11px; opacity: .55; }
+.tiles.verdicts .card .anticon { color: var(--c); font-size: 15px; }

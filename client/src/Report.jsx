@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CaretDownOutlined, CaretUpOutlined, DownOutlined, EditOutlined, InfoCircleOutlined, RightOutlined, SettingOutlined, SwapOutlined } from '@ant-design/icons';
 import { Drawer, Tooltip } from 'antd';
 import { api, copyText, day, loadOverride, money, saveOverride } from './api.js';
 import { FLAGS, Settings, VERDICTS } from './Advisor.jsx';
@@ -33,7 +34,7 @@ function NoGroup({ list }) {
   return (
     <small className="pc nogrp">
       {list.length} lead không thuộc nhóm nào{' '}
-      <span className="nogrp-i" role="button" tabIndex={0} onClick={() => setOpen(true)} onKeyDown={(e) => e.key === 'Enter' && setOpen(true)}>ⓘ</span>
+      <span className="nogrp-i" role="button" tabIndex={0} onClick={() => setOpen(true)} onKeyDown={(e) => e.key === 'Enter' && setOpen(true)}><InfoCircleOutlined /></span>
       <Drawer title={`${list.length} đơn không thuộc nhóm quảng cáo nào`} open={open} onClose={() => setOpen(false)} size="default" styles={{ header: { background: '#e6f4ff' }, body: { background: '#f5faff' } }}>
         <p className="nogrp-note">Các đơn này vẫn được tính vào số lead, nhưng không có ID nhóm quảng cáo nên không nằm ở nhóm nào trong bảng.</p>
         {list.map((o, i) => (
@@ -353,12 +354,12 @@ export default function Report({ me, reload, goTo }) {
         {show.adset && <td className={`name ${child ? 'grp-adset' : ''}`} data-label="Nhóm QC">{r.adset ? <Clamp text={r.adset} /> : <em>chưa rõ</em>}{r.adsetStatus && (r.adsetStatus === 'ACTIVE' ? <span className="on-tag" title="Trạng thái: ACTIVE">Bật</span> : <span className="off-tag" title={`Trạng thái: ${r.adsetStatus}`}>Tắt</span>)}{multiProd && r.product && <span className="grp-sp sm">{r.product}</span>}{r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</small>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
         {prodCol && <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>}
         {advCell(r)}
-        <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && <button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend([r])}>✎</button>}{r.account && <small className="pc" title="% cộng thêm vào chi tiêu">{sadj[ek(r)] ? adjText(1 + sadj[ek(r)] / 100) : '0%'}</small>}</td>
+        <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && <button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend([r])}><EditOutlined /></button>}{r.account && <small className="pc" title="% cộng thêm vào chi tiêu">{sadj[ek(r)] ? adjText(1 + sadj[ek(r)] / 100) : '0%'}</small>}</td>
         <td data-label="Số lead" className="num">{money(r.leads)}</td>
         <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
-        <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}>✎</button>}</td>
+        <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}><EditOutlined /></button>}</td>
         <td data-label="Lãi/lead" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>
-        <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}<button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}>✎</button><small className="pc" title="Chỉ lấy % này của tổng lợi nhuận (cả lãi lẫn lỗ)">{Math.round(r.profitPct * 100) / 100 + '%'}</small></td>
+        <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}<button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}><EditOutlined /></button><small className="pc" title="Chỉ lấy % này của tổng lợi nhuận (cả lãi lẫn lỗ)">{Math.round(r.profitPct * 100) / 100 + '%'}</small></td>
         {metricCells(r)}
         <td data-label="Cập nhật lúc">{stamp(syncByName[r.account])}</td>
       </tr>
@@ -367,7 +368,7 @@ export default function Report({ me, reload, goTo }) {
   const Th = ({ k, text, num, children }) => (
     <th className={`sortable ${k === 'leads' ? 'col-lead' : ''} ${num ? 'num' : ''} ${sort.key === k ? 'sorted' : ''}`} aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button type="button" onClick={() => sortBy(k, text)} title="Bấm để sắp xếp">
-        {children}<i className="arrow">{sort.key === k ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}</i>
+        {children}<i className="arrow">{sort.key === k ? (sort.dir === 'asc' ? <CaretUpOutlined /> : <CaretDownOutlined />) : <SwapOutlined rotate={90} />}</i>
       </button>
     </th>
   );
@@ -427,7 +428,7 @@ export default function Report({ me, reload, goTo }) {
           </details>
         </div>
         <div className="actions">
-          <button className={showSettings ? 'active' : ''} title="Chỉnh ngưỡng để cột Đề xuất đánh giá" onClick={() => setShowSettings((v) => !v)}>⚙ Cài đặt ngưỡng</button>
+          <button className={showSettings ? 'active' : ''} title="Chỉnh ngưỡng để cột Đề xuất đánh giá" onClick={() => setShowSettings((v) => !v)}><SettingOutlined /> Cài đặt ngưỡng</button>
           <button className="primary" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Đang lấy…' : 'Lấy số mới'}</button>
           {me.sheet && (
             <>
@@ -512,7 +513,7 @@ export default function Report({ me, reload, goTo }) {
                       <td className="pick" data-label="Chọn"><input type="checkbox" aria-label="Chọn cả chiến dịch" checked={allOn} ref={(el) => { if (el) el.indeterminate = someOn && !allOn; }} onChange={() => toggleMany(rs)} /></td>
                       {dateCol && <td data-label="Ngày"><span className="grp-date">{viDate(r0.date)}</span></td>}
                       <td className="name grp-camp">
-                        <button type="button" className="grp-fold" aria-expanded={open} title={open ? 'Thu gọn các nhóm' : 'Mở các nhóm'} onClick={() => toggleFold(gk)}>{open ? '▾' : '▸'}</button>
+                        <button type="button" className="grp-fold" aria-expanded={open} title={open ? 'Thu gọn các nhóm' : 'Mở các nhóm'} onClick={() => toggleFold(gk)}>{open ? <DownOutlined /> : <RightOutlined />}</button>
                         <div className="grp-camp-body">{campCell}</div>
                       </td>
                       <td className="name grp-sum">
@@ -521,12 +522,12 @@ export default function Report({ me, reload, goTo }) {
                         {a.daily > 0 && <small className="grp-meta">Tổng ngân sách: {money(a.daily)}/ngày</small>}
                       </td>
                       <td data-label="Đề xuất" />
-                      <td data-label="Chi tiêu" className="num"><b>{money(a.spend)}</b><button className="edit-be" title="Sửa % chi tiêu cho cả chiến dịch này" onClick={() => editSpend(rs)}>✎</button></td>
+                      <td data-label="Chi tiêu" className="num"><b>{money(a.spend)}</b><button className="edit-be" title="Sửa % chi tiêu cho cả chiến dịch này" onClick={() => editSpend(rs)}><EditOutlined /></button></td>
                       <td data-label="Số lead" className="num"><b>{money(a.leads)}</b></td>
                       <td data-label="Giá số" className="num"><b>{money(a.costPerLead)}</b></td>
-                      <td data-label="Hòa vốn" className="num">{a.bes.length === 1 ? money(a.bes[0]) : a.bes.length ? <small className="pc">nhiều mức</small> : '—'}{a.products.length > 0 && <button className="edit-be" title={`Sửa giá hòa vốn của ${a.products.join(', ')}`} onClick={() => editBreakeven(a.products)}>✎</button>}</td>
+                      <td data-label="Hòa vốn" className="num">{a.bes.length === 1 ? money(a.bes[0]) : a.bes.length ? <small className="pc">nhiều mức</small> : '—'}{a.products.length > 0 && <button className="edit-be" title={`Sửa giá hòa vốn của ${a.products.join(', ')}`} onClick={() => editBreakeven(a.products)}><EditOutlined /></button>}</td>
                       <td data-label="Lãi/lead" className={`num ${tone(a.profitPerLead)}`}><b>{signed(a.profitPerLead)}</b></td>
-                      <td data-label="Tổng lợi nhuận" className={`num ${tone(a.profit)}`}><b>{signed(a.profit)}</b>{a.profit !== null && !a.complete && ' *'}<button className="edit-be" title="Sửa % lợi nhuận cho cả chiến dịch này" onClick={() => editProfitPct(rs)}>✎</button></td>
+                      <td data-label="Tổng lợi nhuận" className={`num ${tone(a.profit)}`}><b>{signed(a.profit)}</b>{a.profit !== null && !a.complete && ' *'}<button className="edit-be" title="Sửa % lợi nhuận cho cả chiến dịch này" onClick={() => editProfitPct(rs)}><EditOutlined /></button></td>
                       {metricCells(a)}
                       <td data-label="Cập nhật lúc">{stamp(syncByName[r0.account])}</td>
                     </tr>,
@@ -565,8 +566,8 @@ export default function Report({ me, reload, goTo }) {
                   <tr>
                     <td className="name" colSpan={1 + dateCol + show.campaign + show.adset + prodCol + 1}>TỔNG</td>
                     <td data-label="Chi tiêu" className="num">{money(t.spend)}</td>
-                    <td data-label="Số lead" className="num">{money(t.adsLeads ?? t.leads)}</td>
-                    <td data-label="Giá số" className="num">{money((t.adsLeads ?? t.leads) ? t.spend / (t.adsLeads ?? t.leads) : null)}</td>
+                    <td data-label="Số lead" className="num">{money(agg(sorted).leads)}</td>
+                    <td data-label="Giá số" className="num">{money(agg(sorted).costPerLead)}</td>
                     <td />
                     <td data-label="Lãi/lead" className={`num ${tone(t.profitPerLead)}`}>{signed(t.profitPerLead)}</td>
                     <td data-label="Tổng lợi nhuận" className={`num ${tone(t.profit)}`}>{signed(t.profit)}</td>

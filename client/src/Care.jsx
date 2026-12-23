@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { EnterOutlined } from '@ant-design/icons';
 import { api, day, money } from './api.js';
 
 const viDate = (d) => d.split('-').reverse().join('/');
@@ -105,7 +106,7 @@ export default function Care({ me }) {
                   const abad = a.leads === 0 || (r.breakeven !== null && a.costPerLead > r.breakeven);
                   return (
                     <tr key={a.id} className={`adset-row ${abad ? 'row-bad' : 'row-ok'}`}>
-                      <td colSpan="5" data-label="Nhóm QC" title={`ID ${a.id}`}>↳ {a.name} <span className="muted">· {a.campaignName}</span></td>
+                      <td colSpan="5" data-label="Nhóm QC" title={`ID ${a.id}`}><EnterOutlined className="sub-ico" /> {a.name} <span className="muted">· {a.campaignName}</span></td>
                       <td data-label="Chi tiêu" className="num">{money(a.spend)}</td>
                       <td data-label="Số lead" className="num">{money(a.leads)}</td>
                       <td data-label="Giá số" className="num">{a.costPerLead === null ? <span className="pill none">chưa có lead</span> : <span className={`pill ${abad ? 'bad' : 'good'}`}>{money(a.costPerLead)}</span>}</td>

@@ -118,10 +118,19 @@ router.delete('/me/google-token', async (req, res) => {
   res.json({ ok: true });
 });
 
+// Chỉ báo nhập lại khi token Meta hỏng thật: 'key' = máy chủ này không giải mã được (JWT_SECRET khác lúc lưu), 'expired' = Meta báo mã 190.
+async function metaTokenError(user) {
+  if (user.metaToken) {
+    try { decrypt(user.metaToken, config.jwtSecret); } catch { return 'key'; }
+  }
+  const expired = await AdAccount.exists({ owner: user._id, platform: { $ne: 'google' }, lastError: /^Meta lỗi 190\b/ });
+  return expired ? 'expired' : '';
+}
+
 router.get('/me', async (req, res) => {
-  const bad = await AdAccount.exists({ owner: req.user._id, lastError: /\b190\b|token|kết nối lại|invalid_grant/i });
+  const tokenError = await metaTokenError(req.user);
   const viewing = req.actor ? { id: String(req.user._id), name: req.user.name || req.user.username } : null;
-  res.json({ ...publicUser(req.user), role: (req.actor ?? req.user).role, viewing, sheet: sheetEnabled(req.user), token: req.user.role === 'admin' && Boolean(config.metaToken), tokenError: Boolean(bad) });
+  res.json({ ...publicUser(req.user), role: (req.actor ?? req.user).role, viewing, sheet: sheetEnabled(req.user), token: req.user.role === 'admin' && Boolean(config.metaToken), tokenError });
 });
 
 // Token chỉ ghi vào, không bao giờ trả ra ngoài. Gửi chuỗi rỗng để xóa.

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { DownOutlined } from '@ant-design/icons';
 import { api, getViewAs, setViewAs } from './api.js';
 import Accounts from './Accounts.jsx';
 import Care from './Care.jsx';
@@ -77,7 +78,7 @@ export default function App() {
   // Lần đầu vào: chưa nhập đủ key thì mở "Cài đặt", đủ rồi thì mở "Báo cáo"
   const load = () => api('/me').then((m) => {
     setMe(m);
-    setTab((t) => { const k = t ?? (m.sheet && (m.hasToken || m.token) ? 'report' : 'setup'); try { localStorage.setItem('adsTab', k); } catch {} return k; });
+    setTab((t) => { const k = t ?? (m.hasToken || m.token ? 'report' : 'setup'); try { localStorage.setItem('adsTab', k); } catch {} return k; });
   }, () => setMe(null));
   const [users, setUsers] = useState([]);
   const signOut = () => { setViewAs(''); try { localStorage.removeItem("adsTab"); } catch {} setTab(null); setMe(null); };
@@ -128,7 +129,7 @@ export default function App() {
             <nav>
               {tabs.filter((t) => !['pricesheet', 'care', 'trend'].includes(t[0])).map(([key, label]) => key === 'trend' ? (
                 <div key="price" className="nav-group">
-                  <button type="button" title="Giá số" className={current === 'trend' || current === 'pricesheet' ? 'active' : ''} aria-haspopup="true" aria-expanded={sub} onClick={() => setSub(!sub)}><Icon name="trend" /><span className="tl">Giá số</span><span className="caret">▾</span></button>
+                  <button type="button" title="Giá số" className={current === 'trend' || current === 'pricesheet' ? 'active' : ''} aria-haspopup="true" aria-expanded={sub} onClick={() => setSub(!sub)}><Icon name="trend" /><span className="tl">Giá số</span><span className="caret"><DownOutlined /></span></button>
                   {sub && (
                     <div className="nav-drop">
                       <button type="button" className={current === 'trend' ? 'on' : ''} onClick={() => open('trend')}>Giá số</button>

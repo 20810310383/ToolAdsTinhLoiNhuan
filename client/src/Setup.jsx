@@ -1,4 +1,5 @@
 import MoneyInput from './MoneyInput.jsx';
+import { CheckOutlined } from '@ant-design/icons';
 import { useEffect, useState } from 'react';
 import { api, day, money } from './api.js';
 import { submitForm, useList } from './useList.js';
@@ -36,7 +37,7 @@ function Block({ n, title, done, bad, summary, open, onToggle, hidden, children 
   return (
     <section className={`card setup-step${done ? ' done' : ''}${bad ? ' bad' : ''}`}>
       <button type="button" className="setup-head" aria-expanded={open} onClick={onToggle}>
-        <span className="setup-num">{bad ? '!' : done ? '✓' : n}</span>
+        <span className="setup-num">{bad ? '!' : done ? <CheckOutlined /> : n}</span>
         <b>{title}</b>
         <span className="hint">{summary}</span>
       </button>
@@ -206,8 +207,8 @@ export default function Setup({ me, reload, goTo }) {
     <div className="setup">
       <p className="hint">Làm 5 bước, chỉ cần một lần. Sau đó số tự cập nhật vào Google Sheet của bạn. Bấm vào tên bước để mở lại khi cần sửa.</p>
 
-      <Block {...step(0)} title="Dán token Meta" summary={me.tokenError ? 'Token hết hạn hoặc sai' : hasToken ? 'Đã có token' : 'Chìa khóa để đọc số quảng cáo'}>
-        {me.tokenError && <p className="notice error">Token Meta đã hết hạn hoặc sai nên không lấy được số. Dán token mới vào ô bên dưới, web sẽ tự lấy số lại.</p>}
+      <Block {...step(0)} title="Dán token Meta" summary={me.tokenError ? (me.tokenError === 'key' ? 'Không giải mã được token đã lưu' : 'Token hết hạn hoặc sai') : hasToken ? 'Đã có token' : 'Chìa khóa để đọc số quảng cáo'}>
+        {me.tokenError && <p className="notice error">{me.tokenError === 'key' ? 'Token vẫn còn trong database nhưng máy chủ này không giải mã được, vì JWT_SECRET trong file .env khác với lúc lưu token. Đặt lại JWT_SECRET giống máy đã lưu token rồi khởi động lại server là dùng tiếp được. Nếu dán token mới ở đây, máy kia dùng chung database sẽ không đọc được.' : 'Meta báo token đã hết hạn hoặc bị thu hồi (mã lỗi 190). Dán token mới vào ô bên dưới, web sẽ tự lấy số lại.'}</p>}
         <p>Cần token có quyền <code>ads_read</code> (chỉ đọc). <button type="button" className="link" onClick={() => goTo('guide')}>Chưa biết lấy token ở đâu?</button></p>
         <form className="setup-row" onSubmit={saveToken}>
           <input name="token" type="password" placeholder={me.hasToken ? 'Dán token mới để thay' : 'Dán token vào đây'} autoComplete="off" required />

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CheckCircleOutlined, WarningOutlined } from '@ant-design/icons';
 import { api, copyText, day, money } from './api.js';
 
 const STATUS = {
-  ok: ['good', '✅ Trong hòa vốn'],
-  over: ['bad', '⚠️ Vượt hòa vốn'],
+  ok: ['good', <><CheckCircleOutlined /> Trong hòa vốn</>],
+  over: ['bad', <><WarningOutlined /> Vượt hòa vốn</>],
   unknown: ['', 'Chưa đặt hòa vốn'],
   empty: ['', 'Chưa có số'],
 };
