@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, DownOutlined, EditOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined } from '@ant-design/icons';
-import { Drawer, Tooltip } from 'antd';
+import { Button, Checkbox, Drawer, Popover, Tooltip } from 'antd';
 import { api, copyText, day, loadOverride, money, saveOverride } from './api.js';
 import { FLAGS, Settings, VERDICTS } from './Advisor.jsx';
 
@@ -8,6 +8,15 @@ const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], [
 
 // Thẻ đề xuất phía trên bảng: bấm để lọc, bấm lại để bỏ lọc. "Có cảnh báo" độc lập với đề xuất nên có thể trùng dòng với thẻ khác.
 const VCARDS = [['kill', 'Nên tắt', <StopOutlined key="i" />], ['scale', 'Nên nuôi', <RiseOutlined key="i" />], ['keep', 'Giữ', <CheckCircleOutlined key="i" />], ['warn', 'Có cảnh báo', <WarningOutlined key="i" />]];
+// Các cột có thể ẩn/hiện bằng nút "Cột hiển thị" (chiến dịch, nhóm quảng cáo, ngày luôn hiện). Lưu trên trình duyệt.
+const COLS = [['product', 'Mã SP'], ['verdict', 'Đề xuất'], ['spend', 'Chi tiêu'], ['leads', 'Số lead'], ['costPerLead', 'Giá số'], ['breakeven', 'Hòa vốn'], ['profitPerLead', 'Lãi/lead'], ['profit', 'Tổng lợi nhuận'], ['impressions', 'Lượt hiển thị'], ['clicks', 'Lượt click vào liên kết'], ['cpm', 'CPM'], ['cpc', 'CPC'], ['ctr', 'CTR'], ['frequency', 'Tần suất']];
+const HIDDEN_KEY = 'reportHiddenCols';
+const loadHidden = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(HIDDEN_KEY));
+    return Array.isArray(v) ? v.filter((k) => COLS.some(([c]) => c === k)) : [];
+  } catch { return []; }
+};
 const isVerdict = (r, v) => (v === 'warn' ? r.flags?.length > 0 : r.verdict === v);
 
 const tone = (n) => (n === null ? '' : n >= 0 ? 'gain' : 'loss');
@@ -108,6 +117,13 @@ export default function Report({ me, reload, goTo }) {
   const sortBy = (key, text) => {
     setPage(1);
     setSort((s) => (s.key !== key ? { key, dir: text ? 'asc' : 'desc' } : s.dir === (text ? 'asc' : 'desc') ? { key, dir: text ? 'desc' : 'asc' } : { key: '', dir: 'desc' }));
+  };
+  const [hidden, setHidden] = useState(loadHidden);
+  const on = (key) => !hidden.includes(key);
+  const saveHidden = (next) => {
+    setHidden(next);
+    try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(next)); } catch { /* trình duyệt chặn lưu: vẫn áp dụng cho lần xem này */ }
+    if (next.includes(sort.key)) setSort({ key: '', dir: 'desc' }); // ẩn cột đang sắp xếp thì về thứ tự mặc định
   };
   const [verdict, setVerdict] = useState('');
   const pickVerdict = (v) => { setPage(1); setPicked(new Set()); setVerdict((old) => (old === v ? '' : v)); };
@@ -214,11 +230,14 @@ export default function Report({ me, reload, goTo }) {
   // Xem theo nhóm QC: các dòng cùng ngày + cùng chiến dịch gộp thành 1 dòng cha, nhóm QC nằm bên dưới.
   const nested = !!show.adset;
   // Khi gộp theo chiến dịch, mã SP nằm luôn trong ô chiến dịch thay vì cột riêng.
-  const prodCol = !!show.product && !(nested && show.campaign);
+  const prodAvail = !!show.product && !(nested && show.campaign);
+  const prodCol = prodAvail && on('product');
   // Ngày không còn là cột riêng: hiện thành thanh tiêu đề phía trên mỗi nhóm ngày.
   const dateBar = nested && show.date;
   const dateCol = show.date && !dateBar;
-  const nCols = 1 + dateCol + show.campaign + show.adset + prodCol + 1 + 6 + 4;
+  const leadCols = 1 + dateCol + show.campaign + show.adset + prodCol + on('verdict'); // các cột trước phần số liệu
+  const colOptions = COLS.filter(([k]) => k !== 'product' || prodAvail);
+  const nCols = leadCols + COLS.filter(([k]) => k !== 'product' && k !== 'verdict' && on(k)).length;
   const blocks = useMemo(() => {
     if (!nested) return sorted.map((r) => [r]);
     const m = new Map();
@@ -273,7 +292,7 @@ export default function Report({ me, reload, goTo }) {
   const cols = [
     show.date && ['Ngày', (r) => viDate(r.date)], show.campaign && ['Chiến dịch', (r) => r.campaign], show.campaign && ['Tk fb ads', (r) => r.account], show.adset && ['Nhóm quảng cáo', (r) => r.adset], show.adset && ['Ngân sách nhóm', (r) => r.adsetBudget || ''], show.adset && ['ID nhóm', (r) => r.adsetId || ''], show.campaign && ['ID chiến dịch', (r) => r.campaignId || ''], ['Đề xuất', (r) => (r.verdict ? VERDICTS[r.verdict].label + (r.reasons?.length ? ': ' + r.reasons.join('; ') : '') : '')],
     show.product && ['Mã SP', (r) => r.product || ''], ['Chi tiêu', (r) => r.spend], ['Số lead', (r) => r.leads], ['Giá số', (r) => r.costPerLead],
-    ['Hòa vốn', (r) => r.breakeven], ['Lãi/lead', (r) => r.profitPerLead], ['Tổng lợi nhuận', (r) => r.profit], ['CPM', (r) => r.cpm ?? ''], ['CPC', (r) => r.cpc ?? ''], ['CTR (%)', (r) => (r.ctr == null ? '' : r.ctr.toFixed(2))], ['Tần suất', (r) => (r.frequency ? r.frequency.toFixed(2) : '')],
+    ['Hòa vốn', (r) => r.breakeven], ['Lãi/lead', (r) => r.profitPerLead], ['Tổng lợi nhuận', (r) => r.profit], ['Lượt hiển thị', (r) => r.impressions ?? ''], ['Lượt click vào liên kết', (r) => r.clicks ?? ''], ['CPM', (r) => r.cpm ?? ''], ['CPC', (r) => r.cpc ?? ''], ['CTR (%)', (r) => (r.ctr == null ? '' : r.ctr.toFixed(2))], ['Tần suất', (r) => (r.frequency ? r.frequency.toFixed(2) : '')],
   ].filter(Boolean);
   async function editBreakeven(codes) {
     codes = [...new Set(codes.filter(Boolean))];
@@ -343,10 +362,12 @@ export default function Report({ me, reload, goTo }) {
   ) : <td data-label="Đề xuất" />);
   const metricCells = (r) => (
     <>
-      <td data-label="CPM" className="num">{r.cpm ? money(r.cpm) : '—'}</td>
-      <td data-label="CPC" className="num">{r.cpc ? money(r.cpc) : '—'}</td>
-      <td data-label="CTR" className="num">{pctTxt(r.ctr)}</td>
-      <td data-label="Tần suất" className="num">{decTxt(r.frequency)}</td>
+      {on('impressions') && <td data-label="Lượt hiển thị" className="num">{money(r.impressions)}</td>}
+      {on('clicks') && <td data-label="Lượt click vào liên kết" className="num">{money(r.clicks)}</td>}
+      {on('cpm') && <td data-label="CPM" className="num">{r.cpm ? money(r.cpm) : '—'}</td>}
+      {on('cpc') && <td data-label="CPC" className="num">{r.cpc ? money(r.cpc) : '—'}</td>}
+      {on('ctr') && <td data-label="CTR" className="num">{pctTxt(r.ctr)}</td>}
+      {on('frequency') && <td data-label="Tần suất" className="num">{decTxt(r.frequency)}</td>}
     </>
   );
   // Một dòng số liệu: 'solo' = dòng thường, 'child' = nhóm QC nằm dưới dòng chiến dịch.
@@ -363,17 +384,29 @@ export default function Report({ me, reload, goTo }) {
           </>}
         {show.adset && <td className={`name ${child ? 'grp-adset' : ''}`} data-label="Nhóm QC">{r.adset ? <Clamp text={r.adset} /> : <em>chưa rõ</em>}{r.adsetStatus && (r.adsetStatus === 'ACTIVE' ? <span className="on-tag" title="Trạng thái: ACTIVE">Bật</span> : <span className="off-tag" title={`Trạng thái: ${r.adsetStatus}`}>Tắt</span>)}{multiProd && r.product && <span className="grp-sp sm">{r.product}</span>}{r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</small>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
         {prodCol && <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>}
-        {advCell(r)}
-        <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && <button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend([r])}><EditOutlined /></button>}{r.account && <small className="pc" title="% cộng thêm vào chi tiêu">{sadj[ek(r)] ? adjText(1 + sadj[ek(r)] / 100) : '0%'}</small>}</td>
-        <td data-label="Số lead" className="num">{money(r.leads)}</td>
-        <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>
-        <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}><EditOutlined /></button>}</td>
-        <td data-label="Lãi/lead" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>
-        <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}<button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}><EditOutlined /></button><small className="pc" title="Chỉ lấy % này của tổng lợi nhuận (cả lãi lẫn lỗ)">{Math.round(r.profitPct * 100) / 100 + '%'}</small></td>
+        {on('verdict') && advCell(r)}
+        {on('spend') && <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && <button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend([r])}><EditOutlined /></button>}{r.account && <small className="pc" title="% cộng thêm vào chi tiêu">{sadj[ek(r)] ? adjText(1 + sadj[ek(r)] / 100) : '0%'}</small>}</td>}
+        {on('leads') && <td data-label="Số lead" className="num">{money(r.leads)}</td>}
+        {on('costPerLead') && <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>}
+        {on('breakeven') && <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}><EditOutlined /></button>}</td>}
+        {on('profitPerLead') && <td data-label="Lãi/lead" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>}
+        {on('profit') && <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}<button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}><EditOutlined /></button><small className="pc" title="Chỉ lấy % này của tổng lợi nhuận (cả lãi lẫn lỗ)">{Math.round(r.profitPct * 100) / 100 + '%'}</small></td>}
         {metricCells(r)}
       </tr>
     );
   };
+  const colButton = (
+    <Popover trigger="click" placement="bottomRight" title="Cột hiển thị" content={(
+      <div className="col-pick">
+        {colOptions.map(([k, label]) => (
+          <Checkbox key={k} checked={on(k)} onChange={(e) => saveHidden(e.target.checked ? hidden.filter((x) => x !== k) : [...hidden, k])}>{label}</Checkbox>
+        ))}
+        <Button size="small" disabled={!hidden.length} onClick={() => saveHidden([])}>Hiện tất cả</Button>
+      </div>
+    )}>
+      <button type="button" className="col-btn" aria-label="Chọn cột hiển thị" title="Chọn cột hiển thị"><SettingOutlined /></button>
+    </Popover>
+  );
   const Th = ({ k, text, num, children }) => (
     <th className={`sortable ${k === 'leads' ? 'col-lead' : ''} ${num ? 'num' : ''} ${sort.key === k ? 'sorted' : ''}`} aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button type="button" onClick={() => sortBy(k, text)} title="Bấm để sắp xếp">
@@ -504,10 +537,11 @@ export default function Report({ me, reload, goTo }) {
                   {show.campaign && <Th k="campaign" text>Chiến dịch</Th>}
                   {show.adset && <Th k="adset" text>Nhóm quảng cáo</Th>}
                   {prodCol && <Th k="product" text>Mã SP</Th>}
-                  <Th k="verdict" text>Đề xuất</Th>
-                  <Th k="spend" num>Chi tiêu</Th><Th k="leads" num>Số lead</Th><Th k="costPerLead" num>Giá số</Th>
-                  <Th k="breakeven" num>Hòa vốn</Th><Th k="profitPerLead" num>Lãi/lead</Th><Th k="profit" num>Tổng lợi nhuận</Th>
-                  <Th k="cpm" num>CPM</Th><Th k="cpc" num>CPC</Th><Th k="ctr" num>CTR</Th><Th k="frequency" num>Tần suất</Th>
+                  {on('verdict') && <Th k="verdict" text>Đề xuất</Th>}
+                  {on('spend') && <Th k="spend" num>Chi tiêu</Th>}{on('leads') && <Th k="leads" num>Số lead</Th>}{on('costPerLead') && <Th k="costPerLead" num>Giá số</Th>}
+                  {on('breakeven') && <Th k="breakeven" num>Hòa vốn</Th>}{on('profitPerLead') && <Th k="profitPerLead" num>Lãi/lead</Th>}{on('profit') && <Th k="profit" num>Tổng lợi nhuận</Th>}
+                  {on('impressions') && <Th k="impressions" num>Lượt hiển thị</Th>}{on('clicks') && <Th k="clicks" num>Lượt click vào liên kết</Th>}
+                  {on('cpm') && <Th k="cpm" num>CPM</Th>}{on('cpc') && <Th k="cpc" num>CPC</Th>}{on('ctr') && <Th k="ctr" num>CTR</Th>}{on('frequency') && <Th k="frequency" num>Tần suất</Th>}
                 </tr>
               </thead>
             );
@@ -517,7 +551,7 @@ export default function Report({ me, reload, goTo }) {
                   const body = (() => {
                   const prods = [...new Set(rs.map((r) => r.product).filter(Boolean))];
                   const campCell = (
-                    <><Clamp text={r0.campaign} />{show.product && !prodCol && (prods.length ? prods.map((p) => <span key={p} className="grp-sp">{p}</span>) : <span className="grp-sp none">chưa rõ mã SP</span>)}{r0.account && <small className="ids">{platOf(r0.account)} · TK: {r0.account}</small>}{r0.campaignId && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r0.campaignId, 'ID chiến dịch')}>ID: {r0.campaignId}</small>}</>
+                    <><Clamp text={r0.campaign} />{show.product && !prodAvail && (prods.length ? prods.map((p) => <span key={p} className="grp-sp">{p}</span>) : <span className="grp-sp none">chưa rõ mã SP</span>)}{r0.account && <small className="ids">{platOf(r0.account)} · TK: {r0.account}</small>}{r0.campaignId && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r0.campaignId, 'ID chiến dịch')}>ID: {r0.campaignId}</small>}</>
                   );
                   if (solo) return renderRow(r0, 'solo', campCell);
                   const gk = `${show.date ? r0.date : ''}|${r0.campaignId || r0.campaign}|${r0.account}`;
@@ -538,13 +572,13 @@ export default function Report({ me, reload, goTo }) {
                         <small className="grp-meta">{a.active < rs.length ? `${a.active} đang chạy · ${rs.length - a.active} tắt` : 'Tất cả đang chạy'}</small>
                         {a.daily > 0 && <small className="grp-meta">Tổng ngân sách: {money(a.daily)}/ngày</small>}
                       </td>
-                      <td data-label="Đề xuất" />
-                      <td data-label="Chi tiêu" className="num"><b>{money(a.spend)}</b><button className="edit-be" title="Sửa % chi tiêu cho cả chiến dịch này" onClick={() => editSpend(rs)}><EditOutlined /></button></td>
-                      <td data-label="Số lead" className="num"><b>{money(a.leads)}</b></td>
-                      <td data-label="Giá số" className="num"><b>{money(a.costPerLead)}</b></td>
-                      <td data-label="Hòa vốn" className="num">{a.bes.length === 1 ? money(a.bes[0]) : a.bes.length ? <small className="pc">nhiều mức</small> : '—'}{a.products.length > 0 && <button className="edit-be" title={`Sửa giá hòa vốn của ${a.products.join(', ')}`} onClick={() => editBreakeven(a.products)}><EditOutlined /></button>}</td>
-                      <td data-label="Lãi/lead" className={`num ${tone(a.profitPerLead)}`}><b>{signed(a.profitPerLead)}</b></td>
-                      <td data-label="Tổng lợi nhuận" className={`num ${tone(a.profit)}`}><b>{signed(a.profit)}</b>{a.profit !== null && !a.complete && ' *'}<button className="edit-be" title="Sửa % lợi nhuận cho cả chiến dịch này" onClick={() => editProfitPct(rs)}><EditOutlined /></button></td>
+                      {on('verdict') && <td data-label="Đề xuất" />}
+                      {on('spend') && <td data-label="Chi tiêu" className="num"><b>{money(a.spend)}</b><button className="edit-be" title="Sửa % chi tiêu cho cả chiến dịch này" onClick={() => editSpend(rs)}><EditOutlined /></button></td>}
+                      {on('leads') && <td data-label="Số lead" className="num"><b>{money(a.leads)}</b></td>}
+                      {on('costPerLead') && <td data-label="Giá số" className="num"><b>{money(a.costPerLead)}</b></td>}
+                      {on('breakeven') && <td data-label="Hòa vốn" className="num">{a.bes.length === 1 ? money(a.bes[0]) : a.bes.length ? <small className="pc">nhiều mức</small> : '—'}{a.products.length > 0 && <button className="edit-be" title={`Sửa giá hòa vốn của ${a.products.join(', ')}`} onClick={() => editBreakeven(a.products)}><EditOutlined /></button>}</td>}
+                      {on('profitPerLead') && <td data-label="Lãi/lead" className={`num ${tone(a.profitPerLead)}`}><b>{signed(a.profitPerLead)}</b></td>}
+                      {on('profit') && <td data-label="Tổng lợi nhuận" className={`num ${tone(a.profit)}`}><b>{signed(a.profit)}</b>{a.profit !== null && !a.complete && ' *'}<button className="edit-be" title="Sửa % lợi nhuận cho cả chiến dịch này" onClick={() => editProfitPct(rs)}><EditOutlined /></button></td>}
                       {metricCells(a)}
                     </tr>,
                     ...(open ? rs.map((r, i) => renderRow(r, i === rs.length - 1 ? 'child last' : 'child', null, show.product && prods.length > 1)) : []),
@@ -568,8 +602,10 @@ export default function Report({ me, reload, goTo }) {
                         <span>Lead <b>{money(d.leads)}</b></span>
                         <span>Lợi nhuận <b className={tone(d.profit)}>{signed(d.profit)}</b></span>
                       </span>
+                      {colButton}
                     </div>
                   )}
+                  {!dateBar && di === 0 && <div className="col-bar">{colButton}</div>}
           <section className="card table stack">
             <table>
               {head}
@@ -581,13 +617,13 @@ export default function Report({ me, reload, goTo }) {
               {last && sorted.length > 0 && (
                 <tfoot>
                   <tr>
-                    <td className="name" colSpan={1 + dateCol + show.campaign + show.adset + prodCol + 1}>TỔNG{verdict && ` (${vLabel})`}</td>
-                    <td data-label="Chi tiêu" className="num">{money(foot.spend)}</td>
-                    <td data-label="Số lead" className="num">{money(agg(sorted).leads)}</td>
-                    <td data-label="Giá số" className="num">{money(agg(sorted).costPerLead)}</td>
-                    <td />
-                    <td data-label="Lãi/lead" className={`num ${tone(foot.profitPerLead)}`}>{signed(foot.profitPerLead)}</td>
-                    <td data-label="Tổng lợi nhuận" className={`num ${tone(foot.profit)}`}>{signed(foot.profit)}</td>
+                    <td className="name" colSpan={leadCols}>TỔNG{verdict && ` (${vLabel})`}</td>
+                    {on('spend') && <td data-label="Chi tiêu" className="num">{money(foot.spend)}</td>}
+                    {on('leads') && <td data-label="Số lead" className="num">{money(agg(sorted).leads)}</td>}
+                    {on('costPerLead') && <td data-label="Giá số" className="num">{money(agg(sorted).costPerLead)}</td>}
+                    {on('breakeven') && <td />}
+                    {on('profitPerLead') && <td data-label="Lãi/lead" className={`num ${tone(foot.profitPerLead)}`}>{signed(foot.profitPerLead)}</td>}
+                    {on('profit') && <td data-label="Tổng lợi nhuận" className={`num ${tone(foot.profit)}`}>{signed(foot.profit)}</td>}
                     {metricCells(agg(sorted))}
                   </tr>
                 </tfoot>
