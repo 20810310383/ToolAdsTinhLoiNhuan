@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
 import { Button, message, Switch } from 'antd';
+import { CameraOutlined, CloudDownloadOutlined, ReloadOutlined, UndoOutlined } from '@ant-design/icons';
 import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import { api, day, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
 
@@ -147,7 +148,7 @@ export default function Daily({ can }) {
 
   return (
     <>
-      <section className="card filters">
+      <section className="card filters daily-bar">
         <label>Từ ngày<input type="date" value={filter.from} max={filter.to} onChange={(e) => setFilter((f) => ({ ...f, from: e.target.value }))} /></label>
         <label>Đến ngày<input type="date" value={filter.to} min={filter.from} max={day()} onChange={(e) => setFilter((f) => ({ ...f, to: e.target.value }))} /></label>
         <div className="chips">
@@ -156,20 +157,27 @@ export default function Daily({ can }) {
             return <button key={label} className={filter.from === from && filter.to === to ? 'active' : ''} onClick={() => setFilter((f) => ({ ...f, from, to }))}>{label}</button>;
           })}
         </div>
-        <label className="daily-orphan" title="Bật: số lead của mỗi mã cộng cả lead không thuộc nhóm nào, giá số = chi tiêu / tổng lead">
-          <Switch size="small" checked={!!orphan?.on} disabled={!data} loading={busy} onChange={toggleOrphan} />
-          <span>Tính cả lead không thuộc nhóm nào</span>
-          {orphan?.on && <small>+{orphan.added} lead{orphan.skipped > 0 && `, bỏ qua ${orphan.skipped} lead không rõ mã`}</small>}
-          {orphan && !orphan.on && orphan.total > 0 && <small>đang bỏ {orphan.total} lead</small>}
-        </label>
-        <div className="actions">
-          <span className="daily-legend"><i className="lg bad" />Lỗ (ô giá số vượt hòa vốn trên {SLIGHT * 100}%)</span>
-          <span className="daily-legend"><i className="lg warn" />Hơi lỗ (vượt tới {SLIGHT * 100}%)</span>
-          {edit && editCount > 0 && <button onClick={() => window.confirm('Xóa hết số đã sửa, về số gốc?') && (save({}), message.success('Đã về số gốc'))}>Về số gốc ({editCount} ô đã sửa)</button>}
-          <label className="check"><input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} /> Cột gọn</label>
-          <button disabled={busy || !data?.days?.length || shot} onClick={capture}>{shot ? 'Đang chụp…' : 'Chụp ảnh bảng'}</button>
-          {can('daily.sync', 'report.sync', 'setup.edit') && <button disabled={busy} onClick={pull} title="Lấy lại số của khoảng ngày đang chọn từ Meta rồi làm mới">Kéo dữ liệu Meta</button>}
-          <button disabled={busy} onClick={load}>{busy ? 'Đang tải…' : 'Làm mới'}</button>
+        <div className="daily-tools">
+          <button disabled={busy || !data?.days?.length || shot} onClick={capture}><CameraOutlined /> {shot ? 'Đang chụp…' : 'Chụp ảnh bảng'}</button>
+          {can('daily.sync', 'report.sync', 'setup.edit') && <button disabled={busy} onClick={pull} title="Lấy lại số của khoảng ngày đang chọn từ Meta rồi làm mới"><CloudDownloadOutlined /> Kéo dữ liệu Meta</button>}
+          <button className="primary" disabled={busy} onClick={load}><ReloadOutlined spin={busy} /> {busy ? 'Đang tải…' : 'Làm mới'}</button>
+        </div>
+        <div className="daily-options">
+          <label className={`daily-opt${orphan?.on ? ' on' : ''}`} title="Bật: số lead của mỗi mã cộng cả lead không thuộc nhóm nào, giá số = chi tiêu / tổng lead">
+            <Switch size="small" checked={!!orphan?.on} disabled={!data} loading={busy} onChange={toggleOrphan} />
+            <span>Tính cả lead không thuộc nhóm nào</span>
+            {orphan?.on && <small>+{orphan.added} lead{orphan.skipped > 0 && `, bỏ qua ${orphan.skipped} lead không rõ mã`}</small>}
+            {orphan && !orphan.on && orphan.total > 0 && <small>đang bỏ {orphan.total} lead</small>}
+          </label>
+          <label className={`daily-opt${compact ? ' on' : ''}`}>
+            <Switch size="small" checked={compact} onChange={setCompact} />
+            <span>Cột gọn</span>
+          </label>
+          {edit && editCount > 0 && <button className="daily-reset" onClick={() => window.confirm('Xóa hết số đã sửa, về số gốc?') && (save({}), message.success('Đã về số gốc'))}><UndoOutlined /> Về số gốc ({editCount} ô đã sửa)</button>}
+          <div className="daily-keys">
+            <span className="daily-legend"><i className="lg bad" />Lỗ: giá số vượt hòa vốn trên {SLIGHT * 100}%</span>
+            <span className="daily-legend"><i className="lg warn" />Hơi lỗ: vượt tới {SLIGHT * 100}%</span>
+          </div>
         </div>
       </section>
       {error && <p className="notice error">{error}</p>}

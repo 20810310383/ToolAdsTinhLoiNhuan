@@ -1246,7 +1246,15 @@ tbody tr.pick-sum td.loss { color: var(--loss); }
 .filters .grid-pct .ant-input-number input { min-height: 0; height: 30px; padding: 0; border: 0; box-shadow: none; background: transparent; font-size: 16px; font-weight: 700; text-align: right; color: var(--ink); }
 .grid-pct-note { padding: 4px 10px; border-radius: 999px; background: #fff4e5; color: #9a5300; font-size: 12.5px; }
 
-/* Nút bật/tắt lead không thuộc nhóm trên trang chi tiêu hàng ngày */
-.filters .daily-orphan { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 48px; cursor: pointer; }
-.filters .daily-orphan .ant-switch { flex: none; min-height: 0; padding: 0; border: 0; border-radius: 100px; }
-.filters .daily-orphan small { padding: 2px 8px; border-radius: 100px; background: #eef2ff; color: #3730a3; font-size: 12px; white-space: nowrap; }
+/* Thanh lọc trang chi tiêu hàng ngày: hàng 1 chọn ngày + thao tác, hàng 2 tùy chọn hiển thị */
+.filters.daily-bar > label { flex: 0 1 190px; }
+.filters .daily-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.filters .daily-tools button { white-space: nowrap; font-size: 14.5px; }
+.filters .daily-options { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex: 1 1 100%; grid-column: 1 / -1; padding-top: 14px; border-top: 1px dashed var(--line); }
+.filters .daily-opt { display: flex; flex-direction: row; align-items: center; gap: 9px; min-height: 40px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 100px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.filters .daily-opt.on { border-color: #b9cdff; background: #f3f7ff; }
+.filters .daily-opt .ant-switch { flex: none; min-height: 0; padding: 0; border: 0; border-radius: 100px; }
+.filters .daily-opt small { flex-basis: auto; padding: 2px 8px; border-radius: 100px; background: #e3e9ff; color: #3730a3; font-size: 12px; white-space: nowrap; }
+.filters .daily-reset { min-height: 40px; padding: 6px 14px; border-radius: 100px; font-size: 14px; }
+.filters .daily-keys { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-left: auto; }
+@media (max-width: 760px) { .filters .daily-tools { grid-column: 1 / -1; margin-left: 0; } .filters .daily-tools button { flex: 1; } .filters .daily-keys { margin-left: 0; } }
