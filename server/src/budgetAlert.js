@@ -4,6 +4,12 @@ import { b, esc, LINE, money, sendTelegram, tokenOf } from './notify.js';
 export const DEFAULT_LIMIT = 10_000_000;
 // Telegram nhận tối đa 4096 ký tự một tin, chừa chỗ cho dòng giờ ở cuối.
 const MAX_CHARS = 3600;
+// Số phút giữa hai lần nhắc khi vẫn còn vượt: 0 = không nhắc lại, 1 = mỗi lần dò.
+export const REPEATS = [0, 1, 5, 10, 30, 60];
+// Vòng dò không chạy đúng từng giây, đến sớm chừng này vẫn coi là tới lượt nhắc.
+const EARLY_MS = 45000;
+// Lần gần nhất lấy được trạng thái + ngân sách của từng tài khoản (id → mốc thời gian).
+export const fetchedAt = new Map();
 
 /** Ngân sách quy ra đồng. Tài khoản VNĐ giữ nguyên số đã cài (không cộng thuế), ngoại tệ nhân tỷ giá của tài khoản. */
 export const budgetVnd = (budget, account) => {
@@ -53,6 +59,7 @@ export function findOver({ adsets, campaigns, accounts, limit }) {
     const key = level === 'adset' ? `a_${doc.adsetId}` : `c_${doc.campaignId}`;
     const same = found.get(key);
     if (same) {
+      same.accounts.push(String(account._id));
       if (!same.owners.some((o) => String(o?._id) === String(account.owner?._id))) same.owners.push(account.owner);
       return;
     }
@@ -60,7 +67,7 @@ export function findOver({ adsets, campaigns, accounts, limit }) {
       key, level, vnd, budget: doc.budget, budgetType: doc.budgetType, currency: account.currency || 'VND',
       adset: level === 'adset' ? doc.name || doc.adsetId : '', adsetId: level === 'adset' ? doc.adsetId : '',
       campaign: campaign?.name || doc.campaignId, campaignId: doc.campaignId,
-      account: account.name, actId: account.actId, platform: account.platform, owners: [account.owner],
+      account: account.name, actId: account.actId, platform: account.platform, owners: [account.owner], accounts: [String(account._id)],
     });
   };
   for (const s of adsets) {
@@ -100,7 +107,7 @@ export function itemText(item, limit) {
 }
 
 /** Gom các mục thành tin nhắn không quá dài. Trả về [{ text, items }]. */
-export function budgetMessages(items, limit) {
+export function budgetMessages(items, limit, again = false) {
   const chunks = [];
   let size = Infinity;
   for (const item of items) {
@@ -113,7 +120,7 @@ export function budgetMessages(items, limit) {
   return chunks.map((list) => ({
     items: list.map((x) => x.item),
     text: [
-      '🚨 <b>CẢNH BÁO VƯỢT HẠN MỨC NGÂN SÁCH</b>',
+      again ? '🔁 <b>VẪN CÒN VƯỢT HẠN MỨC NGÂN SÁCH</b>' : '🚨 <b>CẢNH BÁO VƯỢT HẠN MỨC NGÂN SÁCH</b>',
       ...(items.length > 1 ? [`Có <b>${items.length}</b> mục đang cài quá hạn mức`] : []),
       ...list.map((x) => { n += 1; return `${LINE}\n${items.length > 1 ? `<b>Mục ${n}/${items.length}</b>\n` : ''}${x.body}`; }),
       LINE,
@@ -122,15 +129,23 @@ export function budgetMessages(items, limit) {
   }));
 }
 
-/** Tách mục cần báo (mới vượt, hoặc ngân sách đã đổi so với lần báo trước) và phần đã báo còn giữ lại. */
-export function splitSent(items, sent = {}) {
+/**
+ * Chia các mục đang vượt: `fresh` là mới vượt hoặc ngân sách đã đổi, `again` là đã báo nhưng tới lượt nhắc,
+ * `keep` là những gì đã báo (`at`: lúc gửi gần nhất). `repeat` = 0 thì không nhắc.
+ * Chỉ nhắc khi tài khoản đã lấy được số mới sau lần gửi trước, để không nhắc mãi theo số cũ (ví dụ token hỏng).
+ */
+export function splitSent(items, sent = {}, { repeat = 0, now = 0, fetched = new Map() } = {}) {
   const keep = {};
   const fresh = [];
+  const again = [];
   for (const it of items) {
-    if (sent?.[it.key] === it.budget) keep[it.key] = it.budget;
-    else fresh.push(it);
+    const v = sent?.[it.key];
+    const old = typeof v === 'number' ? { budget: v, at: 0 } : v; // bản trước chỉ lưu con số
+    if (old?.budget !== it.budget) { fresh.push(it); continue; }
+    keep[it.key] = old;
+    if (repeat > 0 && now - old.at >= repeat * 60000 - EARLY_MS && it.accounts.some((id) => fetched.get(id) > old.at)) again.push(it);
   }
-  return { fresh, keep };
+  return { fresh, again, keep };
 }
 
 /**
@@ -144,7 +159,7 @@ export const sentItems = (saved, mark) => (saved?.for === mark ? saved.items || 
 
 export async function budgetSetting() {
   const s = await AppSetting.findOne({ key: 'budget' }).lean();
-  return { enabled: Boolean(s?.enabled), limit: s?.limit ?? DEFAULT_LIMIT, epoch: s?.epoch || 0, sent: s?.sent || {} };
+  return { enabled: Boolean(s?.enabled), limit: s?.limit ?? DEFAULT_LIMIT, repeat: s?.repeat ?? 1, epoch: s?.epoch || 0, sent: s?.sent || {} };
 }
 
 /** Hạn mức đang áp dụng, hoặc null nếu chưa bật. */
@@ -174,8 +189,17 @@ export function coalesce(fn) {
 /** Gọi ngay khi vừa lấy ngân sách của một tài khoản về (báo cáo tự cập nhật, bấm đồng bộ, vòng dò BUDGET_MINUTES) và khi admin lưu hạn mức. Báo cả trong giờ im lặng vì liên quan tới tiền. */
 export const runBudgetAlerts = coalesce(sendBudgetAlerts);
 
+// Nhắc lại chỉ làm ở cuối một vòng dò, để các mục còn vượt nằm chung một tin.
+let remindDue = false;
+export function remindBudgets() {
+  remindDue = true;
+  return runBudgetAlerts();
+}
+
 async function sendBudgetAlerts() {
-  const { enabled, limit, epoch, sent } = await budgetSetting();
+  const remind = remindDue;
+  remindDue = false;
+  const { enabled, limit, repeat, epoch, sent } = await budgetSetting();
   if (!enabled || !(limit > 0)) return;
   const admins = (await alertAdmins()).filter(canReceive);
   if (!admins.length) return;
@@ -192,12 +216,14 @@ async function sendBudgetAlerts() {
       continue;
     }
     const mark = sentMark({ limit, epoch, chatId: u.tgChatId, token });
-    const { fresh, keep } = splitSent(items, sentItems(sent[u._id], mark));
+    const { fresh, again, keep } = splitSent(items, sentItems(sent[u._id], mark), { repeat: remind ? repeat : 0, now: Date.now(), fetched: fetchedAt });
     try {
-      for (const m of budgetMessages(fresh, limit)) {
-        await sendTelegram(token, u.tgChatId, m.text);
-        for (const it of m.items) keep[it.key] = it.budget;
-        console.log(`Cảnh báo ngân sách: đã gửi ${m.items.length} mục cho ${u.username}`);
+      for (const [list, repeated] of [[fresh, false], [again, true]]) {
+        for (const m of budgetMessages(list, limit, repeated)) {
+          await sendTelegram(token, u.tgChatId, m.text);
+          for (const it of m.items) keep[it.key] = { budget: it.budget, at: Date.now() };
+          console.log(`Cảnh báo ngân sách: đã ${repeated ? 'nhắc lại' : 'gửi'} ${m.items.length} mục cho ${u.username}`);
+        }
       }
     } catch (err) {
       // Tin chưa gửi được thì không ghi là đã báo, lần dò sau gửi lại.

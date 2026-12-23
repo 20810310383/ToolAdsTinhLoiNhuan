@@ -213,9 +213,11 @@ const appSetting = new Schema({
   key: { type: String, required: true, unique: true },
   enabled: { type: Boolean, default: false },
   limit: { type: Number, default: 10000000, min: 0 },
+  // Còn vượt thì bao nhiêu phút nhắc lại một lần: 0 = không nhắc, 1 = mỗi lần dò.
+  repeat: { type: Number, default: 1, min: 0 },
   // Đổi mỗi lần bật lại cảnh báo, để các mục đang vượt được báo lại từ đầu.
   epoch: { type: Number, default: 0 },
-  // Đã báo những gì cho từng admin: { <id admin>: { for: dấu nhận biết (sentMark), items: { <khóa nhóm>: ngân sách lúc báo } } }.
+  // Đã báo những gì cho từng admin: { <id admin>: { for: dấu nhận biết (sentMark), items: { <khóa nhóm>: { budget, at } } } }.
   sent: { type: Schema.Types.Mixed, default: {} },
 }, { timestamps: true, minimize: false });
 export const AppSetting = model('AppSetting', appSetting);

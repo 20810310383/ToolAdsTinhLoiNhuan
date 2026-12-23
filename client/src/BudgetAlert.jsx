@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertOutlined, CheckCircleFilled, CheckOutlined, ExclamationCircleFilled, SaveOutlined, SendOutlined, TeamOutlined } from '@ant-design/icons';
+import { AlertOutlined, BellOutlined, CheckCircleFilled, CheckOutlined, ExclamationCircleFilled, SaveOutlined, SendOutlined, TeamOutlined } from '@ant-design/icons';
 import { Alert, Button, ConfigProvider, Skeleton, Switch, Tag, message } from 'antd';
 import MoneyInput from './MoneyInput.jsx';
 import { api, money } from './api.js';
@@ -7,6 +7,9 @@ import { THEME } from './theme.js';
 
 const PRESETS = [3000000, 5000000, 10000000, 20000000];
 const MIN = 1000;
+// Số phút giữa hai lần nhắc; 1 = mỗi lần kiểm tra, 0 = chỉ báo một lần. Khớp với REPEATS ở máy chủ.
+const REPEATS = [1, 5, 10, 30, 60, 0];
+const repeatLabel = (r) => (r === 0 ? 'Không nhắc' : r === 1 ? 'Mỗi lần kiểm tra' : `${r} phút`);
 
 // Cảnh báo hạn mức ngân sách, chỉ admin thấy. Một hạn mức chung cho mọi thành viên.
 export default function BudgetAlert({ goTo }) {
@@ -43,6 +46,7 @@ export default function BudgetAlert({ goTo }) {
     if (valid && !applied && !busy) put('limit', { enabled: true, limit: value }, (d) => `Đã áp dụng hạn mức ${money(d.limit)}đ cho tất cả ${d.members} thành viên`);
   };
   const toggle = (on) => put('switch', { enabled: on }, (d) => (on ? `Đã bật, cảnh báo khi ngân sách vượt ${money(d.limit)}đ` : 'Đã tắt cảnh báo ngân sách'));
+  const pickRepeat = (r) => r !== saved.repeat && put('repeat', { repeat: r }, () => (r ? `Còn vượt thì nhắc lại: ${repeatLabel(r).toLowerCase()}` : 'Mỗi mức ngân sách chỉ báo một lần'));
   async function saveTg() {
     const d = await put('save', tg, () => 'Đã lưu Telegram của bạn');
     if (d) { setToken(''); setChatId(d.mine.chatId); }
@@ -91,6 +95,15 @@ export default function BudgetAlert({ goTo }) {
                 : <span>Chưa áp dụng cho ai. Nhập hạn mức rồi bấm <b>Áp dụng cho tất cả</b> để bật cảnh báo cho cả {saved.members} thành viên.</span>}
             </p>
 
+            <div className="ba-repeat">
+              <span><BellOutlined /> Còn vượt thì nhắc lại</span>
+              <div className="ba-presets" role="group" aria-label="Nhịp nhắc lại khi còn vượt hạn mức">
+                {REPEATS.map((r) => (
+                  <button key={r} type="button" className={saved.repeat === r ? 'on' : ''} aria-pressed={saved.repeat === r} disabled={!!busy} onClick={() => pickRepeat(r)}>{repeatLabel(r)}</button>
+                ))}
+              </div>
+            </div>
+
             <div className="ba-tg">
               <h4><SendOutlined /> Telegram nhận tin của bạn</h4>
               <label>Bot token
@@ -122,7 +135,7 @@ export default function BudgetAlert({ goTo }) {
             )}
 
             <footer className="ba-foot">
-              <small>{saved.minutes ? `Tự kiểm tra ${saved.minutes} phút một lần, thấy vượt là gửi ngay` : 'Kiểm tra sau mỗi lần đồng bộ'}, chỉ báo nhóm đang chạy. Mỗi mức ngân sách báo một lần, đổi sang mức khác vẫn vượt thì báo lại. Tin gửi cả trong giờ yên lặng.</small>
+              <small>{saved.minutes ? `Tự kiểm tra ${saved.minutes} phút một lần, thấy vượt là gửi ngay` : 'Kiểm tra sau mỗi lần đồng bộ'}, chỉ báo nhóm đang chạy. {saved.repeat ? ' Còn vượt thì vẫn nhắc lại cho tới khi hạ ngân sách hoặc tắt.' : ' Mỗi mức ngân sách báo một lần, đổi sang mức khác vẫn vượt thì báo lại.'} Tin gửi cả trong giờ yên lặng.</small>
             </footer>
           </div>
         )}

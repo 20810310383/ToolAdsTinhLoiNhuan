@@ -13,7 +13,7 @@ import { detectProduct, isGroup } from './report.js';
 import { decrypt, encrypt } from './secret.js';
 import { accessToken, authUrl, cleanCustomerId, exchangeCode, fetchGoogleAccounts, isCustomerId } from './google.js';
 import { fetchAdAccounts } from './meta.js';
-import { activeLimit, alertAdmins, budgetMessages, budgetSetting, canReceive, runBudgetAlerts } from './budgetAlert.js';
+import { activeLimit, alertAdmins, budgetMessages, budgetSetting, canReceive, REPEATS, runBudgetAlerts } from './budgetAlert.js';
 import { sendTelegram, tokenOf } from './notify.js';
 import { buildMatrix } from './matrix.js';
 import { isScriptUrl, pushMatrix, pushSheet, sheetEnabled, targetFor } from './sheet.js';
@@ -676,20 +676,22 @@ router.use(requireAdmin);
 
 // Cảnh báo hạn mức ngân sách: một hạn mức chung cho mọi tài khoản, tin gửi về Telegram của các admin.
 async function budgetView(me) {
-  const [{ enabled, limit }, admins, members] = await Promise.all([budgetSetting(), alertAdmins(), User.countDocuments()]);
+  const [{ enabled, limit, repeat }, admins, members] = await Promise.all([budgetSetting(), alertAdmins(), User.countDocuments()]);
   return {
-    enabled, limit, members, minutes: config.budgetMinutes, mine: { hasToken: Boolean(me.tgToken), chatId: me.tgChatId || '' },
+    enabled, limit, repeat, members, minutes: config.budgetMinutes, mine: { hasToken: Boolean(me.tgToken), chatId: me.tgChatId || '' },
     admins: admins.map((u) => ({ id: u._id, name: u.name || u.username, username: u.username, ready: canReceive(u) })),
   };
 }
 router.get('/budget-alert', async (req, res) => res.json(await budgetView(req.actor ?? req.user)));
 
-// Trường nào không gửi lên thì giữ nguyên: hạn mức, công tắc và Telegram được lưu riêng.
+// Trường nào không gửi lên thì giữ nguyên: hạn mức, công tắc, nhịp nhắc lại và Telegram được lưu riêng.
 router.put('/budget-alert', async (req, res) => {
   const old = await budgetSetting();
   const enabled = req.body?.enabled === undefined ? old.enabled : Boolean(req.body.enabled);
   const limit = req.body?.limit === undefined ? old.limit : Number(req.body.limit);
   if (!Number.isSafeInteger(limit) || limit < 1000 || limit > 1e12) throw fail(400, 'Hạn mức phải là số tiền từ 1.000đ trở lên');
+  const repeat = req.body?.repeat === undefined ? old.repeat : Number(req.body.repeat);
+  if (!REPEATS.includes(repeat)) throw fail(400, 'Nhịp nhắc lại không hợp lệ');
   // Token và Chat ID của chính admin đang bấm, dùng chung với trang Telegram. Để trống token = giữ token cũ.
   const me = req.actor ?? req.user;
   const token = readTgToken(req.body?.token);
@@ -698,7 +700,7 @@ router.put('/budget-alert', async (req, res) => {
   if (!canReceive(me)) me.tgEnabled = false;
   await me.save();
   // Vừa bật lại thì đổi epoch để nhắc lại các nhóm đang vượt (đổi hạn mức, bot, Chat ID cũng báo lại, xem sentMark).
-  await AppSetting.updateOne({ key: 'budget' }, { $set: { enabled, limit, ...(enabled && !old.enabled ? { epoch: Date.now() } : {}) } }, { upsert: true });
+  await AppSetting.updateOne({ key: 'budget' }, { $set: { enabled, limit, repeat, ...(enabled && !old.enabled ? { epoch: Date.now() } : {}) } }, { upsert: true });
   if (enabled) runBudgetAlerts().catch((err) => console.warn('Cảnh báo ngân sách lỗi:', err.message));
   res.json(await budgetView(me));
 });

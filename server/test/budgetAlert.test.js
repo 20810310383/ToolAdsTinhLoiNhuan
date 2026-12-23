@@ -58,9 +58,25 @@ test('nhiều mục thì tách tin dưới 4096 ký tự và không mất mục 
 
 test('đã báo rồi thì thôi, đổi ngân sách thì báo lại, về dưới mức thì quên', () => {
   const items = [{ key: 'a_1', budget: 2e7 }, { key: 'a_2', budget: 3e7 }, { key: 'a_3', budget: 4e7 }];
-  const { fresh, keep } = splitSent(items, { a_1: 2e7, a_2: 25e6, a_9: 9e7 });
+  const { fresh, again, keep } = splitSent(items, { a_1: { budget: 2e7, at: 5 }, a_2: 25e6, a_9: 9e7 });
   assert.deepEqual(fresh.map((x) => x.key), ['a_2', 'a_3']);
-  assert.deepEqual(keep, { a_1: 2e7 });
+  assert.deepEqual(again, []);
+  assert.deepEqual(keep, { a_1: { budget: 2e7, at: 5 } });
+});
+
+test('còn vượt thì nhắc lại đúng nhịp, chỉ khi đã lấy được số mới', () => {
+  const at = 1_000_000;
+  const items = [{ key: 'a_1', budget: 2e7, accounts: ['A', 'C'] }];
+  const due = (minutes, repeat, fetched = [['C', at + 1]], sent = { a_1: { budget: 2e7, at } }) =>
+    splitSent(items, sent, { repeat, now: at + minutes * 60000, fetched: new Map(fetched) }).again.length;
+  assert.equal(due(2, 1), 1);
+  assert.equal(due(2, 0), 0);
+  assert.equal(due(4, 5), 0);
+  assert.equal(due(4.5, 5), 1); // vòng dò đến sớm một chút vẫn tính
+  assert.equal(due(60, 1, []), 0);
+  assert.equal(due(60, 1, [['A', at - 1]]), 0);
+  assert.equal(due(2, 1, [['A', 1]], { a_1: 2e7 }), 1); // bản lưu cũ chỉ có con số
+  assert.match(budgetMessages(findOver({ adsets: [set('A', '1', 's1', 2e7)], campaigns: [camp('A', '1')], accounts, limit }), limit, true)[0].text, /VẪN CÒN VƯỢT/);
 });
 
 test('đổi hạn mức, bot, Chat ID hoặc bật lại thì báo lại từ đầu; giữ nguyên thì im', () => {

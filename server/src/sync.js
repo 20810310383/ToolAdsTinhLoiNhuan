@@ -3,7 +3,7 @@ import { addDays, chunks, today } from './dates.js';
 import { accessToken, fetchGoogleInsights, fetchGoogleStatuses } from './google.js';
 import { fetchCurrency, fetchInsights as fetchMetaInsights, fetchStatuses as fetchMetaStatuses } from './meta.js';
 import { AdAccount, Adset, AdsetStat, Campaign, DailyStat, PriceSnapshot, AdsetSnapshot, User } from './models.js';
-import { activeLimit, alertAdmins, canReceive, overToSave, runBudgetAlerts, statusFields } from './budgetAlert.js';
+import { activeLimit, alertAdmins, canReceive, fetchedAt, overToSave, remindBudgets, runBudgetAlerts, statusFields } from './budgetAlert.js';
 import { runNotifications } from './notify.js';
 import { decrypt } from './secret.js';
 import { pushAutoTabs, pushDailyMatrix } from './sheet.js';
@@ -119,9 +119,6 @@ async function syncAccount(account, token, since, until) {
   await syncStatuses(account, token);
 }
 
-// Lần gần nhất lấy được trạng thái + ngân sách của từng tài khoản, để vòng dò ngân sách khỏi gọi trùng.
-const statusAt = new Map();
-
 // Trạng thái chạy/tắt và ngân sách hiện tại; lỗi ở bước này không làm hỏng đợt đồng bộ. Trả về false nếu không lấy được gì.
 async function syncStatuses(account, token, levels = ['campaign', 'adset']) {
   const opts = metaOptions(account, token);
@@ -151,7 +148,7 @@ async function syncStatuses(account, token, levels = ['campaign', 'adset']) {
   }
   await rollUpAdsetBudgets(account);
   if (!got.campaign && !got.adset) return false;
-  statusAt.set(String(account._id), Date.now());
+  fetchedAt.set(String(account._id), Date.now());
   // Vừa lấy về là xét ngay, không đợi các tài khoản khác; chạy nền để không làm chậm báo cáo.
   runBudgetAlerts().catch((err) => console.warn('Cảnh báo ngân sách lỗi:', err.message));
   return true;
@@ -262,7 +259,7 @@ async function watchAccount(account, owners) {
   const miss = misses.get(id);
   if (blocked.get(id) > now || miss?.until > now) return;
   // Đợt đồng bộ vừa lấy xong thì dùng luôn số đó.
-  if (now - (statusAt.get(id) || 0) < Math.min(90000, config.budgetMinutes * 45000)) return;
+  if (now - (fetchedAt.get(id) || 0) < Math.min(90000, config.budgetMinutes * 45000)) return;
   let ok = false;
   let tokenError = false;
   try {
@@ -292,8 +289,8 @@ async function watchBudgets() {
     for (let i = 0; i < accounts.length; i += WATCH_BATCH) {
       await Promise.all(accounts.slice(i, i + WATCH_BATCH).map((a) => watchAccount(a, byId)));
     }
-    // Mỗi tài khoản lấy xong đã tự báo; lượt này gửi lại những tin lần trước gửi lỗi.
-    await runBudgetAlerts();
+    // Mỗi tài khoản lấy xong đã tự báo mục mới; lượt này nhắc mục còn vượt và gửi lại tin lỗi.
+    await remindBudgets();
   } catch (err) {
     console.warn('Dò ngân sách lỗi:', err.message);
   } finally {
@@ -320,7 +317,8 @@ export function startScheduler() {
       if (full) lastFull = now;
       for (const r of results.filter((x) => x.error)) console.warn(`Đồng bộ ${r.account}: ${r.error}`);
       await runNotifications().catch((err) => console.warn('Thông báo Telegram lỗi:', err.message));
-      await runBudgetAlerts().catch((err) => console.warn('Cảnh báo ngân sách lỗi:', err.message));
+      // Tắt vòng dò ngân sách (BUDGET_MINUTES=0) thì nhắc lại theo nhịp đồng bộ.
+      await (config.budgetMinutes ? runBudgetAlerts : remindBudgets)().catch((err) => console.warn('Cảnh báo ngân sách lỗi:', err.message));
       // 00:15 giờ Việt Nam: kéo lại số của hôm qua từ Meta rồi ghi bảng thống kê ngày (chạy lại nhiều lần vẫn đúng).
       const vnNow = new Date(now + 7 * 3600000).toISOString();
       const day = vnNow.slice(0, 10);
