@@ -45,7 +45,8 @@ export async function usageToday() {
   const [rows, users, accounts, minutes] = await Promise.all([
     GoogleUsage.find({ day }).lean(),
     User.find({}, 'name username googleToken').lean(),
-    AdAccount.find({ platform: 'google' }, 'owner').lean(),
+    // Tài khoản nhận số từ Google Ads Script không tốn lượt gọi.
+    AdAccount.find({ platform: 'google', feed: { $ne: 'script' } }, 'owner').lean(),
     googleMinutes(),
   ]);
   return { day, minutes, ...summarize({ rows, users, accounts }) };

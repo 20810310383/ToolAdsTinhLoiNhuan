@@ -67,64 +67,72 @@ const metricFields = (r) => ({
   frequency: r.frequency || 0,
 });
 
+// Ghi số của một khoảng ngày, dùng chung cho cả cách gọi API và Google Ads Script.
+async function saveCampaignRows(account, rows, range) {
+  const run = new Date();
+  if (rows.length) {
+    await Campaign.bulkWrite(rows.map((r) => ({
+      updateOne: {
+        filter: { account: account._id, campaignId: r.campaignId },
+        update: { $set: { name: r.campaignName } },
+        upsert: true,
+      },
+    })));
+    await DailyStat.bulkWrite(rows.map((r) => ({
+      updateOne: {
+        filter: { account: account._id, date: r.date, campaignId: r.campaignId },
+        update: { $set: { ...metricFields(r), syncedAt: run } },
+        upsert: true,
+      },
+    })));
+    if (rows[0].currency) account.currency = rows[0].currency;
+  }
+  // Chỉ xóa số cũ sau khi đã lấy đủ số mới, để lỗi mạng không làm mất dữ liệu.
+  await DailyStat.deleteMany({
+    account: account._id,
+    date: { $gte: range.since, $lte: range.until },
+    syncedAt: { $ne: run },
+  });
+}
+
+// Cấp nhóm quảng cáo, dùng cho tab Đề xuất.
+async function saveAdsetRows(account, adsets, range) {
+  const adsetRun = new Date();
+  if (adsets.length) {
+    await Adset.bulkWrite(adsets.map((r) => ({
+      updateOne: {
+        filter: { account: account._id, adsetId: r.adsetId },
+        update: { $set: { campaignId: r.campaignId, name: r.adsetName } },
+        upsert: true,
+      },
+    })));
+    await AdsetStat.bulkWrite(adsets.map((r) => ({
+      updateOne: {
+        filter: { account: account._id, date: r.date, adsetId: r.adsetId },
+        update: { $set: { campaignId: r.campaignId, ...metricFields(r), syncedAt: adsetRun } },
+        upsert: true,
+      },
+    })));
+  }
+  await AdsetStat.deleteMany({
+    account: account._id,
+    date: { $gte: range.since, $lte: range.until },
+    syncedAt: { $ne: adsetRun },
+  });
+}
+
 async function syncAccount(account, token, since, until) {
   for (const range of chunks(since, until)) {
     const rows = await fetchInsights({ ...metaOptions(account, token), ...range });
-    const run = new Date();
-    if (rows.length) {
-      await Campaign.bulkWrite(rows.map((r) => ({
-        updateOne: {
-          filter: { account: account._id, campaignId: r.campaignId },
-          update: { $set: { name: r.campaignName } },
-          upsert: true,
-        },
-      })));
-      await DailyStat.bulkWrite(rows.map((r) => ({
-        updateOne: {
-          filter: { account: account._id, date: r.date, campaignId: r.campaignId },
-          update: { $set: { ...metricFields(r), syncedAt: run } },
-          upsert: true,
-        },
-      })));
-      if (rows[0].currency) account.currency = rows[0].currency;
-    }
-    // Chỉ xóa số cũ sau khi đã lấy đủ số mới, để lỗi mạng không làm mất dữ liệu.
-    await DailyStat.deleteMany({
-      account: account._id,
-      date: { $gte: range.since, $lte: range.until },
-      syncedAt: { $ne: run },
-    });
-
-    // Cấp nhóm quảng cáo, dùng cho tab Đề xuất.
+    await saveCampaignRows(account, rows, range);
     const adsets = await fetchInsights({ ...metaOptions(account, token), ...range, level: 'adset' });
-    const adsetRun = new Date();
-    if (adsets.length) {
-      await Adset.bulkWrite(adsets.map((r) => ({
-        updateOne: {
-          filter: { account: account._id, adsetId: r.adsetId },
-          update: { $set: { campaignId: r.campaignId, name: r.adsetName } },
-          upsert: true,
-        },
-      })));
-      await AdsetStat.bulkWrite(adsets.map((r) => ({
-        updateOne: {
-          filter: { account: account._id, date: r.date, adsetId: r.adsetId },
-          update: { $set: { campaignId: r.campaignId, ...metricFields(r), syncedAt: adsetRun } },
-          upsert: true,
-        },
-      })));
-    }
-    await AdsetStat.deleteMany({
-      account: account._id,
-      date: { $gte: range.since, $lte: range.until },
-      syncedAt: { $ne: adsetRun },
-    });
+    await saveAdsetRows(account, adsets, range);
   }
   await syncStatuses(account, token);
 }
 
 // Trạng thái chạy/tắt và ngân sách hiện tại; lỗi ở bước này không làm hỏng đợt đồng bộ. Trả về false nếu không lấy được gì.
-async function syncStatuses(account, token, levels = ['campaign', 'adset']) {
+async function syncStatuses(account, token, levels = ['campaign', 'adset'], ready) {
   const opts = metaOptions(account, token);
   if (!account.currency && !isGoogle(account)) {
     const currency = await fetchCurrency(opts);
@@ -137,8 +145,8 @@ async function syncStatuses(account, token, levels = ['campaign', 'adset']) {
   const got = {};
   for (const [level, Model, key] of [['campaign', Campaign, 'campaignId'], ['adset', Adset, 'adsetId']]) {
     if (!levels.includes(level)) continue;
-    const statuses = await fetchStatuses({ ...opts, level });
-    if (!statuses.size && !statuses.complete) continue;
+    const statuses = ready ? ready[level] : await fetchStatuses({ ...opts, level });
+    if (!statuses || (!statuses.size && !statuses.complete)) continue;
     got[level] = statuses;
     if (statuses.size) await Model.bulkWrite([...statuses].map(([id, s]) => ({
       updateOne: { filter: { [key]: id, account: account._id }, update: { $set: level === 'campaign' ? campaignFields(s, unit) : statusFields(s, unit) } },
@@ -221,6 +229,33 @@ async function snapshotToday(account) {
   })));
 }
 
+// Script chạy mỗi giờ; quá 3 giờ không thấy gửi thì coi như đã dừng.
+const SCRIPT_STALE_MS = 3 * 3600000;
+const scriptFresh = (account) => Date.now() - (account.lastScriptAt?.getTime() ?? 0) < SCRIPT_STALE_MS;
+const SCRIPT_STALE = 'Script Google Ads chưa gửi số hơn 3 giờ: mở Google Ads → Tập lệnh để kiểm tra lịch chạy';
+
+/** Lưu số do Google Ads Script gửi về, rồi xét trạng thái, ngân sách, cảnh báo như khi gọi API. */
+export async function ingestGoogle(account, data) {
+  const id = String(account._id);
+  if (running.has(id)) throw Object.assign(new Error('Đang đồng bộ, thử lại sau'), { status: 409 });
+  running.add(id);
+  try {
+    const range = { since: data.since, until: data.until };
+    await saveCampaignRows(account, data.campaign.rows, range);
+    await saveAdsetRows(account, data.adset.rows, range);
+    if (data.currency) account.currency = data.currency;
+    await syncStatuses(account, '', ['campaign', 'adset'], { campaign: data.campaign.statuses, adset: data.adset.statuses });
+    if (data.until >= today()) await snapshotToday(account).catch((err) => console.warn('Không chụp được số theo giờ:', err.message));
+    account.feed = 'script';
+    account.lastScriptAt = new Date();
+    account.lastSyncAt = account.lastScriptAt;
+    account.lastError = '';
+    await account.save();
+  } finally {
+    running.delete(id);
+  }
+}
+
 export async function syncAll({ since, until, ownerId, auto = false } = {}) {
   until ||= today();
   since ||= addDays(until, 1 - config.syncDays);
@@ -232,6 +267,20 @@ export async function syncAll({ since, until, ownerId, auto = false } = {}) {
   const minutes = auto && until >= today() && accounts.some(isGoogle) ? await googleMinutes() : 0;
   for (const account of accounts) {
     const id = String(account._id);
+    // Tài khoản đang dùng Google Ads Script: số do script tự gửi; chỉ gọi API bù khi chủ đã kết nối và script im quá lâu.
+    if (account.feed === 'script') {
+      const connected = Boolean(byId.get(String(account.owner))?.googleToken);
+      if (!connected) {
+        const error = scriptFresh(account) ? '' : SCRIPT_STALE;
+        if (account.lastError !== error) {
+          account.lastError = error;
+          await account.save().catch((err) => console.error('Không lưu được trạng thái:', err.message));
+        }
+        if (!auto) results.push({ account: account.name, error });
+        continue;
+      }
+      if (auto && scriptFresh(account)) continue;
+    }
     if (auto && blocked.get(id) > Date.now()) continue;
     let from = since;
     if (minutes && isGoogle(account)) {
@@ -276,6 +325,8 @@ async function watchAccount(account, owners) {
   const now = Date.now();
   const miss = misses.get(id);
   if (blocked.get(id) > now || miss?.until > now) return;
+  // Script đã gửi kèm trạng thái và ngân sách; không có kết nối API thì cũng không có gì để dò.
+  if (account.feed === 'script' && (scriptFresh(account) || !owners.get(String(account.owner))?.googleToken)) return;
   // Đợt đồng bộ vừa lấy xong thì dùng luôn số đó.
   if (now - (fetchedAt.get(id) || 0) < Math.min(90000, config.budgetMinutes * 45000)) return;
   // Đợt đọc số liệu đã kèm trạng thái, nên với Google chỉ dò thêm khi đợt đó bị trễ.

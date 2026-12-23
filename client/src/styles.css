@@ -1315,4 +1315,12 @@ button.gads-icon { flex: none; width: 34px; min-height: 34px; padding: 0; displa
 .gads-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .gads-manual summary { cursor: pointer; margin: 12px 0; color: var(--muted); }
 .gads .notice { margin: 12px 0 0; }
-@media (max-width: 560px) { .gads-numbers { gap: 16px; } .gads-badge { display: none; } }
+.gads h4.gads-first { margin-top: 0; }
+.gads-received { font-size: 12px; color: var(--gain); }
+.gads-factor { flex: none; display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); }
+.gads-factor input { width: 130px; }
+.gads .gads-methods { margin-bottom: 12px; }
+.gads-script > p:first-child { margin-top: 0; }
+.gads-code { width: 100%; margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); color: var(--ink); font: 12px/1.5 Consolas, monospace; white-space: pre; resize: vertical; }
+.gads-steps { margin: 14px 0 10px; padding: 12px 12px 12px 32px; background: var(--soft); border: 1px solid var(--line); border-radius: 12px; line-height: 1.8; }
+@media (max-width: 560px) { .gads-numbers { gap: 16px; } .gads-badge { display: none; } .gads-list li { flex-wrap: wrap; } .gads-list li > div { flex-basis: 100%; } .gads-factor { flex: 1; } .gads-factor input { width: 100%; } }

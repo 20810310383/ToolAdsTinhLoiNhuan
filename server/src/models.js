@@ -12,6 +12,8 @@ export const User = model('User', new Schema({
   // Token Meta riêng (đã mã hóa); để trống thì dùng META_TOKEN chung của máy chủ.
   metaToken: { type: String, default: '' },
   googleToken: { type: String, default: '' },
+  // Khóa trong đường link mà Google Ads Script dùng để gửi số về (cách thứ hai, không cần kết nối).
+  adsScriptKey: { type: String, default: '', index: true },
   // Google Sheet riêng của người này (URL Apps Script và mã bí mật đã mã hóa).
   sheetUrl: { type: String, default: '' },
   sheetSecret: { type: String, default: '' },
@@ -80,6 +82,9 @@ const adAccount = new Schema({
   currency: { type: String, default: '' },
   lastSyncAt: Date,
   lastError: { type: String, default: '' },
+  // 'script' = Google Ads Script tự gửi số; lastScriptAt là lần nhận gần nhất.
+  feed: { type: String, default: '' },
+  lastScriptAt: Date,
 }, { timestamps: true });
 // Mỗi người tự thêm tài khoản của mình, hai người được cùng có một tài khoản quảng cáo.
 adAccount.index({ owner: 1, actId: 1 }, { unique: true });

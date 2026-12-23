@@ -18,7 +18,8 @@ import { sendTelegram, tokenOf } from './notify.js';
 import { isEmail, mailReady, sendMail } from './mail.js';
 import { addOrphanLeads, buildMatrix } from './matrix.js';
 import { isScriptUrl, pushMatrix, pushSheet, sheetEnabled, targetFor } from './sheet.js';
-import { resyncOwner, syncAll } from './sync.js';
+import { ingestGoogle, resyncOwner, syncAll } from './sync.js';
+import { buildScript, hasActivity, parsePayload, scriptDays } from './googleScript.js';
 import { countOp, MINUTE_CHOICES, usageToday } from './googleQuota.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -99,6 +100,36 @@ router.get('/google/callback', async (req, res) => {
   }
 });
 
+// Google Ads Script đặt trong tài khoản quảng cáo tự gửi số về bằng khóa riêng của từng người, không cần đăng nhập.
+async function scriptOwner(req) {
+  const key = text(req.params.key);
+  const user = key.length >= 16 ? await User.findOne({ adsScriptKey: key }) : null;
+  if (!user) throw fail(401, 'Khóa script không đúng hoặc đã đổi: vào web, mục Cài đặt, sao chép lại script');
+  return user;
+}
+
+// Script hỏi trước: tài khoản này cần gửi số của mấy ngày.
+router.get('/google/script/:key', async (req, res) => {
+  const user = await scriptOwner(req);
+  const actId = cleanCustomerId(req.query.customerId);
+  if (!isCustomerId(actId)) throw fail(400, 'ID khách hàng Google Ads không hợp lệ');
+  const account = await AdAccount.findOne({ owner: user._id, actId, platform: 'google' }, 'lastScriptAt');
+  res.json({ days: scriptDays(account?.lastScriptAt) });
+});
+
+router.post('/google/script/:key', async (req, res) => {
+  const user = await scriptOwner(req);
+  const data = parsePayload(req.body);
+  let account = await AdAccount.findOne({ owner: user._id, actId: data.actId, platform: 'google' });
+  if (!account) {
+    // Script đặt ở tài khoản quản lý gửi cả tài khoản bỏ không: chỉ tự thêm tài khoản đang chạy hoặc có số.
+    if (!hasActivity(data)) return res.json({ ok: true, message: 'Chưa có quảng cáo chạy, web chưa thêm tài khoản này' });
+    account = await AdAccount.create({ owner: user._id, actId: data.actId, name: data.name, platform: 'google', leadAction: 'conversions', feed: 'script' });
+  }
+  await ingestGoogle(account, data);
+  res.json({ ok: true, message: `Đã gửi số từ ${data.since} đến ${data.until} về web` });
+});
+
 router.use(requireUser);
 
 const googleReady = () => Boolean(config.googleClientId && config.googleClientSecret);
@@ -120,6 +151,27 @@ router.get('/google/adaccounts', can('setup.edit'), async (req, res) => {
 });
 
 // Hạn mức Google Ads dùng chung cả web: ai xem được mục Cài đặt đều thấy còn bao nhiêu và ai đã dùng bao nhiêu.
+// Đoạn script chứa khóa bí mật: chỉ đưa cho người được cài đặt, và chỉ admin được lấy hộ người khác.
+function scriptReply(req, res) {
+  const secret = req.perms.includes('setup.edit') && (!req.actor || req.actor.role === 'admin');
+  res.json({ script: secret && req.user.adsScriptKey ? buildScript(`${publicBase(req)}/api/google/script/${req.user.adsScriptKey}`) : '' });
+}
+
+router.get('/google/script', can('setup.view'), async (req, res) => {
+  if (!req.user.adsScriptKey && !req.actor) {
+    req.user.adsScriptKey = newOrderKey();
+    await req.user.save();
+  }
+  scriptReply(req, res);
+});
+
+// Đổi khóa: script cũ ngừng gửi được, phải dán lại bản mới.
+router.post('/google/script-key', can('setup.edit'), async (req, res) => {
+  req.user.adsScriptKey = newOrderKey();
+  await req.user.save();
+  scriptReply(req, res);
+});
+
 router.get('/google/usage', can('setup.view'), async (req, res) => {
   res.json({ ...(await usageToday()), canEdit: (req.actor ?? req.user).role === 'admin' });
 });

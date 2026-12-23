@@ -21,6 +21,8 @@ await migrateOwners();
 const app = express();
 app.set('trust proxy', 'loopback');
 app.disable('x-powered-by');
+// Google Ads Script gửi cả tháng số liệu một lần nên cần giới hạn lớn hơn.
+app.use('/api/google/script', express.json({ limit: '10mb' }));
 app.use(express.json({ limit: '2mb' }));
 app.use('/api', router);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Không tìm thấy' }));

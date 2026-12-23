@@ -175,10 +175,13 @@ export function toStatuses(rows, level = 'campaign') {
   return out;
 }
 
+export const STATUS_QUERIES = {
+  campaign: "SELECT campaign.id, campaign.name, campaign.status, campaign_budget.amount_micros, campaign_budget.total_amount_micros FROM campaign WHERE campaign.status != 'REMOVED'",
+  adset: "SELECT ad_group.id, ad_group.status, campaign.status FROM ad_group WHERE ad_group.status != 'REMOVED'",
+};
+
 export async function fetchGoogleStatuses({ level = 'campaign', ...opts }) {
-  const query = level === 'adset'
-    ? "SELECT ad_group.id, ad_group.status, campaign.status FROM ad_group WHERE ad_group.status != 'REMOVED'"
-    : "SELECT campaign.id, campaign.name, campaign.status, campaign_budget.amount_micros, campaign_budget.total_amount_micros FROM campaign WHERE campaign.status != 'REMOVED'";
+  const query = STATUS_QUERIES[level === 'adset' ? 'adset' : 'campaign'];
   try {
     const map = toStatuses(await search(query, opts), level);
     map.complete = true;
