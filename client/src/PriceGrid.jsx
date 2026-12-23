@@ -1,5 +1,6 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EnterOutlined } from '@ant-design/icons';
+import { InputNumber, Switch } from 'antd';
 import { api, copyText, day, money } from './api.js';
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
@@ -17,6 +18,33 @@ function tone(price, breakeven) {
 const rowKey = (r) => `${r.date}|${r.accountId}|${r.productCode}`;
 const short = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1).replace('.', ',')}k` : String(Math.round(n)));
 
+
+// Nhân mọi giá số với (1 + %) rồi xét lại đạt/vượt hòa vốn; hòa vốn giữ nguyên.
+function markup(row, factor) {
+  const up = (p) => (p === null ? null : p * factor);
+  const apply = (r) => {
+    const latest = up(r.stats.latest);
+    const status = latest === null || row.breakeven == null ? r.stats.status : latest <= row.breakeven ? 'ok' : 'over';
+    return { ...r, prices: r.prices.map(up), stats: { ...r.stats, latest, status } };
+  };
+  return { ...apply(row), adsets: row.adsets.map(apply) };
+}
+
+// % cộng thêm: lưu theo từng tài khoản đăng nhập, mở máy nào cũng còn.
+function usePct(onError) {
+  const [value, setValue] = useState({ on: false, pct: 0 });
+  const timer = useRef(null);
+  const touched = useRef(false);
+  useEffect(() => { api('/grid-pct').then((v) => { if (!touched.current) setValue(v); }).catch(() => {}); }, []);
+  const save = (patch) => {
+    touched.current = true;
+    const next = { ...value, ...patch };
+    setValue(next);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => api('/grid-pct', { method: 'PUT', body: next }).catch((e) => onError(`Chưa lưu được % cộng thêm: ${e.message}`)), 500);
+  };
+  return [value, save];
+}
 
 // Chỉ admin gọi được /users: lỗi quyền => không hiện ô chọn người dùng.
 function useUsers() {
@@ -53,6 +81,9 @@ export default function PriceGrid() {
   const [adsetOpen, setAdsetOpen] = useState(() => new Set());
   const toggleAdsets = (k) => setAdsetOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const set = (patch) => { setFilter((f) => ({ ...f, ...patch })); setPage(1); };
+  const [extra, setExtra] = usePct(setMessage);
+  const factor = extra.on && extra.pct > 0 ? 1 + extra.pct / 100 : 1;
+  const pctText = String(extra.pct).replace('.', ',');
 
   const load = useCallback(async () => {
     try {
@@ -71,12 +102,13 @@ export default function PriceGrid() {
     return () => clearInterval(timer);
   }, [load]);
 
-  const rows = useMemo(() => (data?.rows || []).filter((r) => !status || r.stats.status === status), [data, status]);
+  const all = useMemo(() => (factor === 1 ? data?.rows || [] : (data?.rows || []).map((r) => markup(r, factor))), [data, factor]);
+  const rows = useMemo(() => all.filter((r) => !status || r.stats.status === status), [all, status]);
   const counts = useMemo(() => {
     const c = { ok: 0, over: 0 };
-    for (const r of data?.rows || []) if (r.stats.status in c) c[r.stats.status]++;
+    for (const r of all) if (r.stats.status in c) c[r.stats.status]++;
     return c;
-  }, [data]);
+  }, [all]);
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const current = Math.min(page, pages);
   const shown = rows.slice((current - 1) * size, current * size);
@@ -111,6 +143,13 @@ export default function PriceGrid() {
             <option value="over">Vượt hòa vốn</option>
           </select>
         </label>
+        <div className={`grid-pct ${extra.on ? 'on' : ''}`}>
+          <span>Cộng thêm vào giá số</span>
+          <div>
+            <Switch checked={extra.on} onChange={(on) => setExtra({ on })} checkedChildren="Bật" unCheckedChildren="Tắt" aria-label="Bật/tắt % cộng thêm" />
+            <InputNumber min={0} max={1000} step={1} decimalSeparator="," value={extra.pct} onChange={(v) => setExtra({ pct: Number(v) || 0 })} suffix="%" aria-label="% cộng thêm" />
+          </div>
+        </div>
         <div className="quick">
           <button type="button" className={filter.from === today ? 'on' : ''} onClick={() => quick(0)}>Hôm nay</button>
           <button type="button" onClick={() => quick(6)}>7 ngày</button>
@@ -128,6 +167,7 @@ export default function PriceGrid() {
               <span className="good"><i className="dot-ok" /> <b>{counts.ok}</b> trong hòa vốn</span>
               <span className="bad"><i className="dot-over" /> <b>{counts.over}</b> vượt hòa vốn</span>
             </div>
+            {factor !== 1 && <span className="grid-pct-note">Giá số đang hiển thị đã cộng thêm <b>{pctText}%</b> (giá gốc × {String(Math.round(factor * 10000) / 10000).replace('.', ',')}), màu so hòa vốn tính theo giá mới</span>}
             <div className="grid-legend">
               <span><i className="cell-key ok" />≤ hòa vốn</span>
               <span><i className="cell-key warn" />vượt ≤ 15%</span>

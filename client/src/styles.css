@@ -1235,3 +1235,9 @@ tbody tr.pick-sum td.name small { display: inline-block; margin-left: 10px; font
 .stack tbody tr.pick-sum { border-color: #f2d58a; background: #fff7e0; }
 tbody tr.pick-sum td.gain { color: var(--gain); }
 tbody tr.pick-sum td.loss { color: var(--loss); }
+
+/* % cộng thêm ở trang Giá số theo giờ */
+.grid-pct { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.grid-pct > div { display: flex; align-items: center; gap: 8px; min-height: 38px; }
+.grid-pct .ant-input-number, .grid-pct .ant-input-number-affix-wrapper { width: 96px; }
+.grid-pct-note { padding: 4px 10px; border-radius: 999px; background: #fff4e5; color: #9a5300; font-size: 12.5px; }

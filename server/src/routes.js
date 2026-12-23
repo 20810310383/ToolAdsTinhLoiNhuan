@@ -305,6 +305,8 @@ router.get('/price-sheet', can('pricesheet.view'), async (req, res) => {
   res.json({ ...(await loadPriceSheet({ date, accountId, ownerId: trendOwner(req), leadSource: leadSourceOf(req) })), refreshMinutes: live });
 });
 
+const gridPct = (v) => ({ on: v?.on === true, pct: Math.min(1000, Math.max(0, Number(v?.pct) || 0)) });
+
 router.get('/trend-grid', can('grid.view'), async (req, res) => {
   const to = isDate(req.query.to) ? text(req.query.to) : today();
   const from = isDate(req.query.from) ? text(req.query.from) : addDays(to, -6);
@@ -322,6 +324,18 @@ router.get('/advisor/settings', async (req, res) => {
 router.put('/advisor/settings', can('report.edit'), async (req, res) => {
   const values = normalizeSettings(req.body);
   await AdvisorSetting.findOneAndUpdate({ owner: req.user._id }, { values }, { upsert: true });
+  res.json(values);
+});
+
+// % cộng thêm vào giá số ở trang "Giá số theo giờ": mỗi người tự đặt, chỉ cần quyền xem trang.
+router.get('/grid-pct', can('grid.view'), async (req, res) => {
+  const saved = await ReportOverride.findOne({ owner: req.user._id, kind: 'gridPct' }).lean();
+  res.json(gridPct(saved?.values));
+});
+
+router.put('/grid-pct', can('grid.view'), async (req, res) => {
+  const values = gridPct(req.body);
+  await ReportOverride.findOneAndUpdate({ owner: req.user._id, kind: 'gridPct' }, { values }, { upsert: true });
   res.json(values);
 });
 
