@@ -146,8 +146,8 @@ export default function PriceGrid() {
         <div className={`grid-pct ${extra.on ? 'on' : ''}`}>
           <span>Cộng thêm vào giá số</span>
           <div>
-            <Switch checked={extra.on} onChange={(on) => setExtra({ on })} checkedChildren="Bật" unCheckedChildren="Tắt" aria-label="Bật/tắt % cộng thêm" />
-            <InputNumber min={0} max={1000} step={1} decimalSeparator="," value={extra.pct} onChange={(v) => setExtra({ pct: Number(v) || 0 })} suffix="%" aria-label="% cộng thêm" />
+            <Switch checked={extra.on} onChange={(on) => setExtra({ on })} aria-label="Bật/tắt % cộng thêm" />
+            <InputNumber variant="borderless" controls={false} min={0} max={1000} step={1} decimalSeparator="," value={extra.pct} onChange={(v) => setExtra({ pct: Number(v) || 0 })} suffix="%" aria-label="% cộng thêm" />
           </div>
         </div>
         <div className="quick">

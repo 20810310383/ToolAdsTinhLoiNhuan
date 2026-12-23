@@ -1237,7 +1237,11 @@ tbody tr.pick-sum td.gain { color: var(--gain); }
 tbody tr.pick-sum td.loss { color: var(--loss); }
 
 /* % cộng thêm ở trang Giá số theo giờ */
-.grid-pct { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
-.grid-pct > div { display: flex; align-items: center; gap: 8px; min-height: 38px; }
-.grid-pct .ant-input-number, .grid-pct .ant-input-number-affix-wrapper { width: 96px; }
+.grid-pct { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.filters .grid-pct > div { display: flex; align-items: center; gap: 10px; height: 48px; box-sizing: border-box; padding: 0 6px 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; transition: border-color .2s, background .2s; }
+.filters .grid-pct.on > div { border-color: #f0a640; background: #fffaf2; }
+.filters .grid-pct .ant-switch { flex: none; min-height: 0; padding: 0; border: 0; border-radius: 100px; }
+.filters .grid-pct .ant-switch-checked { background: #e8890c; }
+.filters .grid-pct .ant-input-number { width: 92px; padding: 0 8px; border-left: 1px solid var(--line); border-radius: 0; }
+.filters .grid-pct .ant-input-number input { min-height: 0; height: 30px; padding: 0; border: 0; box-shadow: none; background: transparent; font-size: 16px; font-weight: 700; text-align: right; color: var(--ink); }
 .grid-pct-note { padding: 4px 10px; border-radius: 999px; background: #fff4e5; color: #9a5300; font-size: 12.5px; }
