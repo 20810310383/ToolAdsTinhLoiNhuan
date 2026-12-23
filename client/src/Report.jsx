@@ -408,7 +408,7 @@ export default function Report({ me, reload, goTo }) {
     </Popover>
   );
   const Th = ({ k, text, num, children }) => (
-    <th className={`sortable ${k === 'leads' ? 'col-lead' : ''} ${num ? 'num' : ''} ${sort.key === k ? 'sorted' : ''}`} aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+    <th className={`sortable ${k === 'leads' ? 'col-lead' : k === 'clicks' ? 'col-clicks' : ''} ${num ? 'num' : ''} ${sort.key === k ? 'sorted' : ''}`} aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button type="button" onClick={() => sortBy(k, text)} title="Bấm để sắp xếp">
         {children}<i className="arrow">{sort.key === k ? (sort.dir === 'asc' ? <CaretUpOutlined /> : <CaretDownOutlined />) : <SwapOutlined rotate={90} />}</i>
       </button>
@@ -540,7 +540,7 @@ export default function Report({ me, reload, goTo }) {
                   {on('verdict') && <Th k="verdict" text>Đề xuất</Th>}
                   {on('spend') && <Th k="spend" num>Chi tiêu</Th>}{on('leads') && <Th k="leads" num>Số lead</Th>}{on('costPerLead') && <Th k="costPerLead" num>Giá số</Th>}
                   {on('breakeven') && <Th k="breakeven" num>Hòa vốn</Th>}{on('profitPerLead') && <Th k="profitPerLead" num>Lãi/lead</Th>}{on('profit') && <Th k="profit" num>Tổng lợi nhuận</Th>}
-                  {on('impressions') && <Th k="impressions" num>Lượt hiển thị</Th>}{on('clicks') && <Th k="clicks" num>Lượt click vào liên kết</Th>}
+                  {on('impressions') && <Th k="impressions" num>Lượt hiển thị</Th>}{on('clicks') && <Th k="clicks" num><span>Lượt click<br />vào liên kết</span></Th>}
                   {on('cpm') && <Th k="cpm" num>CPM</Th>}{on('cpc') && <Th k="cpc" num>CPC</Th>}{on('ctr') && <Th k="ctr" num>CTR</Th>}{on('frequency') && <Th k="frequency" num>Tần suất</Th>}
                 </tr>
               </thead>

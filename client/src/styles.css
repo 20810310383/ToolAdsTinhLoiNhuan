@@ -969,3 +969,6 @@ tbody tr:has(.off-tag) td.grp-adset { color: #7a8396; }
 .col-pick .ant-checkbox-wrapper { margin: 0; flex-direction: row; align-items: center; gap: 0; font-size: 14px; font-weight: 400; color: var(--ink); }
 .col-pick > .ant-btn { grid-column: 1 / -1; justify-self: start; margin-top: 4px; }
 @media (max-width: 720px) { .date-bar-in .col-btn { order: 1; margin-left: auto; } .date-bar-in .date-bar-stats { order: 2; } }
+/* Cột "Lượt click vào liên kết": tiêu đề 2 dòng, cột co vừa đủ */
+.card.table th.col-clicks { width: 1%; }
+.card.table th.col-clicks button { line-height: 1.25; text-align: right; }
