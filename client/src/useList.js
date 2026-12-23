@@ -19,7 +19,7 @@ export function useList(path) {
       return false;
     }
   }
-  return { items, error, send };
+  return { items, error, send, reload };
 }
 
 export async function submitForm(event, save) {

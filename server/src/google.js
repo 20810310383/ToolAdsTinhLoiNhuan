@@ -75,10 +75,12 @@ const headers = ({ token, devToken, loginCustomerId }) => ({
 });
 
 /** Chạy một câu GAQL, tự lật trang. opts: { customerId, token, devToken, loginCustomerId, version, fetchImpl } */
-export async function search(query, { customerId, version, fetchImpl = fetch, ...auth }) {
+export async function search(query, { customerId, version, fetchImpl = fetch, onCall, ...auth }) {
   const url = `${ADS_BASE}/${version}/customers/${cleanCustomerId(customerId)}/googleAds:search`;
   const rows = [];
   let pageToken;
+  // Đếm hạn mức: một câu hỏi là một lượt, các trang sau (nextPageToken) Google không tính.
+  await onCall?.();
   for (let page = 0; page === 0 || pageToken; page += 1) {
     if (page >= 200) throw new Error('Google Ads trả về quá nhiều trang');
     const res = await fetchImpl(url, {
@@ -188,7 +190,8 @@ export async function fetchGoogleStatuses({ level = 'campaign', ...opts }) {
 }
 
 /** Các tài khoản Google Ads mà người dùng truy cập được (kể cả tài khoản con dưới MCC). */
-export async function fetchGoogleAccounts({ token, devToken, version, fetchImpl = fetch }) {
+export async function fetchGoogleAccounts({ token, devToken, version, fetchImpl = fetch, onCall }) {
+  await onCall?.();
   const res = await fetchImpl(`${ADS_BASE}/${version}/customers:listAccessibleCustomers`, {
     headers: headers({ token, devToken }),
     signal: AbortSignal.timeout(30000),
@@ -200,7 +203,7 @@ export async function fetchGoogleAccounts({ token, devToken, version, fetchImpl 
   for (const root of roots) {
     const rows = await search(
       'SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.manager, customer_client.status FROM customer_client WHERE customer_client.level <= 1',
-      { customerId: root, loginCustomerId: root, token, devToken, version, fetchImpl },
+      { customerId: root, loginCustomerId: root, token, devToken, version, fetchImpl, onCall },
     ).catch(() => []);
     for (const r of rows) {
       const c = r.customerClient ?? {};

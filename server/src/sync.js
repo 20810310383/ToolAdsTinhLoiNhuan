@@ -1,6 +1,7 @@
 import { config } from './config.js';
 import { addDays, chunks, today } from './dates.js';
 import { accessToken, fetchGoogleInsights, fetchGoogleStatuses } from './google.js';
+import { countOp, due, googleMinutes } from './googleQuota.js';
 import { fetchCurrency, fetchInsights as fetchMetaInsights, fetchStatuses as fetchMetaStatuses } from './meta.js';
 import { AdAccount, Adset, AdsetStat, Campaign, DailyStat, PriceSnapshot, AdsetSnapshot, User } from './models.js';
 import { activeLimit, alertAdmins, campaignFields, canReceive, fetchedAt, overToSave, remindBudgets, runBudgetAlerts, statusFields } from './budgetAlert.js';
@@ -41,7 +42,10 @@ async function googleAuth(account, owners) {
     throw new Error('Không đọc được token Google đã lưu, hãy kết nối lại');
   }
   const token = await accessToken({ refreshToken, clientId: config.googleClientId, clientSecret: config.googleClientSecret });
-  return { customerId: account.actId, loginCustomerId: account.loginCustomerId, token, devToken: config.googleDevToken, version: config.googleVersion };
+  return {
+    customerId: account.actId, loginCustomerId: account.loginCustomerId, token,
+    devToken: config.googleDevToken, version: config.googleVersion, onCall: () => countOp(account.owner),
+  };
 }
 
 // token là chuỗi (Meta) hoặc object tùy chọn đã dựng sẵn (Google).
@@ -224,9 +228,18 @@ export async function syncAll({ since, until, ownerId, auto = false } = {}) {
   const owners = await User.find({ _id: { $in: accounts.map((a) => a.owner).filter(Boolean) } }, 'metaToken googleToken role');
   const byId = new Map(owners.map((u) => [String(u._id), u]));
   const results = [];
+  // Google có hạn mức lượt gọi mỗi ngày nên tự kéo số hôm nay theo nhịp riêng (mục Cài đặt), Meta giữ nhịp cũ.
+  const minutes = auto && until >= today() && accounts.some(isGoogle) ? await googleMinutes() : 0;
   for (const account of accounts) {
     const id = String(account._id);
     if (auto && blocked.get(id) > Date.now()) continue;
+    let from = since;
+    if (minutes && isGoogle(account)) {
+      if (!due(googleTried.get(id) ?? account.lastSyncAt?.getTime(), minutes)) continue;
+      googleTried.set(id, Date.now());
+      // Đã đến lượt thì lấy đủ mấy ngày gần nhất, để đợt kéo 3 ngày không bị đợt "chỉ hôm nay" chen mất.
+      from = addDays(until, 1 - config.syncDays) < since ? addDays(until, 1 - config.syncDays) : since;
+    }
     if (!auto) blocked.delete(id);
     if (running.has(id)) {
       results.push({ account: account.name, error: 'Đang đồng bộ, thử lại sau' });
@@ -234,7 +247,7 @@ export async function syncAll({ since, until, ownerId, auto = false } = {}) {
     }
     running.add(id);
     try {
-      await syncAccount(account, isGoogle(account) ? await googleAuth(account, byId) : tokenFor(account, byId), since, until);
+      await syncAccount(account, isGoogle(account) ? await googleAuth(account, byId) : tokenFor(account, byId), from, until);
       if (until >= today()) await snapshotToday(account).catch((err) => console.error('Không chụp được số theo giờ:', err.message));
       account.lastSyncAt = new Date();
       account.lastError = '';
@@ -253,6 +266,9 @@ export async function syncAll({ since, until, ownerId, auto = false } = {}) {
 
 // Tài khoản lỗi token hoặc lỗi 3 lần liền thì vòng dò ngân sách cho nghỉ 10 phút.
 const misses = new Map();
+// Lần thử đọc gần nhất của từng tài khoản Google, để giãn đúng nhịp đã cài.
+const googleTried = new Map();
+const googleWatched = new Map();
 const WATCH_BATCH = 5;
 
 async function watchAccount(account, owners) {
@@ -262,6 +278,11 @@ async function watchAccount(account, owners) {
   if (blocked.get(id) > now || miss?.until > now) return;
   // Đợt đồng bộ vừa lấy xong thì dùng luôn số đó.
   if (now - (fetchedAt.get(id) || 0) < Math.min(90000, config.budgetMinutes * 45000)) return;
+  // Đợt đọc số liệu đã kèm trạng thái, nên với Google chỉ dò thêm khi đợt đó bị trễ.
+  if (isGoogle(account)) {
+    if (!due(Math.max(fetchedAt.get(id) || 0, googleWatched.get(id) || 0), (await googleMinutes()) + 3, now)) return;
+    googleWatched.set(id, now);
+  }
   let ok = false;
   let tokenError = false;
   try {

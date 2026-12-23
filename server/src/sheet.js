@@ -28,9 +28,9 @@ export const targetFor = (user) => ownTarget(user) ?? envTarget(user);
 export const sheetEnabled = (user) => Boolean((user.sheetUrl && user.sheetSecret) || envTarget(user));
 
 /** Ghi đè một tab trong Google Sheet bằng báo cáo đã tính. */
-export async function pushSheet(target, { tab, from, to, group, accountId }) {
+export async function pushSheet(target, { tab, from, to, group, accountId, platform }) {
   if (!target) throw new Error('Chưa cài Google Sheet, bấm “Google Sheet” để nhập');
-  const report = await loadReport({ from, to, group, accountId, ownerId: target.ownerId });
+  const report = await loadReport({ from, to, group, accountId, platform, ownerId: target.ownerId });
   const res = await fetch(target.url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

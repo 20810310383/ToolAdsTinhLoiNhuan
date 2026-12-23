@@ -73,3 +73,11 @@ test('link có gạch giữa mã: penren.vn/giay-k-202 là K202', () => {
   assert.equal(skuFromUrl('https://www.penren.vn/giay-nam-k-202'), 'k202');
   assert.equal(skuFromUrl('https://web.kalamita.vn/dkt1depk255fb'), 'depk255');
 });
+
+test('tab Facebook/Google: đơn không rõ tài khoản chỉ tính cho một bên theo utm_source', () => {
+  const leads = [lead('gg', { source: 'google' }), lead('fb', { source: 'facebook' }), lead('trong'), lead('ro', { campaignId: 'c2', source: 'google' })];
+  const none = { stats: [], viewed: new Set() };
+  assert.deepEqual(who(run(leads, { ...none, platform: 'google' }).list), ['gg']);
+  assert.deepEqual(who(run(leads, { ...none, platform: 'facebook', viewed: new Set(['A']) }).list).sort(), ['fb', 'ro', 'trong']);
+  assert.equal(run(leads).list.length, 4);
+});

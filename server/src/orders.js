@@ -256,7 +256,7 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
   const skip = await duplicateIds(ids, from, to);
   const rows = await Order.aggregate([
     { $match: { owner: { $in: ids }, date: { $gte: from, $lte: to }, ...(skip.length ? { _id: { $nin: skip } } : {}) } },
-    { $group: { _id: { owner: '$owner', date: '$date', adsetId: '$adsetId', campaignId: '$campaignId', phone: '$phone', sku: '$sku', product: '$product', landingUrl: '$landingUrl', id: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$phone', ''] } }, 0] }, null, '$_id'] } }, n: { $sum: 1 }, name: { $first: '$name' } } },
+    { $group: { _id: { owner: '$owner', date: '$date', adsetId: '$adsetId', campaignId: '$campaignId', phone: '$phone', sku: '$sku', product: '$product', landingUrl: '$landingUrl', id: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$phone', ''] } }, 0] }, null, '$_id'] } }, n: { $sum: 1 }, name: { $first: '$name' }, source: { $first: '$source' } } },
   ]);
   const own = new Set(users.map((u) => String(u._id)));
   const byAdset = new Map();
@@ -270,7 +270,7 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
     if (adsetId) add(byAdset, `${owner}|${date}|${adsetId}`, who);
     const camp = campaignId || (adsetId ? campaignOfAdset(adsetId) : '');
     if (camp) add(byCampaign, `${owner}|${date}|${camp}`, who);
-    leads.push({ date, adsetId: adsetId || '', campaignId: camp || '', who, phone: phone || '', name: r.name || '', sku: sku || '', product: product || '', landingUrl: landingUrl || '' });
+    leads.push({ date, adsetId: adsetId || '', campaignId: camp || '', who, phone: phone || '', name: r.name || '', sku: sku || '', product: product || '', landingUrl: landingUrl || '', source: r.source || '' });
     if (!camp && !lost.has(`${owner}|${date}|${who}`)) lost.set(`${owner}|${date}|${who}`, { phone: phone || '', name: r.name || '', date, noCampaign: true });
   }
   return {

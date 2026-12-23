@@ -19,6 +19,7 @@ import { isEmail, mailReady, sendMail } from './mail.js';
 import { addOrphanLeads, buildMatrix } from './matrix.js';
 import { isScriptUrl, pushMatrix, pushSheet, sheetEnabled, targetFor } from './sheet.js';
 import { resyncOwner, syncAll } from './sync.js';
+import { countOp, MINUTE_CHOICES, usageToday } from './googleQuota.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const text = (v) => String(v ?? '').trim();
@@ -34,7 +35,9 @@ function reportParams(source) {
   // Một hoặc nhiều tài khoản, cách nhau bằng dấu phẩy.
   const accountId = text(source.accountId).split(',').map((x) => x.trim()).filter(isId).join(',');
   const list = (v) => text(v).split(',').map((x) => x.trim()).filter(Boolean).slice(0, 200).join(',');
-  return { from, to, group, accountId, product: list(source.product), adset: list(source.adset), campaign: list(source.campaign) };
+  // Tab Facebook / Google trên báo cáo; bỏ trống là tất cả.
+  const platform = ['facebook', 'google'].includes(text(source.platform)) ? text(source.platform) : '';
+  return { from, to, group, accountId, platform, product: list(source.product), adset: list(source.adset), campaign: list(source.campaign) };
 }
 
 export const router = express.Router();
@@ -109,10 +112,16 @@ router.get('/google/adaccounts', can('setup.edit'), async (req, res) => {
   if (!req.user.googleToken) throw fail(400, 'Hãy kết nối Google Ads trước');
   try {
     const token = await accessToken({ refreshToken: decrypt(req.user.googleToken, config.jwtSecret), clientId: config.googleClientId, clientSecret: config.googleClientSecret });
-    res.json(await fetchGoogleAccounts({ token, devToken: config.googleDevToken, version: config.googleVersion }));
+    const onCall = () => countOp(req.user._id);
+    res.json(await fetchGoogleAccounts({ token, devToken: config.googleDevToken, version: config.googleVersion, onCall }));
   } catch (err) {
     throw fail(400, err.message);
   }
+});
+
+// Hạn mức Google Ads dùng chung cả web: ai xem được mục Cài đặt đều thấy còn bao nhiêu và ai đã dùng bao nhiêu.
+router.get('/google/usage', can('setup.view'), async (req, res) => {
+  res.json({ ...(await usageToday()), canEdit: (req.actor ?? req.user).role === 'admin' });
 });
 
 router.delete('/me/google-token', can('setup.edit'), async (req, res) => {
@@ -712,6 +721,13 @@ async function budgetView(me) {
     admins: admins.map((u) => ({ id: u._id, name: u.name || u.username, username: u.username, ready: canReceive(u), telegram: hasTelegram(u), mail: hasMail(u) })),
   };
 }
+router.put('/google/settings', async (req, res) => {
+  const minutes = Number(req.body?.minutes);
+  if (!MINUTE_CHOICES.includes(minutes)) throw fail(400, `Chọn một trong các nhịp: ${MINUTE_CHOICES.join(', ')} phút`);
+  await AppSetting.updateOne({ key: 'google' }, { $set: { minutes } }, { upsert: true });
+  res.json({ ...(await usageToday()), canEdit: true });
+});
+
 router.get('/budget-alert', async (req, res) => res.json(await budgetView(req.actor ?? req.user)));
 
 const readAlertEmail = (v) => {

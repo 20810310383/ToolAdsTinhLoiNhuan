@@ -25,7 +25,10 @@ export function orderProduct(o, codes, campaignProduct = '') {
  * - inCampaign: lead đã nằm trong dòng chiến dịch nhưng không có ID nhóm (chỉ để xem, không cộng thêm).
  * - products: mã sản phẩm của các lead trên trước khi lọc, cho ô chọn sản phẩm.
  */
-export function splitLeads({ leads, stats, byAdset, adsets, campaigns, viewed, codes, wantProducts = [], wantCampaigns = [], wantAdsets = [] }) {
+/** utm_source của đơn thuộc nền tảng nào; không ghi gì hoặc nguồn khác thì tính là Facebook. */
+const platformOfSource = (source) => (/google|adwords|^gg/i.test(source || '') ? 'google' : 'facebook');
+
+export function splitLeads({ leads, stats, byAdset, adsets, campaigns, viewed, codes, wantProducts = [], wantCampaigns = [], wantAdsets = [], platform = '' }) {
   const field = byAdset ? 'adsetId' : 'campaignId';
   const rows = new Set(stats.map((s) => `${s.date}|${s[field]}`));
   const inRow = (l) => !!l[field] && rows.has(`${l.date}|${l[field]}`);
@@ -48,6 +51,8 @@ export function splitLeads({ leads, stats, byAdset, adsets, campaigns, viewed, c
     for (const l of [...source].sort((a, b) => rank(a) - rank(b))) {
       const account = adsets.get(l.adsetId)?.account || campaigns.get(l.campaignId)?.account;
       if (account && !viewed.has(account)) continue;
+      // Đơn không rõ tài khoản: chỉ tính cho một nền tảng theo utm_source, tránh đếm ở cả hai tab.
+      if (!account && platform && platformOfSource(l.source) !== platform) continue;
       const code = orderProduct(l, codes, campaigns.get(l.campaignId)?.product);
       if (code) products.add(code);
       if (wantProducts.length && !wantProducts.includes(code)) continue;

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, DownOutlined, EditOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined, WarningFilled } from '@ant-design/icons';
+import { AppstoreOutlined, FacebookFilled, GoogleOutlined, CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, DownOutlined, EditOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined, WarningFilled } from '@ant-design/icons';
 import { Button, Checkbox, Drawer, Popover, Tooltip } from 'antd';
 import { api, copyText, day, getViewAs, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
 import { mergeDays } from './mergeDays.js';
@@ -98,7 +98,7 @@ function NoGroup({ list }) {
 
 export default function Report({ me, reload, goTo, can }) {
   const edit = can('report.edit');
-  const [filter, setFilter] = useState({ from: day(), to: day(), group: 'adset', accountId: '', product: '', campaign: '', adset: '' });
+  const [filter, setFilter] = useState({ from: day(), to: day(), group: 'adset', platform: '', accountId: '', product: '', campaign: '', adset: '' });
   const [showSettings, setShowSettings] = useState(false);
   const [accounts, setAccounts] = useState([]);
   const pickedAcc = filter.accountId ? filter.accountId.split(',') : [];
@@ -349,7 +349,7 @@ export default function Report({ me, reload, goTo, can }) {
     const results = await api('/sync', { method: 'POST', body: filter });
     const failed = results.filter((r) => r.error);
     if (!results.length) return 'Chưa có tài khoản quảng cáo nào. Vào mục Cài đặt để thêm.';
-    return failed.length ? failed.map((r) => `${r.account}: ${r.error}`).join(' · ') : 'Đã lấy số mới từ Meta.';
+    return failed.length ? failed.map((r) => `${r.account}: ${r.error}`).join(' · ') : 'Đã lấy số mới.';
   });
 
   const push = () => run('sheet', async () => {
@@ -374,14 +374,18 @@ export default function Report({ me, reload, goTo, can }) {
   const pickedAdset = filter.adset ? filter.adset.split(',') : [];
   const optProducts = data?.options?.products || [];
   const optAdsets = (data?.options?.adsets || []).filter((a) => (!pickedProd.length || pickedProd.includes(a.product)) && (!pickedCamp.length || pickedCamp.includes(a.campaignId)));
-  const lastSync = accounts.map((a) => a.lastSyncAt).filter(Boolean).sort().at(-1);
+  // Tài khoản thuộc tab đang xem (Tất cả / Facebook / Google).
+  const inPlat = (a, p) => !p || (a.platform || 'facebook') === p;
+  const tabAccounts = accounts.filter((a) => inPlat(a, filter.platform));
+  const clickLabel = filter.platform === 'google' ? 'Lượt click' : 'Lượt click vào liên kết';
+  const lastSync = tabAccounts.map((a) => a.lastSyncAt).filter(Boolean).sort().at(-1);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
   const left = lastSync ? Math.round((new Date(lastSync).getTime() + (data?.refreshMinutes || 5) * 60000 - now) / 1000) : 0;
-  const errors = accounts.filter((a) => a.lastError);
+  const errors = tabAccounts.filter((a) => a.lastError);
   const t = data?.total;
   const lostList = data?.unattributedList || [];
   const sorted = useMemo(() => {
@@ -485,9 +489,9 @@ export default function Report({ me, reload, goTo, can }) {
   const togglePage = () => setPicked((p) => { const n = new Set(p); sorted.forEach((r) => pick(n, r, !pageAll)); return n; });
   const sel = chosen.reduce((s, r) => ({ spend: s.spend + (r.spend || 0), leads: s.leads + (r.leads || 0), profit: s.profit + (r.profit || 0), known: s.known + (r.profit === null ? 0 : 1) }), { spend: 0, leads: 0, profit: 0, known: 0 });
   const cols = [
-    show.date && ['Ngày', (r) => viDate(r.date)], show.campaign && ['Chiến dịch', (r) => r.campaign], show.campaign && ['Tk fb ads', (r) => r.account], show.adset && ['Nhóm quảng cáo', (r) => r.adset], show.adset && ['Ngân sách nhóm', (r) => r.adsetBudget || ''], show.adset && ['ID nhóm', (r) => r.adsetId || ''], show.campaign && ['ID chiến dịch', (r) => r.campaignId || ''], ['Đề xuất', (r) => (r.verdict ? VERDICTS[r.verdict].label + (r.reasons?.length ? ': ' + r.reasons.join('; ') : '') : '')],
+    show.date && ['Ngày', (r) => viDate(r.date)], show.campaign && ['Chiến dịch', (r) => r.campaign], show.campaign && ['Tk ads', (r) => r.account], show.adset && ['Nhóm quảng cáo', (r) => r.adset], show.adset && ['Ngân sách nhóm', (r) => r.adsetBudget || ''], show.adset && ['ID nhóm', (r) => r.adsetId || ''], show.campaign && ['ID chiến dịch', (r) => r.campaignId || ''], ['Đề xuất', (r) => (r.verdict ? VERDICTS[r.verdict].label + (r.reasons?.length ? ': ' + r.reasons.join('; ') : '') : '')],
     show.product && ['Mã SP', (r) => r.product || ''], ['Chi tiêu', (r) => r.spend], ['Số lead', (r) => r.leads], ['Giá số', (r) => r.costPerLead],
-    ['Hòa vốn', (r) => r.breakeven], ['Lãi/lead', (r) => r.profitPerLead], ['Tổng lợi nhuận', (r) => r.profit], ['Lượt hiển thị', (r) => r.impressions ?? ''], ['Lượt click vào liên kết', (r) => r.clicks ?? ''], ['CPM', (r) => r.cpm ?? ''], ['CPC', (r) => r.cpc ?? ''], ['CTR (%)', (r) => (r.ctr == null ? '' : r.ctr.toFixed(2))], ['Tần suất', (r) => (r.frequency ? r.frequency.toFixed(2) : '')],
+    ['Hòa vốn', (r) => r.breakeven], ['Lãi/lead', (r) => r.profitPerLead], ['Tổng lợi nhuận', (r) => r.profit], ['Lượt hiển thị', (r) => r.impressions ?? ''], [clickLabel, (r) => r.clicks ?? ''], ['CPM', (r) => r.cpm ?? ''], ['CPC', (r) => r.cpc ?? ''], ['CTR (%)', (r) => (r.ctr == null ? '' : r.ctr.toFixed(2))], ['Tần suất', (r) => (r.frequency ? r.frequency.toFixed(2) : '')],
   ].filter(Boolean);
   async function editBreakeven(codes) {
     codes = [...new Set(codes.filter(Boolean))];
@@ -562,7 +566,7 @@ export default function Report({ me, reload, goTo, can }) {
   ) : <td data-label="Đề xuất" />);
   const metricMap = (r) => ({
     impressions: <td data-label="Lượt hiển thị" className="num">{money(r.impressions)}</td>,
-    clicks: <td data-label="Lượt click vào liên kết" className="num">{money(r.clicks)}</td>,
+    clicks: <td data-label={clickLabel} className="num">{money(r.clicks)}</td>,
     cpm: <td data-label="CPM" className="num">{r.cpm ? money(r.cpm) : '—'}</td>,
     cpc: <td data-label="CPC" className="num">{r.cpc ? money(r.cpc) : '—'}</td>,
     ctr: <td data-label="CTR" className="num">{pctTxt(r.ctr)}</td>,
@@ -652,8 +656,36 @@ export default function Report({ me, reload, goTo, can }) {
     </th>
   );
 
+  const platTabs = (
+    <nav className="plat-tabs" aria-label="Nền tảng quảng cáo">
+      {[['', 'Tất cả', <AppstoreOutlined />], ['facebook', 'Facebook Ads', <FacebookFilled />], ['google', 'Google Ads', <GoogleOutlined />]].map(([key, label, icon]) => (
+        <button key={key} type="button" className={`${key || 'all'}${filter.platform === key ? ' active' : ''}`} aria-pressed={filter.platform === key}
+          onClick={() => filter.platform !== key && set({ platform: key, accountId: '', campaign: '', adset: '' })}>
+          {icon}<span>{label}</span><em title="Số tài khoản quảng cáo đã kết nối">{accounts.filter((a) => inPlat(a, key)).length}</em>
+        </button>
+      ))}
+    </nav>
+  );
+  // Tab chưa có tài khoản nào: hướng dẫn kết nối thay vì hiện bảng trống.
+  if (filter.platform && data && !tabAccounts.length) {
+    const google = filter.platform === 'google';
+    return (
+      <>
+        {platTabs}
+        <section className={`card plat-empty ${filter.platform}`}>
+          <i>{google ? <GoogleOutlined /> : <FacebookFilled />}</i>
+          <h3>Chưa có tài khoản {google ? 'Google Ads' : 'Facebook Ads'} nào</h3>
+          <p>Kết nối tài khoản trong mục Cài đặt, sau đó bấm “Lấy số mới” để xem chiến dịch, nhóm quảng cáo, chi tiêu và lead ở đây.</p>
+          {google && <p className="note">Nếu mã nhà phát triển Google Ads còn ở mức Test thì chỉ đọc được tài khoản thử. Cần được duyệt mức Explorer để đọc tài khoản thật.</p>}
+          {can('setup.view') && <button type="button" className="primary" onClick={() => goTo('setup')}>Mở Cài đặt</button>}
+        </section>
+      </>
+    );
+  }
+
   return (
     <>
+      {platTabs}
       <section className="card filters">
         <label>Từ ngày<input type="date" value={filter.from} max={filter.to} onChange={(e) => set({ from: e.target.value })} /></label>
         <label>Đến ngày<input type="date" value={filter.to} min={filter.from} onChange={(e) => set({ to: e.target.value })} /></label>
@@ -664,10 +696,10 @@ export default function Report({ me, reload, goTo, can }) {
         </div>
         <div className="field">Tài khoản
           <details className="multi">
-            <summary>{pickedAcc.length === 0 || pickedAcc.length === accounts.length ? 'Tất cả' : pickedAcc.length === 1 ? (accounts.find((a) => a._id === pickedAcc[0])?.name || '1 tài khoản') : `${pickedAcc.length} tài khoản`}</summary>
+            <summary>{pickedAcc.length === 0 || pickedAcc.length === tabAccounts.length ? 'Tất cả' : pickedAcc.length === 1 ? (accounts.find((a) => a._id === pickedAcc[0])?.name || '1 tài khoản') : `${pickedAcc.length} tài khoản`}</summary>
             <div className="multi-list">
               <label><input type="checkbox" checked={pickedAcc.length === 0} onChange={() => set({ accountId: '' })} /> Tất cả</label>
-              {accounts.map((a) => (
+              {tabAccounts.map((a) => (
                 <label key={a._id}><input type="checkbox" checked={pickedAcc.includes(a._id)} onChange={() => set({ accountId: (pickedAcc.includes(a._id) ? pickedAcc.filter((x) => x !== a._id) : [...pickedAcc, a._id]).join(',') })} /> {a.name}</label>
               ))}
             </div>
@@ -773,7 +805,7 @@ export default function Report({ me, reload, goTo, can }) {
                   {dateCol && th('date', true, 'Ngày')}
                   {show.campaign && th('campaign', true, 'Chiến dịch')}
                   {show.adset && th('adset', true, 'Nhóm quảng cáo')}
-                  {colOptions.filter(([k]) => on(k)).map(([k, label]) => th(k, k === 'product' || k === 'verdict', k === 'clicks' ? <span>Lượt click<br />vào liên kết</span> : label))}
+                  {colOptions.filter(([k]) => on(k)).map(([k, label]) => th(k, k === 'product' || k === 'verdict', k === 'clicks' ? (filter.platform === 'google' ? clickLabel : <span>Lượt click<br />vào liên kết</span>) : label))}
                 </tr>
               </thead>
             );
@@ -941,7 +973,7 @@ export default function Report({ me, reload, goTo, can }) {
             <span className={`live-dot ${left > 0 ? '' : 'wait'}`} />
             {lastSync ? (
               <>
-                <b>{left > 0 ? `Số mới sau ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Đang chờ số mới từ Meta…'}</b>
+                <b>{left > 0 ? `Số mới sau ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Đang chờ số mới…'}</b>
                 <span>Lấy lần cuối {stamp(lastSync)} · trang tự làm mới mỗi 20 giây</span>
               </>
             ) : <b>Chưa lấy số lần nào</b>}

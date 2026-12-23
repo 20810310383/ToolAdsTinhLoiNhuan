@@ -211,16 +211,27 @@ const adsetSnapshot = new Schema({
 adsetSnapshot.index({ account: 1, date: 1, hour: 1, adsetId: 1 }, { unique: true });
 export const AdsetSnapshot = model('AdsetSnapshot', adsetSnapshot);
 
-// Cài đặt chung của cả web, mỗi mục một bản ghi (khóa = `key`). Hiện có: 'budget' (cảnh báo hạn mức ngân sách).
+// Cài đặt chung của cả web, mỗi mục một bản ghi (khóa = `key`). Hiện có: 'budget' (cảnh báo hạn mức ngân sách), 'google' (nhịp tự đọc Google Ads).
 const appSetting = new Schema({
   key: { type: String, required: true, unique: true },
   enabled: { type: Boolean, default: false },
   limit: { type: Number, default: 10000000, min: 0 },
   // Còn vượt thì bao nhiêu phút nhắc lại một lần: 0 = không nhắc, 1 = mỗi lần dò.
   repeat: { type: Number, default: 1, min: 0 },
+  // Mục 'google': bao nhiêu phút tự đọc số liệu hôm nay một lần.
+  minutes: { type: Number, default: 15 },
   // Đổi mỗi lần bật lại cảnh báo, để các mục đang vượt được báo lại từ đầu.
   epoch: { type: Number, default: 0 },
   // Đã báo những gì cho từng admin: { <id admin>: { for: dấu nhận biết (sentMark), items: { <khóa nhóm>: { budget, at } } } }.
   sent: { type: Schema.Types.Mixed, default: {} },
 }, { timestamps: true, minimize: false });
 export const AppSetting = model('AppSetting', appSetting);
+
+// Số lượt gọi Google Ads API của từng người trong từng ngày (giờ Việt Nam) — hạn mức dùng chung cho cả web.
+const googleUsage = new Schema({
+  day: { type: String, required: true },
+  user: { type: Schema.Types.ObjectId, ref: 'User' },
+  ops: { type: Number, default: 0 },
+});
+googleUsage.index({ day: 1, user: 1 }, { unique: true });
+export const GoogleUsage = model('GoogleUsage', googleUsage);

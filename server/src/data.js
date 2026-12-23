@@ -68,10 +68,10 @@ async function trendOrderLeads(scope, from, to, force) {
   return { owns: (account) => owners.has(String(account.owner)), adset: ol.adset, campaign: ol.campaign };
 }
 
-export async function loadReport({ from, to, group, ownerId, accountId, product = '', adset = '', campaign = '', leadSource = '' }) {
+export async function loadReport({ from, to, group, ownerId, accountId, product = '', adset = '', campaign = '', leadSource = '', platform = '' }) {
   if (!ownerId) throw new Error('Thiếu người dùng');
   const allAccounts = await AdAccount.find({ owner: ownerId }).lean();
-  const accounts = allAccounts.filter((a) => inAccounts(accountId, a));
+  const accounts = allAccounts.filter((a) => inAccounts(accountId, a) && (!platform || (a.platform || 'facebook') === platform));
   const byId = new Map(accounts.map((a) => [String(a._id), a]));
   const ids = accounts.map((a) => a._id);
   const allIds = allAccounts.map((a) => a._id);
@@ -155,7 +155,7 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
   const left = ol && splitLeads({
     leads: ol.leads, stats, byAdset, adsets, campaigns: campaignIndex, viewed: new Set(byId.keys()),
     codes: [...new Set([...codes, ...[...campaignIndex.values()].map((c) => c.product).filter(Boolean)])],
-    wantProducts, wantCampaigns, wantAdsets,
+    wantProducts, wantCampaigns, wantAdsets, platform,
   });
   if (left) {
     // Tổng = lead trong các dòng + lead không nằm ở dòng nào.
