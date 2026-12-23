@@ -152,6 +152,8 @@ async function syncStatuses(account, token, levels = ['campaign', 'adset']) {
   await rollUpAdsetBudgets(account);
   if (!got.campaign && !got.adset) return false;
   statusAt.set(String(account._id), Date.now());
+  // Vừa lấy về là xét ngay, không đợi các tài khoản khác; chạy nền để không làm chậm báo cáo.
+  runBudgetAlerts().catch((err) => console.warn('Cảnh báo ngân sách lỗi:', err.message));
   return true;
 }
 
@@ -289,9 +291,9 @@ async function watchBudgets() {
     const byId = new Map(owners.map((u) => [String(u._id), u]));
     for (let i = 0; i < accounts.length; i += WATCH_BATCH) {
       await Promise.all(accounts.slice(i, i + WATCH_BATCH).map((a) => watchAccount(a, byId)));
-      // Báo sau từng đợt, không đợi hết mọi tài khoản.
-      await runBudgetAlerts();
     }
+    // Mỗi tài khoản lấy xong đã tự báo; lượt này gửi lại những tin lần trước gửi lỗi.
+    await runBudgetAlerts();
   } catch (err) {
     console.warn('Dò ngân sách lỗi:', err.message);
   } finally {

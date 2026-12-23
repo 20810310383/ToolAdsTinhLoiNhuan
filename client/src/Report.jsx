@@ -5,7 +5,7 @@ import { Button, Checkbox, Drawer, Popover, Tooltip } from 'antd';
 import { api, copyText, day, getViewAs, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
 import { FLAGS, Settings, VERDICTS } from './Advisor.jsx';
 
-const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
+const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['3 ngày', -2, 0], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
 
 // Thẻ đề xuất phía trên bảng: bấm để lọc, bấm lại để bỏ lọc. "Có cảnh báo" độc lập với đề xuất nên có thể trùng dòng với thẻ khác.
 const VCARDS = [['kill', 'Nên tắt', <StopOutlined key="i" />], ['scale', 'Nên nuôi', <RiseOutlined key="i" />], ['keep', 'Giữ', <CheckCircleOutlined key="i" />], ['warn', 'Có cảnh báo', <WarningOutlined key="i" />]];
@@ -299,7 +299,13 @@ export default function Report({ me, reload, goTo, can }) {
   const pickVerdict = (v) => { setPage(1); setPicked(new Set()); setVerdict((old) => (old === v ? '' : v)); };
   const [picked, setPicked] = useState(() => new Set());
   const [folded, setFolded] = useState(() => new Set());
-  const set = (patch) => { setPage(1); setPicked(new Set()); setFilter((f) => ({ ...f, ...patch })); };
+  const set = (patch) => {
+    setPage(1);
+    // Chỉ đổi ngày thì giữ dấu tích theo nhóm/chiến dịch để so sánh; đổi bộ lọc khác thì bỏ chọn.
+    const datesOnly = Object.keys(patch).every((k) => k === 'from' || k === 'to');
+    setPicked((p) => new Set(datesOnly ? [...[...p].filter((k) => k[0] === '*'), ...(data?.rows || []).filter(isPicked).map(baseOf).filter(Boolean)] : []));
+    setFilter((f) => ({ ...f, ...patch }));
+  };
 
   const load = useCallback(async (quiet) => {
     try {
@@ -397,6 +403,16 @@ export default function Report({ me, reload, goTo, can }) {
   const spendPct = (r) => [...new Set(String(r.account || '').split(', ').map((n) => { const a = accounts.find((x) => x.name === n); return a ? (a.currency && a.currency !== 'VND' ? 'tỷ giá ' + (a.spendFactor ?? 1) : adjText(a.spendFactor ?? 1)) : null; }).filter((v) => v !== null))].join(' / ');
   const platOf = (name) => { const a = accounts.find((x) => x.name === name); return PLATFORMS[a?.platform || 'facebook'] || a?.platform; };
   const keyOf = (r) => `${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
+  // Khóa không kèm ngày ("*..."): dấu tích giữ lại khi chuyển ngày, khớp cùng nhóm/chiến dịch ở mọi ngày đang xem.
+  const baseOf = (r) => { const id = filter.group === 'day' ? '' : r.adsetId || r.campaignId || r.product || r.campaign; return id ? `*${id}` : ''; };
+  const isPicked = (r) => picked.has(keyOf(r)) || picked.has(baseOf(r));
+  const pick = (n, r, yes) => {
+    if (yes) { n.add(keyOf(r)); return; }
+    // Bỏ tích một ngày thì các ngày khác của cùng nhóm vẫn giữ nguyên.
+    const b = baseOf(r);
+    if (n.delete(b)) data.rows.forEach((x) => { if (baseOf(x) === b) n.add(keyOf(x)); });
+    n.delete(keyOf(r));
+  };
   // Xem theo nhóm QC: các dòng cùng ngày + cùng chiến dịch gộp thành 1 dòng cha, nhóm QC nằm bên dưới.
   const nested = !!show.adset;
   // Khi gộp theo chiến dịch, mã SP nằm luôn trong ô chiến dịch thay vì cột riêng.
@@ -453,16 +469,19 @@ export default function Report({ me, reload, goTo, can }) {
   const foot = verdict ? agg(sorted) : t;
   const vLabel = VCARDS.find(([k]) => k === verdict)?.[1];
   const toggleMany = (rs) => setPicked((p) => {
-    const n = new Set(p); const all = rs.every((r) => n.has(keyOf(r)));
-    rs.forEach((r) => (all ? n.delete(keyOf(r)) : n.add(keyOf(r))));
+    const n = new Set(p); const all = rs.every(isPicked);
+    rs.forEach((r) => pick(n, r, !all));
     return n;
   });
   const toggleFold = (k) => setFolded((f) => { const n = new Set(f); if (n.has(k)) n.delete(k); else n.add(k); return n; });
-  const chosen = sorted.filter((r) => picked.has(keyOf(r)));
-  const pageAll = sorted.length > 0 && sorted.every((r) => picked.has(keyOf(r)));
-  const pageSome = sorted.some((r) => picked.has(keyOf(r)));
-  const toggle = (r) => setPicked((p) => { const n = new Set(p); const k = keyOf(r); if (n.has(k)) n.delete(k); else n.add(k); return n; });
-  const togglePage = () => setPicked((p) => { const n = new Set(p); sorted.forEach((r) => (pageAll ? n.delete(keyOf(r)) : n.add(keyOf(r)))); return n; });
+  const chosen = sorted.filter(isPicked);
+  // Mục đã tích từ ngày khác nhưng không có dòng nào trong bảng đang xem.
+  const shownBases = new Set(sorted.map(baseOf));
+  const missing = [...picked].filter((k) => k[0] === '*' && !shownBases.has(k)).length;
+  const pageAll = sorted.length > 0 && sorted.every(isPicked);
+  const pageSome = sorted.some(isPicked);
+  const toggle = (r) => setPicked((p) => { const n = new Set(p); pick(n, r, !isPicked(r)); return n; });
+  const togglePage = () => setPicked((p) => { const n = new Set(p); sorted.forEach((r) => pick(n, r, !pageAll)); return n; });
   const sel = chosen.reduce((s, r) => ({ spend: s.spend + (r.spend || 0), leads: s.leads + (r.leads || 0), profit: s.profit + (r.profit || 0), known: s.known + (r.profit === null ? 0 : 1) }), { spend: 0, leads: 0, profit: 0, known: 0 });
   const cols = [
     show.date && ['Ngày', (r) => viDate(r.date)], show.campaign && ['Chiến dịch', (r) => r.campaign], show.campaign && ['Tk fb ads', (r) => r.account], show.adset && ['Nhóm quảng cáo', (r) => r.adset], show.adset && ['Ngân sách nhóm', (r) => r.adsetBudget || ''], show.adset && ['ID nhóm', (r) => r.adsetId || ''], show.campaign && ['ID chiến dịch', (r) => r.campaignId || ''], ['Đề xuất', (r) => (r.verdict ? VERDICTS[r.verdict].label + (r.reasons?.length ? ': ' + r.reasons.join('; ') : '') : '')],
@@ -547,8 +566,8 @@ export default function Report({ me, reload, goTo, can }) {
   const renderRow = (r, kind, campCell, multiProd) => {
     const child = kind.startsWith('child');
     return (
-      <tr key={keyOf(r)} className={`${child ? 'grp-child ' + kind : ''} ${picked.has(keyOf(r)) ? 'picked' : ''}`}>
-        <td className="pick" data-label="Chọn"><input type="checkbox" aria-label="Chọn dòng" checked={picked.has(keyOf(r))} onChange={() => toggle(r)} /></td>
+      <tr key={keyOf(r)} className={`${child ? 'grp-child ' + kind : ''} ${isPicked(r) ? 'picked' : ''}`}>
+        <td className="pick" data-label="Chọn"><input type="checkbox" aria-label="Chọn dòng" checked={isPicked(r)} onChange={() => toggle(r)} /></td>
         {child
           ? (dateCol || show.campaign) && <td className="grp-rail" colSpan={dateCol + show.campaign} />
           : <>
@@ -756,9 +775,9 @@ export default function Report({ me, reload, goTo, can }) {
                   const gk = `${show.date ? r0.date : ''}|${r0.campaignId || r0.campaign}|${r0.account}`;
                   const open = !folded.has(gk);
                   const a = agg(rs);
-                  const allOn = rs.every((r) => picked.has(keyOf(r)));
+                  const allOn = rs.every(isPicked);
                   const overs = rs.filter(overBudget);
-                  const someOn = rs.some((r) => picked.has(keyOf(r)));
+                  const someOn = rs.some(isPicked);
                   const foldBtn = <button type="button" className="grp-fold" aria-expanded={open} title={open ? 'Thu gọn các nhóm' : 'Mở các nhóm'} onClick={() => toggleFold(gk)}>{open ? <DownOutlined /> : <RightOutlined />}</button>;
                   return [
                     <tr key={'g' + gk} className={`grp-head ${open ? 'open' : ''} ${allOn ? 'picked' : ''}`}>
@@ -853,15 +872,22 @@ export default function Report({ me, reload, goTo, can }) {
               </select>
             </div>
           )}
+          {!chosen.length && missing > 0 && (
+            <div className="pick-bar" role="status">
+              <span>{missing} mục đã tích không có số liệu trong khoảng ngày này. Dấu tích vẫn được giữ khi chuyển sang ngày khác.</span>
+              <div className="pick-actions"><button onClick={() => setPicked(new Set())}>Bỏ chọn</button></div>
+            </div>
+          )}
           {chosen.length > 0 && (
             <div className="pick-bar" role="region" aria-label="Các dòng đã chọn">
               <b>Đã chọn {chosen.length} dòng</b>
+              {missing > 0 && <span>{missing} mục đã tích không có số liệu ngày này</span>}
               <span>Chi tiêu <b>{money(sel.spend)}</b></span>
               <span>Lead <b>{money(sel.leads)}</b></span>
               <span>Giá số <b>{sel.leads ? money(Math.round(sel.spend / sel.leads)) : '—'}</b></span>
               <span className={sel.known ? tone(sel.profit) : ''}>Lợi nhuận <b>{sel.known ? signed(sel.profit) : '—'}</b></span>
               <div className="pick-actions">
-                {chosen.length < sorted.length && <button onClick={() => setPicked(new Set(sorted.map(keyOf)))}>Chọn cả {sorted.length} dòng</button>}
+                {chosen.length < sorted.length && <button onClick={() => setPicked((p) => new Set([...p, ...sorted.map(keyOf)]))}>Chọn cả {sorted.length} dòng</button>}
                 {edit && <button onClick={() => editProfitPct(chosen)}>Sửa % lợi nhuận</button>}
                 {edit && <button onClick={() => editSpend(chosen)}>Sửa % chi tiêu</button>}
                 {edit && <button onClick={() => editBreakeven(chosen.map((r) => r.product))}>Sửa hòa vốn</button>}

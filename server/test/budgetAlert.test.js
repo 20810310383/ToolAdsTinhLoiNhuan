@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { budgetMessages, budgetVnd, findOver, overToSave, splitSent, statusFields } from '../src/budgetAlert.js';
+import { coalesce, budgetMessages, budgetVnd, findOver, overToSave, splitSent, statusFields } from '../src/budgetAlert.js';
 import { fetchStatuses } from '../src/meta.js';
 
 const an = { _id: 'u1', name: 'Trần An', username: 'an' };
@@ -83,4 +83,21 @@ test('lấy trạng thái từ Meta có tên và chiến dịch của nhóm; l�
   assert.deepEqual(map.get('9'), { name: 'N', campaignId: '8', status: 'ACTIVE', daily: 500, lifetime: 0 });
   assert.match(decodeURIComponent(urls[0]), /campaign_id/);
   assert.equal((await fetchStatuses({ ...opts, fetchImpl: async () => { throw new Error('mạng'); } })).size, 0);
+});
+
+test('coalesce: số mới về lúc đang gửi thì chạy thêm đúng một lượt, lỗi xong vẫn chạy lại được', async () => {
+  let runs = 0;
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const run = coalesce(async () => { runs += 1; if (runs === 1) await gate; if (runs === 3) throw new Error('x'); });
+  const first = run();
+  await run();
+  await run();
+  assert.equal(runs, 1);
+  release();
+  await first;
+  assert.equal(runs, 2);
+  await assert.rejects(run());
+  await run();
+  assert.equal(runs, 4);
 });

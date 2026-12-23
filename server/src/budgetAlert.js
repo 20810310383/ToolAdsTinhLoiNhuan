@@ -147,40 +147,50 @@ export async function activeLimit() {
 export const alertAdmins = () => User.find({ role: 'admin' }).sort('username');
 export const canReceive = (u) => Boolean(u.tgToken && u.tgChatId);
 
-let running = false;
-/** Gọi sau mỗi lần dò ngân sách (BUDGET_MINUTES), sau mỗi lần đồng bộ và ngay khi admin lưu hạn mức. Báo cả trong giờ im lặng vì liên quan tới tiền. */
-export async function runBudgetAlerts() {
-  if (running) return;
-  running = true;
-  try {
-    const { enabled, limit, sent } = await budgetSetting();
-    if (!enabled || !(limit > 0)) return;
-    const admins = (await alertAdmins()).filter(canReceive);
-    if (!admins.length) return;
-    const accounts = await AdAccount.find({}, 'name actId platform currency spendFactor owner').populate('owner', 'name username').lean();
-    const [adsets, campaigns] = await Promise.all([
-      Adset.find({ budget: { $gt: 0 } }).lean(),
-      Campaign.find({}, 'campaignId account name status budget budgetType').lean(),
-    ]);
-    const items = findOver({ adsets, campaigns, accounts, limit });
-    for (const u of admins) {
-      const before = sent[u._id] || {};
-      const { fresh, keep } = splitSent(items, before);
-      try {
-        const token = tokenOf(u);
-        if (!token) continue;
-        for (const m of budgetMessages(fresh, limit)) {
-          await sendTelegram(token, u.tgChatId, m.text);
-          for (const it of m.items) keep[it.key] = it.budget;
-        }
-      } catch (err) {
-        // Tin chưa gửi được thì không ghi là đã báo, lần dò sau gửi lại.
-        console.warn(`Cảnh báo ngân sách ${u.username}: ${String(err.message).replace(/bot\d+:[\w-]+/g, 'bot***')}`);
-      } finally {
-        if (JSON.stringify(keep) !== JSON.stringify(before)) await AppSetting.updateOne({ key: 'budget' }, { $set: { [`sent.${u._id}`]: keep } });
-      }
+/** Gộp các lần gọi: đang chạy mà có số mới về thì chạy thêm đúng một lượt nữa, không bỏ sót và không gửi trùng. */
+export function coalesce(fn) {
+  let running = false;
+  let again = false;
+  return async () => {
+    if (running) { again = true; return; }
+    running = true;
+    try {
+      do { again = false; await fn(); } while (again);
+    } finally {
+      running = false;
     }
-  } finally {
-    running = false;
+  };
+}
+
+/** Gọi ngay khi vừa lấy ngân sách của một tài khoản về (báo cáo tự cập nhật, bấm đồng bộ, vòng dò BUDGET_MINUTES) và khi admin lưu hạn mức. Báo cả trong giờ im lặng vì liên quan tới tiền. */
+export const runBudgetAlerts = coalesce(sendBudgetAlerts);
+
+async function sendBudgetAlerts() {
+  const { enabled, limit, sent } = await budgetSetting();
+  if (!enabled || !(limit > 0)) return;
+  const admins = (await alertAdmins()).filter(canReceive);
+  if (!admins.length) return;
+  const accounts = await AdAccount.find({}, 'name actId platform currency spendFactor owner').populate('owner', 'name username').lean();
+  const [adsets, campaigns] = await Promise.all([
+    Adset.find({ budget: { $gt: 0 } }).lean(),
+    Campaign.find({}, 'campaignId account name status budget budgetType').lean(),
+  ]);
+  const items = findOver({ adsets, campaigns, accounts, limit });
+  for (const u of admins) {
+    const before = sent[u._id] || {};
+    const { fresh, keep } = splitSent(items, before);
+    try {
+      const token = tokenOf(u);
+      if (!token) continue;
+      for (const m of budgetMessages(fresh, limit)) {
+        await sendTelegram(token, u.tgChatId, m.text);
+        for (const it of m.items) keep[it.key] = it.budget;
+      }
+    } catch (err) {
+      // Tin chưa gửi được thì không ghi là đã báo, lần dò sau gửi lại.
+      console.warn(`Cảnh báo ngân sách ${u.username}: ${String(err.message).replace(/bot\d+:[\w-]+/g, 'bot***')}`);
+    } finally {
+      if (JSON.stringify(keep) !== JSON.stringify(before)) await AppSetting.updateOne({ key: 'budget' }, { $set: { [`sent.${u._id}`]: keep } });
+    }
   }
 }
