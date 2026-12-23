@@ -572,7 +572,7 @@ export default function Report({ me, reload, goTo, can }) {
           ? (dateCol || show.campaign) && <td className="grp-rail" colSpan={dateCol + show.campaign} />
           : <>
             {dateCol && <td data-label="Ngày">{viDate(r.date)}</td>}
-            {show.campaign && <td className="name">{campCell}</td>}
+            {show.campaign && <td className="name">{campCell}{!show.adset && overBudget(r) && budgetWarn(r)}</td>}
           </>}
         {show.adset && <td className={`name ${child ? 'grp-adset' : ''}`} data-label="Nhóm QC">{r.adset ? <Clamp text={r.adset} /> : <em>chưa rõ</em>}{r.adsetStatus && (r.adsetStatus === 'ACTIVE' ? <span className="on-tag" title="Trạng thái: ACTIVE">Bật</span> : <span className="off-tag" title={`Trạng thái: ${r.adsetStatus}`}>Tắt</span>)}{multiProd && r.product && <span className="grp-sp sm">{r.product}</span>}{overBudget(r) && !(child && r.budgetLevel === 'campaign') ? budgetWarn(r) : r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</small>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
         {cells({

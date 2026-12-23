@@ -96,10 +96,11 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
   const ol = await loadOrderLeads(ownerId, from, to, (id) => adsets.get(id)?.campaignId || '');
 
   // Số đem so với hạn mức: ngân sách của nhóm, hoặc của chiến dịch nếu ngân sách cài ở chiến dịch.
+  // Dòng xem theo chiến dịch không có adsetId: chỉ cảnh báo khi ngân sách cài ở chiến dịch.
   const budgetCheck = (s, set, campaign, account) => {
-    if (!s.adsetId) return {};
-    if (set?.budget > 0) return { budgetVnd: budgetVnd(set.budget, account), budgetLevel: 'adset', budgetType: set.budgetType };
-    if (campaign?.budget > 0 && !adsetBudgeted.has(`${s.account}:${s.campaignId}`)) return { budgetVnd: budgetVnd(campaign.budget, account), budgetLevel: 'campaign', budgetType: campaign.budgetType };
+    if (s.adsetId && !campaign?.ownBudget && set?.budget > 0) return { budgetVnd: budgetVnd(set.budget, account), budgetLevel: 'adset', budgetType: set.budgetType };
+    const running = !campaign?.status || campaign.status === 'ACTIVE';
+    if (running && campaign?.budget > 0 && (campaign.ownBudget || !adsetBudgeted.has(`${s.account}:${s.campaignId}`))) return { budgetVnd: budgetVnd(campaign.budget, account), budgetLevel: 'campaign', budgetType: campaign.budgetType };
     return {};
   };
   const all = stats.map((s) => {

@@ -104,6 +104,7 @@ export async function migrateOwners() {
 }
 
 const campaign = new Schema({
+  ownBudget: { type: Boolean, default: false }, // ngân sách cài ngay ở chiến dịch
   campaignId: { type: String, required: true },
   account: { type: Schema.Types.ObjectId, ref: 'AdAccount', required: true, index: true },
   name: { type: String, default: '' },

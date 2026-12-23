@@ -3,7 +3,7 @@ import { addDays, chunks, today } from './dates.js';
 import { accessToken, fetchGoogleInsights, fetchGoogleStatuses } from './google.js';
 import { fetchCurrency, fetchInsights as fetchMetaInsights, fetchStatuses as fetchMetaStatuses } from './meta.js';
 import { AdAccount, Adset, AdsetStat, Campaign, DailyStat, PriceSnapshot, AdsetSnapshot, User } from './models.js';
-import { activeLimit, alertAdmins, canReceive, fetchedAt, overToSave, remindBudgets, runBudgetAlerts, statusFields } from './budgetAlert.js';
+import { activeLimit, alertAdmins, campaignFields, canReceive, fetchedAt, overToSave, remindBudgets, runBudgetAlerts, statusFields } from './budgetAlert.js';
 import { runNotifications } from './notify.js';
 import { decrypt } from './secret.js';
 import { pushAutoTabs, pushDailyMatrix } from './sheet.js';
@@ -137,7 +137,7 @@ async function syncStatuses(account, token, levels = ['campaign', 'adset']) {
     if (!statuses.size) continue;
     got[level] = statuses;
     await Model.bulkWrite([...statuses].map(([id, s]) => ({
-      updateOne: { filter: { [key]: id, account: account._id }, update: { $set: statusFields(s, unit) } },
+      updateOne: { filter: { [key]: id, account: account._id }, update: { $set: level === 'campaign' ? campaignFields(s, unit) : statusFields(s, unit) } },
     })));
   }
   const limit = await activeLimit();

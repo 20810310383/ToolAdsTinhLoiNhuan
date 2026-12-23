@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { coalesce, budgetMessages, budgetVnd, findOver, overToSave, sentItems, sentMark, splitSent, statusFields } from '../src/budgetAlert.js';
 import { fetchStatuses } from '../src/meta.js';
+import { buildReport } from '../src/report.js';
 
 const an = { _id: 'u1', name: 'Trần An', username: 'an' };
 const binh = { _id: 'u2', name: '', username: 'binh' };
@@ -128,4 +129,17 @@ test('coalesce: số mới về lúc đang gửi thì chạy thêm đúng một 
   await assert.rejects(run());
   await run();
   assert.equal(runs, 4);
+});
+
+test('chiến dịch có ngân sách riêng vẫn báo dù nhóm đã xóa còn ngân sách cũ', () => {
+  const accounts = [{ _id: 'a1', name: 'TK', actId: '1', platform: 'meta', currency: 'VND', owner: 'u' }];
+  const campaigns = [{ account: 'a1', campaignId: 'c1', name: 'CD', status: 'ACTIVE', budget: 900000, budgetType: 'daily', ownBudget: true }];
+  const adsets = [{ account: 'a1', campaignId: 'c1', adsetId: 'cu', status: 'ACTIVE', budget: 800000 }];
+  assert.deepEqual(findOver({ accounts, campaigns, adsets, limit: 500000 }).map((i) => i.key), ['c_c1']);
+});
+
+test('báo cáo theo chiến dịch mang theo ngân sách cài ở chiến dịch', () => {
+  const fact = { date: '2026-12-23', campaignId: 'c1', campaignName: 'CD', account: 'TK', productCode: '', breakeven: null, spend: 1, leads: 0, budgetVnd: 900000, budgetLevel: 'campaign', budgetType: 'daily' };
+  for (const group of ['daily', 'campaign']) assert.equal(buildReport([fact], group).rows[0].budgetVnd, 900000);
+  assert.equal(buildReport([{ ...fact, budgetLevel: 'adset' }], 'campaign').rows[0].budgetVnd, 0);
 });

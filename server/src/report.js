@@ -96,6 +96,12 @@ export function buildReport(facts, group = 'daily') {
         row.campaign = f.campaignName;
         row.campaignId = f.campaignId;
       }
+      // Ngân sách cài ở chiến dịch: cảnh báo cả khi xem theo chiến dịch.
+      if ((group === 'daily' || group === 'campaign') && f.budgetLevel === 'campaign') {
+        row.budgetVnd = f.budgetVnd;
+        row.budgetLevel = f.budgetLevel;
+        row.budgetType = f.budgetType;
+      }
       if (group === 'adset' || group === 'adsetAll') {
         row.adsetId = f.adsetId;
         row.adset = f.adsetName;

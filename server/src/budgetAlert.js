@@ -24,6 +24,15 @@ export function statusFields(s, unit = 1) {
 }
 
 /**
+ * Trường lưu cho chiến dịch. `ownBudget`: Meta/Google trả ngân sách ngay trên chiến dịch (không phải số cộng từ các nhóm),
+ * khi đó ngân sách cũ còn sót ở nhóm (vd nhóm đã xóa) không được che mất cảnh báo của chiến dịch.
+ */
+export function campaignFields(s, unit = 1) {
+  const f = statusFields(s, unit);
+  return { ...f, ownBudget: f.budget > 0 };
+}
+
+/**
  * Mục đang chạy mà ngân sách vượt hạn mức, để lưu ngay cả khi vừa tạo và chưa tiêu đồng nào
  * (bình thường chiến dịch, nhóm chỉ được lưu khi đã có số liệu). Kèm chiến dịch chứa các nhóm đó để tin nhắn có tên.
  */
@@ -33,7 +42,7 @@ export function overToSave({ campaigns = new Map(), adsets = new Map(), unit = 1
   const parents = new Set(overAdsets.map(([, s]) => s.campaignId));
   return {
     adsets: overAdsets.map(([adsetId, s]) => ({ adsetId, campaignId: s.campaignId, name: s.name, ...statusFields(s, unit) })),
-    campaigns: [...campaigns].filter(([id, s]) => parents.has(id) || over(s)).map(([campaignId, s]) => ({ campaignId, name: s.name, ...statusFields(s, unit) })),
+    campaigns: [...campaigns].filter(([id, s]) => parents.has(id) || over(s)).map(([campaignId, s]) => ({ campaignId, name: s.name, ...campaignFields(s, unit) })),
   };
 }
 
@@ -72,10 +81,11 @@ export function findOver({ adsets, campaigns, accounts, limit }) {
   };
   for (const s of adsets) {
     const campaign = campaignOf.get(`${s.account}:${s.campaignId}`);
+    if (campaign?.ownBudget) continue;
     if (s.status === 'ACTIVE' && (!campaign?.status || campaign.status === 'ACTIVE')) add('adset', s, campaign);
   }
   for (const c of campaigns) {
-    if (c.status === 'ACTIVE' && !byAdset.has(`${c.account}:${c.campaignId}`)) add('campaign', c, c);
+    if (c.status === 'ACTIVE' && (c.ownBudget || !byAdset.has(`${c.account}:${c.campaignId}`))) add('campaign', c, c);
   }
   return [...found.values()].sort((x, y) => y.vnd - x.vnd);
 }
@@ -206,7 +216,7 @@ async function sendBudgetAlerts() {
   const accounts = await AdAccount.find({}, 'name actId platform currency spendFactor owner').populate('owner', 'name username').lean();
   const [adsets, campaigns] = await Promise.all([
     Adset.find({ budget: { $gt: 0 } }).lean(),
-    Campaign.find({}, 'campaignId account name status budget budgetType').lean(),
+    Campaign.find({}, 'campaignId account name status budget budgetType ownBudget').lean(),
   ]);
   const items = findOver({ adsets, campaigns, accounts, limit });
   for (const u of admins) {
