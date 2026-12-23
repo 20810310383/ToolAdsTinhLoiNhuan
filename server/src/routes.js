@@ -16,7 +16,7 @@ import { fetchAdAccounts } from './meta.js';
 import { activeLimit, alertAdmins, budgetMailHtml, budgetMessages, budgetSetting, canReceive, hasMail, hasTelegram, mailSubject, REPEATS, runBudgetAlerts } from './budgetAlert.js';
 import { sendTelegram, tokenOf } from './notify.js';
 import { isEmail, mailReady, sendMail } from './mail.js';
-import { buildMatrix } from './matrix.js';
+import { addOrphanLeads, buildMatrix } from './matrix.js';
 import { isScriptUrl, pushMatrix, pushSheet, sheetEnabled, targetFor } from './sheet.js';
 import { resyncOwner, syncAll } from './sync.js';
 
@@ -339,6 +339,15 @@ router.put('/grid-pct', can('grid.view'), async (req, res) => {
   res.json(values);
 });
 
+// Trang chi tiêu hàng ngày: có tính cả lead không thuộc nhóm nào không (nhớ theo từng người).
+const orphanOn = async (ownerId) => (await ReportOverride.findOne({ owner: ownerId, kind: 'dailyOrphan' }).lean())?.values?.on === true;
+
+router.put('/daily-orphan', can('daily.view'), async (req, res) => {
+  const values = { on: req.body?.on === true };
+  await ReportOverride.findOneAndUpdate({ owner: req.user._id, kind: 'dailyOrphan' }, { values }, { upsert: true });
+  res.json(values);
+});
+
 const OVERRIDE_KINDS = new Set(['dailyEdits1', 'advSpendAdj1', 'profitPcts3', 'spendAdj3']);
 
 router.get('/overrides/:kind', async (req, res) => {
@@ -377,7 +386,13 @@ router.get('/report/matrix', can('daily.view'), async (req, res) => {
   const start = isDate(req.query.from) ? req.query.from : `${end.slice(0, 8)}01`;
   if (start > end) throw fail(400, 'Khoảng ngày không hợp lệ');
   const report = await loadReport({ from: start, to: end, group: 'daily', ownerId: req.user._id, leadSource: leadSourceOf(req) });
-  res.json({ from: start, to: end, ...buildMatrix(report.rows) });
+  const on = await orphanOn(req.user._id);
+  const products = on ? await Product.find({ owner: req.user._id }).lean() : [];
+  const extra = on ? addOrphanLeads(report, products) : null;
+  res.json({
+    from: start, to: end, ...buildMatrix(extra ? extra.rows : report.rows),
+    orphan: { on, added: extra?.added ?? 0, skipped: extra?.skipped ?? 0, total: report.unattributed ?? 0 },
+  });
 });
 
 router.post('/sheet/matrix', can('daily.sync'), async (req, res) => {

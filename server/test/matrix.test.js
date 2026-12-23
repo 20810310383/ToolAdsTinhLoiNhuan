@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMatrix } from '../src/matrix.js';
+import { addOrphanLeads, buildMatrix } from '../src/matrix.js';
 
 test('buildMatrix gom theo ngày và mã sản phẩm', () => {
   const m = buildMatrix([
@@ -19,4 +19,18 @@ test('buildMatrix gom theo ngày và mã sản phẩm', () => {
   assert.equal(m.total[1].spend, 150);
   assert.equal(m.total[0].costPerLead, 55);
   assert.equal(m.total[2].costPerLead, null);
+});
+
+test('addOrphanLeads cộng lead không thuộc nhóm vào đúng mã, giá số chia tổng lead', () => {
+  const report = {
+    rows: [{ date: '2026-12-18', product: 'K333', breakeven: 60000, spend: 120000, leads: 3 }],
+    options: { products: ['K333'] },
+    unattributedList: [{ date: '2026-12-18', sku: 'K333' }, { date: '2026-12-18', sku: 'LA' }],
+  };
+  const r = addOrphanLeads(report, [{ code: 'K333', breakeven: 60000 }]);
+  assert.equal(r.added, 1);
+  assert.equal(r.skipped, 1);
+  const cell = buildMatrix(r.rows).days[0].cells[0];
+  assert.equal(cell.leads, 4);
+  assert.equal(cell.costPerLead, 33000);
 });

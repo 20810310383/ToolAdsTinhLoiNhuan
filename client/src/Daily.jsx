@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
-import { Button, message } from 'antd';
+import { Button, message, Switch } from 'antd';
 import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import { api, day, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
 
@@ -78,6 +78,17 @@ export default function Daily({ can }) {
     await load();
   }
 
+  // Bật/tắt tính lead không thuộc nhóm nào: máy chủ nhớ lựa chọn rồi tính lại bảng.
+  const orphan = data?.orphan;
+  async function toggleOrphan(on) {
+    setBusy(true);
+    try {
+      await api('/daily-orphan', { method: 'PUT', body: { on } });
+      message.success(on ? 'Đã tính cả lead không thuộc nhóm nào' : 'Chỉ tính lead thuộc nhóm');
+    } catch (err) { message.error(err.message); }
+    await load();
+  }
+
   const products = data?.products || [];
   const KEY = 'dailyEdits1';
   const [edits, setEdits] = useState(() => (edit ? readLocal(KEY) : {}));
@@ -145,6 +156,12 @@ export default function Daily({ can }) {
             return <button key={label} className={filter.from === from && filter.to === to ? 'active' : ''} onClick={() => setFilter((f) => ({ ...f, from, to }))}>{label}</button>;
           })}
         </div>
+        <label className="daily-orphan" title="Bật: số lead của mỗi mã cộng cả lead không thuộc nhóm nào, giá số = chi tiêu / tổng lead">
+          <Switch size="small" checked={!!orphan?.on} disabled={!data} loading={busy} onChange={toggleOrphan} />
+          <span>Tính cả lead không thuộc nhóm nào</span>
+          {orphan?.on && <small>+{orphan.added} lead{orphan.skipped > 0 && `, bỏ qua ${orphan.skipped} lead không rõ mã`}</small>}
+          {orphan && !orphan.on && orphan.total > 0 && <small>đang bỏ {orphan.total} lead</small>}
+        </label>
         <div className="actions">
           <span className="daily-legend"><i className="lg bad" />Lỗ (ô giá số vượt hòa vốn trên {SLIGHT * 100}%)</span>
           <span className="daily-legend"><i className="lg warn" />Hơi lỗ (vượt tới {SLIGHT * 100}%)</span>

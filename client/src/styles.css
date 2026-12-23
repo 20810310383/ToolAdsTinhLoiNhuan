@@ -1245,3 +1245,8 @@ tbody tr.pick-sum td.loss { color: var(--loss); }
 .filters .grid-pct .ant-input-number { width: 92px; padding: 0 8px; border-left: 1px solid var(--line); border-radius: 0; }
 .filters .grid-pct .ant-input-number input { min-height: 0; height: 30px; padding: 0; border: 0; box-shadow: none; background: transparent; font-size: 16px; font-weight: 700; text-align: right; color: var(--ink); }
 .grid-pct-note { padding: 4px 10px; border-radius: 999px; background: #fff4e5; color: #9a5300; font-size: 12.5px; }
+
+/* Nút bật/tắt lead không thuộc nhóm trên trang chi tiêu hàng ngày */
+.filters .daily-orphan { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 48px; cursor: pointer; }
+.filters .daily-orphan .ant-switch { flex: none; min-height: 0; padding: 0; border: 0; border-radius: 100px; }
+.filters .daily-orphan small { padding: 2px 8px; border-radius: 100px; background: #eef2ff; color: #3730a3; font-size: 12px; white-space: nowrap; }
