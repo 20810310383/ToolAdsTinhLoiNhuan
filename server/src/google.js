@@ -163,6 +163,7 @@ export function toStatuses(rows, level = 'campaign') {
       const b = r.campaignBudget ?? {};
       const total = micros(b.totalAmountMicros);
       out.set(String(r.campaign?.id), {
+        name: r.campaign?.name || '',
         status: STATUS[r.campaign?.status] || r.campaign?.status || '',
         daily: total ? 0 : micros(b.amountMicros),
         lifetime: total,
@@ -175,7 +176,7 @@ export function toStatuses(rows, level = 'campaign') {
 export async function fetchGoogleStatuses({ level = 'campaign', ...opts }) {
   const query = level === 'adset'
     ? "SELECT ad_group.id, ad_group.status, campaign.status FROM ad_group WHERE ad_group.status != 'REMOVED'"
-    : "SELECT campaign.id, campaign.status, campaign_budget.amount_micros, campaign_budget.total_amount_micros FROM campaign WHERE campaign.status != 'REMOVED'";
+    : "SELECT campaign.id, campaign.name, campaign.status, campaign_budget.amount_micros, campaign_budget.total_amount_micros FROM campaign WHERE campaign.status != 'REMOVED'";
   try {
     return toStatuses(await search(query, opts), level);
   } catch (err) {

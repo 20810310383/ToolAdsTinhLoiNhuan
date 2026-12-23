@@ -11,6 +11,26 @@ export const budgetVnd = (budget, account) => {
   return (budget || 0) * (foreign ? account.spendFactor || 1 : 1);
 };
 
+/** Trạng thái lấy từ Meta/Google → các trường lưu vào chiến dịch hoặc nhóm. `unit`: số chia để ra tiền thật. */
+export function statusFields(s, unit = 1) {
+  const lifetime = !s.daily && s.lifetime > 0;
+  return { status: s.status, budget: (lifetime ? s.lifetime : s.daily) / unit, budgetType: s.daily ? 'daily' : lifetime ? 'lifetime' : '' };
+}
+
+/**
+ * Mục đang chạy mà ngân sách vượt hạn mức, để lưu ngay cả khi vừa tạo và chưa tiêu đồng nào
+ * (bình thường chiến dịch, nhóm chỉ được lưu khi đã có số liệu). Kèm chiến dịch chứa các nhóm đó để tin nhắn có tên.
+ */
+export function overToSave({ campaigns = new Map(), adsets = new Map(), unit = 1, account, limit }) {
+  const over = (s) => s.status === 'ACTIVE' && budgetVnd(statusFields(s, unit).budget, account) > limit;
+  const overAdsets = [...adsets].filter(([, s]) => s.campaignId && over(s));
+  const parents = new Set(overAdsets.map(([, s]) => s.campaignId));
+  return {
+    adsets: overAdsets.map(([adsetId, s]) => ({ adsetId, campaignId: s.campaignId, name: s.name, ...statusFields(s, unit) })),
+    campaigns: [...campaigns].filter(([id, s]) => parents.has(id) || over(s)).map(([campaignId, s]) => ({ campaignId, name: s.name, ...statusFields(s, unit) })),
+  };
+}
+
 /** Khóa `tài khoản:chiến dịch` của những chiến dịch đặt ngân sách ở nhóm (số ở chiến dịch chỉ là tổng cộng lại). */
 export const campaignsWithAdsetBudget = (adsets) =>
   new Set(adsets.filter((a) => a.budget > 0).map((a) => `${a.account}:${a.campaignId}`));
@@ -128,7 +148,7 @@ export const alertAdmins = () => User.find({ role: 'admin' }).sort('username');
 export const canReceive = (u) => Boolean(u.tgToken && u.tgChatId);
 
 let running = false;
-/** Gọi sau mỗi lần đồng bộ và ngay khi admin lưu hạn mức. Báo cả trong giờ im lặng vì liên quan tới tiền. */
+/** Gọi sau mỗi lần dò ngân sách (BUDGET_MINUTES), sau mỗi lần đồng bộ và ngay khi admin lưu hạn mức. Báo cả trong giờ im lặng vì liên quan tới tiền. */
 export async function runBudgetAlerts() {
   if (running) return;
   running = true;
@@ -154,7 +174,7 @@ export async function runBudgetAlerts() {
           for (const it of m.items) keep[it.key] = it.budget;
         }
       } catch (err) {
-        // Tin chưa gửi được thì không ghi là đã báo, lần đồng bộ sau gửi lại.
+        // Tin chưa gửi được thì không ghi là đã báo, lần dò sau gửi lại.
         console.warn(`Cảnh báo ngân sách ${u.username}: ${String(err.message).replace(/bot\d+:[\w-]+/g, 'bot***')}`);
       } finally {
         if (JSON.stringify(keep) !== JSON.stringify(before)) await AppSetting.updateOne({ key: 'budget' }, { $set: { [`sent.${u._id}`]: keep } });

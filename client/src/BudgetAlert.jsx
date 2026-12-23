@@ -122,7 +122,7 @@ export default function BudgetAlert({ goTo }) {
             )}
 
             <footer className="ba-foot">
-              <small>Kiểm tra sau mỗi lần đồng bộ, chỉ báo nhóm đang chạy. Mỗi mức ngân sách báo một lần, đổi sang mức khác vẫn vượt thì báo lại. Tin gửi cả trong giờ yên lặng.</small>
+              <small>{saved.minutes ? `Tự kiểm tra ${saved.minutes} phút một lần, thấy vượt là gửi ngay` : 'Kiểm tra sau mỗi lần đồng bộ'}, chỉ báo nhóm đang chạy. Mỗi mức ngân sách báo một lần, đổi sang mức khác vẫn vượt thì báo lại. Tin gửi cả trong giờ yên lặng.</small>
             </footer>
           </div>
         )}

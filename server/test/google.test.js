@@ -30,8 +30,8 @@ test('đổi dòng Google sang dạng giống Meta', () => {
 });
 
 test('trạng thái chiến dịch và nhóm quảng cáo', () => {
-  const camps = toStatuses([{ campaign: { id: 1, status: 'PAUSED' }, campaignBudget: { amountMicros: '200000000' } }], 'campaign');
-  assert.deepEqual(camps.get('1'), { status: 'PAUSED', daily: 200, lifetime: 0 });
+  const camps = toStatuses([{ campaign: { id: 1, name: 'CD', status: 'PAUSED' }, campaignBudget: { amountMicros: '200000000' } }], 'campaign');
+  assert.deepEqual(camps.get('1'), { name: 'CD', status: 'PAUSED', daily: 200, lifetime: 0 });
   const groups = toStatuses([{ adGroup: { id: 2, status: 'ENABLED' }, campaign: { status: 'PAUSED' } }], 'adset');
   assert.equal(groups.get('2').status, 'PAUSED');
 });

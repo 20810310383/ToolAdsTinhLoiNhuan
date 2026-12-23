@@ -678,7 +678,7 @@ router.use(requireAdmin);
 async function budgetView(me) {
   const [{ enabled, limit }, admins, members] = await Promise.all([budgetSetting(), alertAdmins(), User.countDocuments()]);
   return {
-    enabled, limit, members, mine: { hasToken: Boolean(me.tgToken), chatId: me.tgChatId || '' },
+    enabled, limit, members, minutes: config.budgetMinutes, mine: { hasToken: Boolean(me.tgToken), chatId: me.tgChatId || '' },
     admins: admins.map((u) => ({ id: u._id, name: u.name || u.username, username: u.username, ready: canReceive(u) })),
   };
 }

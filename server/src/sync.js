@@ -1,9 +1,9 @@
 import { config } from './config.js';
 import { addDays, chunks, today } from './dates.js';
 import { accessToken, fetchGoogleInsights, fetchGoogleStatuses } from './google.js';
-import { fetchInsights as fetchMetaInsights, fetchStatuses as fetchMetaStatuses } from './meta.js';
+import { fetchCurrency, fetchInsights as fetchMetaInsights, fetchStatuses as fetchMetaStatuses } from './meta.js';
 import { AdAccount, Adset, AdsetStat, Campaign, DailyStat, PriceSnapshot, AdsetSnapshot, User } from './models.js';
-import { runBudgetAlerts } from './budgetAlert.js';
+import { activeLimit, alertAdmins, canReceive, overToSave, runBudgetAlerts, statusFields } from './budgetAlert.js';
 import { runNotifications } from './notify.js';
 import { decrypt } from './secret.js';
 import { pushAutoTabs, pushDailyMatrix } from './sheet.js';
@@ -119,23 +119,51 @@ async function syncAccount(account, token, since, until) {
   await syncStatuses(account, token);
 }
 
-// Trạng thái chạy/tắt hiện tại; lỗi ở bước này không làm hỏng đợt đồng bộ.
-async function syncStatuses(account, token) {
+// Lần gần nhất lấy được trạng thái + ngân sách của từng tài khoản, để vòng dò ngân sách khỏi gọi trùng.
+const statusAt = new Map();
+
+// Trạng thái chạy/tắt và ngân sách hiện tại; lỗi ở bước này không làm hỏng đợt đồng bộ. Trả về false nếu không lấy được gì.
+async function syncStatuses(account, token, levels = ['campaign', 'adset']) {
+  const opts = metaOptions(account, token);
+  if (!account.currency && !isGoogle(account)) {
+    const currency = await fetchCurrency(opts);
+    if (currency) {
+      account.currency = currency;
+      await AdAccount.updateOne({ _id: account._id }, { $set: { currency } });
+    }
+  }
+  const unit = isGoogle(account) ? 1 : budgetUnit(account.currency);
+  const got = {};
   for (const [level, Model, key] of [['campaign', Campaign, 'campaignId'], ['adset', Adset, 'adsetId']]) {
-    const statuses = await fetchStatuses({ ...metaOptions(account, token), level });
+    if (!levels.includes(level)) continue;
+    const statuses = await fetchStatuses({ ...opts, level });
     if (!statuses.size) continue;
-    const unit = isGoogle(account) ? 1 : budgetUnit(account.currency);
-    await Model.bulkWrite([...statuses].map(([id, s]) => {
-      const lifetime = !s.daily && s.lifetime > 0;
-      return {
-        updateOne: {
-          filter: { [key]: id, account: account._id },
-          update: { $set: { status: s.status, budget: (lifetime ? s.lifetime : s.daily) / unit, budgetType: s.daily ? 'daily' : lifetime ? 'lifetime' : '' } },
-        },
-      };
-    }));
+    got[level] = statuses;
+    await Model.bulkWrite([...statuses].map(([id, s]) => ({
+      updateOne: { filter: { [key]: id, account: account._id }, update: { $set: statusFields(s, unit) } },
+    })));
+  }
+  const limit = await activeLimit();
+  if (limit && (account.currency || isGoogle(account))) {
+    const over = overToSave({ campaigns: got.campaign, adsets: got.adset, unit, account, limit });
+    await saveNew(Campaign, 'campaignId', over.campaigns, account);
+    await saveNew(Adset, 'adsetId', over.adsets, account);
   }
   await rollUpAdsetBudgets(account);
+  if (!got.campaign && !got.adset) return false;
+  statusAt.set(String(account._id), Date.now());
+  return true;
+}
+
+// Chỉ thêm mục chưa có; mục đã có thì giữ nguyên.
+async function saveNew(Model, key, items, account) {
+  if (!items.length) return;
+  await Model.bulkWrite(items.map(({ [key]: id, ...fields }) => ({
+    updateOne: { filter: { account: account._id, [key]: id }, update: { $setOnInsert: fields }, upsert: true },
+  })), { ordered: false }).catch((err) => {
+    // Đợt đồng bộ chạy cùng lúc vừa thêm đúng mục này.
+    if (err.code !== 11000) throw err;
+  });
 }
 
 // Tiền tệ không có số lẻ thì Meta trả đúng số tiền; còn lại trả theo đơn vị nhỏ (xu) nên chia 100.
@@ -222,6 +250,55 @@ export async function syncAll({ since, until, ownerId, auto = false } = {}) {
   return results;
 }
 
+// Tài khoản lỗi token hoặc lỗi 3 lần liền thì vòng dò ngân sách cho nghỉ 10 phút.
+const misses = new Map();
+const WATCH_BATCH = 5;
+
+async function watchAccount(account, owners) {
+  const id = String(account._id);
+  const now = Date.now();
+  const miss = misses.get(id);
+  if (blocked.get(id) > now || miss?.until > now) return;
+  // Đợt đồng bộ vừa lấy xong thì dùng luôn số đó.
+  if (now - (statusAt.get(id) || 0) < Math.min(90000, config.budgetMinutes * 45000)) return;
+  let ok = false;
+  let tokenError = false;
+  try {
+    // Nhóm quảng cáo Google không có ngân sách riêng nên chỉ cần hỏi cấp chiến dịch.
+    ok = isGoogle(account)
+      ? await syncStatuses(account, await googleAuth(account, owners), ['campaign'])
+      : await syncStatuses(account, tokenFor(account, owners));
+  } catch (err) {
+    tokenError = isTokenError(err.message);
+    console.warn(`Dò ngân sách ${account.name}: ${err.message}`);
+  }
+  if (ok) { misses.delete(id); return; }
+  const count = (miss?.count || 0) + 1;
+  misses.set(id, { count, until: tokenError || count >= 3 ? now + BACKOFF_MS : 0 });
+}
+
+// Vòng dò riêng cho cảnh báo ngân sách: chỉ hỏi trạng thái + ngân sách (nhẹ, không kéo số liệu), thấy vượt là gửi Telegram ngay.
+let watching = false;
+async function watchBudgets() {
+  if (watching) return;
+  watching = true;
+  try {
+    if (!(await activeLimit()) || !(await alertAdmins()).some(canReceive)) return;
+    const accounts = await AdAccount.find();
+    const owners = await User.find({ _id: { $in: accounts.map((a) => a.owner) } }, 'metaToken googleToken role');
+    const byId = new Map(owners.map((u) => [String(u._id), u]));
+    for (let i = 0; i < accounts.length; i += WATCH_BATCH) {
+      await Promise.all(accounts.slice(i, i + WATCH_BATCH).map((a) => watchAccount(a, byId)));
+      // Báo sau từng đợt, không đợi hết mọi tài khoản.
+      await runBudgetAlerts();
+    }
+  } catch (err) {
+    console.warn('Dò ngân sách lỗi:', err.message);
+  } finally {
+    watching = false;
+  }
+}
+
 // Hai nhịp: "trực tiếp" (chỉ hôm nay, nhẹ, mỗi LIVE_MINUTES phút) và "đầy đủ"
 // (SYNC_DAYS ngày gần nhất, mỗi SYNC_MINUTES phút) để sửa số của những ngày trước.
 export function startScheduler() {
@@ -263,10 +340,12 @@ export function startScheduler() {
   };
   tick();
   setInterval(tick, step * 60000);
+  if (config.budgetMinutes) setInterval(watchBudgets, config.budgetMinutes * 60000);
 }
 
 // Vừa dán token mới: xóa cảnh báo cũ, bỏ chế độ tạm nghỉ và lấy số ngay (chạy nền).
 export async function resyncOwner(ownerId) {
   await AdAccount.updateMany({ owner: ownerId }, { $set: { lastError: '' } });
+  misses.clear();
   syncAll({ ownerId }).catch((err) => console.error('Không lấy được số sau khi đổi token:', err.message));
 }

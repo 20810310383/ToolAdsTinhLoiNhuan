@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { budgetMessages, budgetVnd, findOver, splitSent } from '../src/budgetAlert.js';
+import { budgetMessages, budgetVnd, findOver, overToSave, splitSent, statusFields } from '../src/budgetAlert.js';
+import { fetchStatuses } from '../src/meta.js';
 
 const an = { _id: 'u1', name: 'Trần An', username: 'an' };
 const binh = { _id: 'u2', name: '', username: 'binh' };
@@ -60,4 +61,26 @@ test('đã báo rồi thì thôi, đổi ngân sách thì báo lại, về dư�
   const { fresh, keep } = splitSent(items, { a_1: 2e7, a_2: 25e6, a_9: 9e7 });
   assert.deepEqual(fresh.map((x) => x.key), ['a_2', 'a_3']);
   assert.deepEqual(keep, { a_1: 2e7 });
+});
+
+test('nhóm vừa tạo chưa tiêu tiền: chỉ lưu mục đang chạy vượt hạn mức, kèm chiến dịch của nó', () => {
+  const s = (more) => ({ name: 'x', campaignId: '', status: 'ACTIVE', daily: 0, lifetime: 0, ...more });
+  const out = overToSave({
+    account: accounts[1], unit: 100, limit: 10_000_000,
+    campaigns: new Map([['c1', s({ name: 'Mẹ' })], ['c2', s({ daily: 100000 })], ['c3', s({ daily: 100000, status: 'PAUSED' })], ['c4', s({ daily: 1000 })]]),
+    adsets: new Map([['a1', s({ name: 'Con', campaignId: 'c1', daily: 50000 })], ['a2', s({ campaignId: 'c4', daily: 1000 })]]),
+  });
+  assert.deepEqual(out.adsets, [{ adsetId: 'a1', campaignId: 'c1', name: 'Con', status: 'ACTIVE', budget: 500, budgetType: 'daily' }]);
+  assert.deepEqual(out.campaigns.map((c) => c.campaignId), ['c1', 'c2']);
+  assert.deepEqual(statusFields(s({ lifetime: 700 }), 100), { status: 'ACTIVE', budget: 7, budgetType: 'lifetime' });
+});
+
+test('lấy trạng thái từ Meta có tên và chiến dịch của nhóm; lỗi thì trả rỗng', async () => {
+  const urls = [];
+  const opts = { actId: '1', level: 'adset', token: 't', version: 'v1', base: 'https://x.vn' };
+  const ok = async (url) => { urls.push(url); return { ok: true, json: async () => ({ data: [{ id: '9', name: 'N', campaign_id: '8', effective_status: 'ACTIVE', daily_budget: '500' }] }) }; };
+  const map = await fetchStatuses({ ...opts, fetchImpl: ok });
+  assert.deepEqual(map.get('9'), { name: 'N', campaignId: '8', status: 'ACTIVE', daily: 500, lifetime: 0 });
+  assert.match(decodeURIComponent(urls[0]), /campaign_id/);
+  assert.equal((await fetchStatuses({ ...opts, fetchImpl: async () => { throw new Error('mạng'); } })).size, 0);
 });

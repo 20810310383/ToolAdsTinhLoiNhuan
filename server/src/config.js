@@ -24,6 +24,8 @@ export const config = {
   syncDays: num(env.SYNC_DAYS, 3),
   // Số phút giữa các lần lấy số "hôm nay" (0 = tắt, chỉ chạy đồng bộ đầy đủ).
   liveMinutes: Math.max(0, Number(env.LIVE_MINUTES ?? 5) || 0),
+  // Số phút giữa các lần dò ngân sách vượt hạn mức để báo Telegram (0 = tắt, chỉ dò sau mỗi lần đồng bộ).
+  budgetMinutes: Math.max(0, Number(env.BUDGET_MINUTES ?? 2) || 0),
   // Số phút giữa các lần tự đẩy sang Google Sheet.
   sheetMinutes: num(env.SHEET_MINUTES, 30),
   sheetUrl: env.SHEET_WEBHOOK_URL || '',
