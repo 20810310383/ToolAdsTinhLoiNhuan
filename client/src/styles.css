@@ -972,15 +972,15 @@ tbody tr:has(.off-tag) td.grp-adset { color: #7a8396; }
 .col-grip:hover { background: var(--brand-soft); color: var(--brand); }
 .col-pick .ant-checkbox-wrapper { margin: 0; flex-direction: row; align-items: center; gap: 0; font-size: 14px; font-weight: 400; color: var(--ink); }
 .col-acts { display: flex; gap: 8px; margin-top: 8px; }
-/* Kéo đổi vị trí cột: cột đang kéo mờ đi, vạch màu báo chỗ sẽ thả */
-.col-moving { opacity: .4; }
-.drop-before::after, .drop-after::after { content: ''; position: absolute; z-index: 1; background: var(--brand); pointer-events: none; }
-th.drop-before::after, th.drop-after::after { top: 0; bottom: 0; width: 3px; }
-th.drop-before::after { left: 0; }
-th.drop-after::after { right: 0; }
-.col-row.drop-before::after, .col-row.drop-after::after { left: 0; right: 0; height: 2px; }
-.col-row.drop-before::after { top: -1px; }
-.col-row.drop-after::after { bottom: -1px; }
+/* Kéo đổi vị trí cột: cột đang kéo nổi lên đi theo chuột, các cột khác trượt nhường chỗ */
+.col-slide { transition: transform .18s ease; }
+.col-lift { z-index: 6 !important; background: #e3ebff !important; box-shadow: -2px 0 0 var(--brand), 2px 0 0 var(--brand), 0 0 22px rgba(30, 50, 120, .28) !important; clip-path: inset(0 -24px); }
+/* Đường kẻ dọc của bảng không chạy theo ô, nên tạm ẩn trong lúc kéo */
+body.col-dragging td.col-slide, body.col-dragging th.col-slide, .col-lift { border-left-color: transparent !important; border-right-color: transparent !important; }
+td.col-lift { position: relative; }
+th.col-lift, th.col-lift button { color: var(--brand); }
+.col-row.col-lift { box-shadow: 0 0 0 1px var(--brand), 0 6px 18px rgba(30, 50, 120, .28) !important; clip-path: none; }
+@media (prefers-reduced-motion: reduce) { .col-slide { transition: none; } }
 body.col-dragging, body.col-dragging * { cursor: grabbing !important; user-select: none !important; }
 @media (max-width: 720px) { .date-bar-in .col-btn { order: 1; margin-left: auto; } .date-bar-in .date-bar-stats { order: 2; } }
 /* Cột "Lượt click vào liên kết": tiêu đề 2 dòng, cột co vừa đủ */

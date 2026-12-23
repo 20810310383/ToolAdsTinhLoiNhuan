@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, DownOutlined, EditOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined } from '@ant-design/icons';
 import { Button, Checkbox, Drawer, Popover, Tooltip } from 'antd';
 import { api, copyText, day, loadOverride, money, saveOverride } from './api.js';
@@ -147,54 +148,88 @@ export default function Report({ me, reload, goTo }) {
     next.splice(next.indexOf(over) + (after ? 1 : 0), 0, key);
     saveOrder(next);
   };
-  // Kéo cột: axis 'x' = kéo tiêu đề trong bảng, 'y' = kéo trong danh sách "Cột hiển thị". drag = cột đang kéo và chỗ sẽ thả.
-  const [drag, setDrag] = useState(null);
+  // Kéo cột: axis 'x' = kéo tiêu đề trong bảng, 'y' = kéo trong danh sách "Cột hiển thị".
+  // Cả cột nhấc lên đi theo chuột, các cột khác trượt sang nhường chỗ. Chỉ dịch hình bằng transform, thả tay mới đổi thứ tự thật.
   const startDrag = (e, key, axis) => {
     if (e.button !== 0 || (axis === 'x' && e.pointerType === 'touch')) return; // chạm tay lên tiêu đề là để cuộn/sắp xếp
-    const from = axis === 'x' ? e.clientX : e.clientY;
+    const isX = axis === 'x';
+    const at = (ev) => (isX ? ev.clientX : ev.clientY);
+    const span = (el) => { const b = el.getBoundingClientRect(); return isX ? [b.left, b.right] : [b.top, b.bottom]; };
     const box = e.currentTarget.closest('[data-cols]');
-    let started = false;
-    let drop = null;
-    const move = (ev) => {
-      const pos = axis === 'x' ? ev.clientX : ev.clientY;
-      if (!started) {
-        if (Math.abs(pos - from) < 6) return;
-        started = true;
-        document.body.classList.add('col-dragging');
+    const base = () => span(box)[0] - (isX ? 0 : box.scrollTop); // gốc tọa độ, để cuộn giữa lúc kéo vẫn đúng
+    const from = at(e) - base();
+    const shift = (el, d) => { el.style.transform = d ? `translate${isX ? 'X' : 'Y'}(${d}px)` : ''; };
+    let items = null; // [{ key, start, end, els, d }] theo thứ tự đang hiện
+    let me = -1;
+    let to = -1;
+    const lift = () => {
+      const o = base();
+      items = [...box.querySelectorAll('[data-col]')].map((el) => { const [s, n] = span(el); return { key: el.dataset.col, start: s - o, end: n - o, els: [el], d: 0 }; });
+      me = to = items.findIndex((x) => x.key === key);
+      // Ô thuộc cột nào thì khớp mép với tiêu đề cột đó (ô gộp nhiều cột thì đứng yên).
+      if (isX) {
+        for (const c of box.closest('table').querySelectorAll('tbody td, tfoot td, tfoot th')) {
+          const [s, n] = span(c);
+          items.find((x) => Math.abs(x.start + o - s) < 1.5 && Math.abs(x.end + o - n) < 1.5)?.els.push(c);
+        }
       }
-      const items = [...box.querySelectorAll('[data-col]')].map((el) => {
-        const b = el.getBoundingClientRect();
-        return axis === 'x' ? [el.dataset.col, b.left, b.right] : [el.dataset.col, b.top, b.bottom];
-      });
-      const at = items.findIndex(([k]) => k === key);
-      const i = Math.max(0, items.findLastIndex(([, start]) => pos >= start));
-      const after = pos > (items[i][1] + items[i][2]) / 2;
-      const same = i === at || (i === at + 1 && !after) || (i === at - 1 && after); // thả ở đây thì cột vẫn đứng yên
-      const next = same ? null : { over: items[i][0], after };
-      if (next?.over !== drop?.over || next?.after !== drop?.after) setDrag({ key, ...next });
-      drop = next;
+      items.forEach((x, i) => x.els.forEach((el) => el.classList.add(i === me ? 'col-lift' : 'col-slide')));
+      document.body.classList.add('col-dragging');
     };
-    const stop = () => {
+    const move = (ev) => {
+      const raw = at(ev) - base() - from;
+      if (!items) {
+        if (Math.abs(raw) < 6) return;
+        lift();
+      }
+      const my = items[me];
+      const d = Math.min(Math.max(raw, items[0].start - my.start), items[items.length - 1].end - my.end);
+      my.els.forEach((el) => shift(el, d));
+      to = me;
+      items.forEach((x, i) => {
+        if (i === me) return;
+        const mid = (x.start + x.end) / 2;
+        const pass = i > me ? my.end + d > mid : my.start + d < mid;
+        if (pass) to = i > me ? Math.max(to, i) : Math.min(to, i);
+        const nd = pass ? (i > me ? -1 : 1) * (my.end - my.start) : 0;
+        if (nd !== x.d) { x.d = nd; x.els.forEach((el) => shift(el, nd)); }
+      });
+    };
+    const stop = (drop, held) => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', stop);
+      window.removeEventListener('pointercancel', cancel);
       window.removeEventListener('keydown', esc, true);
+      if (!items) return;
       document.body.classList.remove('col-dragging');
-      setDrag(null);
-      if (!started) return;
       // Trình duyệt bắn thêm 1 click sau khi thả: chặn để không thành bấm sắp xếp.
       const block = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
       window.addEventListener('click', block, true);
-      setTimeout(() => window.removeEventListener('click', block, true), 0);
+      const free = () => setTimeout(() => window.removeEventListener('click', block, true), 0);
+      if (held) window.addEventListener('pointerup', free, { once: true }); // bấm Esc khi chưa nhả chuột: chặn tới lúc nhả
+      else free();
+      const seen = items.map((x) => span(x.els[0])[0]);
+      items.forEach((x) => x.els.forEach((el) => { el.classList.remove('col-slide'); shift(el, 0); }));
+      if (drop && to !== me) flushSync(() => moveCol(key, items[to].key, to > me));
+      // Trượt nốt từ chỗ đang thấy về chỗ thật, rồi nháy màu cột vừa chuyển.
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      items.forEach((x, i) => {
+        const d = seen[i] - span(x.els[0])[0];
+        if (!calm && Math.abs(d) > 1) x.els.forEach((el) => el.animate([{ transform: `translate${isX ? 'X' : 'Y'}(${d}px)` }, { transform: 'none' }], { duration: 180, easing: 'ease-out' }));
+      });
+      setTimeout(() => items[me].els.forEach((el) => {
+        el.classList.remove('col-lift');
+        if (drop && to !== me) el.animate([{ backgroundColor: '#c7d7fe' }, {}], { duration: 900, easing: 'ease-out' });
+      }), calm ? 0 : 180);
     };
-    const up = () => { stop(); if (drop) moveCol(key, drop.over, drop.after); };
-    const esc = (ev) => { if (ev.key === 'Escape' && started) { ev.stopPropagation(); stop(); } };
+    const up = () => stop(true);
+    const cancel = () => stop(false);
+    const esc = (ev) => { if (ev.key === 'Escape' && items) { ev.stopPropagation(); stop(false, true); } };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', stop);
+    window.addEventListener('pointercancel', cancel);
     window.addEventListener('keydown', esc, true);
   };
-  const dragCls = (k) => (!drag ? '' : drag.key === k ? 'col-moving' : drag.over === k ? (drag.after ? 'drop-after' : 'drop-before') : '');
   const [verdict, setVerdict] = useState('');
   const pickVerdict = (v) => { setPage(1); setPicked(new Set()); setVerdict((old) => (old === v ? '' : v)); };
   const [picked, setPicked] = useState(() => new Set());
@@ -475,7 +510,7 @@ export default function Report({ me, reload, goTo }) {
       <div className="col-pick" data-cols>
         <small>Kéo <HolderOutlined /> để đổi vị trí cột</small>
         {colOptions.map(([k, label], i) => (
-          <div key={k} data-col={k} className={`col-row ${dragCls(k)}`}>
+          <div key={k} data-col={k} className="col-row">
             <button type="button" className="col-grip" aria-label={`Đổi vị trí cột ${label}: kéo hoặc bấm phím mũi tên lên, xuống`} onPointerDown={(e) => startDrag(e, k, 'y')} onKeyDown={(e) => {
               const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
               if (!step) return;
@@ -498,7 +533,7 @@ export default function Report({ me, reload, goTo }) {
   );
   // Hàm thường (không phải component) để ô tiêu đề giữ nguyên khi vẽ lại lúc đang kéo.
   const th = (k, text, label) => (
-    <th key={k} data-col={DEFAULT_ORDER.includes(k) ? k : undefined} className={`sortable ${dragCls(k)} ${k === 'leads' ? 'col-lead' : k === 'clicks' ? 'col-clicks' : ''} ${text ? '' : 'num'} ${sort.key === k ? 'sorted' : ''}`} aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+    <th key={k} data-col={DEFAULT_ORDER.includes(k) ? k : undefined} className={`sortable ${k === 'leads' ? 'col-lead' : k === 'clicks' ? 'col-clicks' : ''} ${text ? '' : 'num'} ${sort.key === k ? 'sorted' : ''}`} aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button type="button" onClick={() => sortBy(k, text)} onPointerDown={DEFAULT_ORDER.includes(k) ? (e) => startDrag(e, k, 'x') : undefined} title={DEFAULT_ORDER.includes(k) ? 'Bấm để sắp xếp, giữ và kéo để đổi vị trí cột' : 'Bấm để sắp xếp'}>
         {label}<i className="arrow">{sort.key === k ? (sort.dir === 'asc' ? <CaretUpOutlined /> : <CaretDownOutlined />) : <SwapOutlined rotate={90} />}</i>
       </button>
