@@ -18,6 +18,9 @@ export const budgetVnd = (budget, account) => {
   return (budget || 0) * (foreign ? account.spendFactor || 1 : 1);
 };
 
+/** Đã xóa hoặc lưu trữ thì không bật lại được nên không cảnh báo; đang tắt thì vẫn báo. */
+export const isGone = (status) => status === 'DELETED' || status === 'ARCHIVED';
+
 /** Trạng thái lấy từ Meta/Google → các trường lưu vào chiến dịch hoặc nhóm. `unit`: số chia để ra tiền thật. */
 export function statusFields(s, unit = 1) {
   const lifetime = !s.daily && s.lifetime > 0;
@@ -34,11 +37,11 @@ export function campaignFields(s, unit = 1) {
 }
 
 /**
- * Mục đang chạy mà ngân sách vượt hạn mức, để lưu ngay cả khi vừa tạo và chưa tiêu đồng nào
+ * Mục (đang chạy hay đang tắt) mà ngân sách vượt hạn mức, để lưu ngay cả khi vừa tạo và chưa tiêu đồng nào
  * (bình thường chiến dịch, nhóm chỉ được lưu khi đã có số liệu). Kèm chiến dịch chứa các nhóm đó để tin nhắn có tên.
  */
 export function overToSave({ campaigns = new Map(), adsets = new Map(), unit = 1, account, limit }) {
-  const over = (s) => s.status === 'ACTIVE' && budgetVnd(statusFields(s, unit).budget, account) > limit;
+  const over = (s) => !isGone(s.status) && budgetVnd(statusFields(s, unit).budget, account) > limit;
   const overAdsets = [...adsets].filter(([, s]) => s.campaignId && over(s));
   const parents = new Set(overAdsets.map(([, s]) => s.campaignId));
   return {
@@ -52,7 +55,7 @@ export const campaignsWithAdsetBudget = (adsets) =>
   new Set(adsets.filter((a) => a.budget > 0).map((a) => `${a.account}:${a.campaignId}`));
 
 /**
- * Các nhóm QC (hoặc chiến dịch, nếu ngân sách đặt ở chiến dịch) đang chạy có ngân sách lớn hơn hạn mức.
+ * Các nhóm QC (hoặc chiến dịch, nếu ngân sách đặt ở chiến dịch) có ngân sách lớn hơn hạn mức, kể cả đang tắt.
  * Hai người cùng thêm một tài khoản quảng cáo thì gộp thành một mục, ghi đủ tên cả hai.
  */
 export function findOver({ adsets, campaigns, accounts, limit }) {
@@ -61,7 +64,7 @@ export function findOver({ adsets, campaigns, accounts, limit }) {
   const campaignOf = new Map(campaigns.map((c) => [`${c.account}:${c.campaignId}`, c]));
   const byAdset = campaignsWithAdsetBudget(adsets);
   const found = new Map();
-  const add = (level, doc, campaign) => {
+  const add = (level, doc, campaign, off) => {
     const account = accountOf.get(String(doc.account));
     if (!account || !(doc.budget > 0)) return;
     const vnd = budgetVnd(doc.budget, account);
@@ -74,7 +77,7 @@ export function findOver({ adsets, campaigns, accounts, limit }) {
       return;
     }
     found.set(key, {
-      key, level, vnd, budget: doc.budget, budgetType: doc.budgetType, currency: account.currency || 'VND',
+      key, level, off, vnd, budget: doc.budget, budgetType: doc.budgetType, currency: account.currency || 'VND',
       adset: level === 'adset' ? doc.name || doc.adsetId : '', adsetId: level === 'adset' ? doc.adsetId : '',
       campaign: campaign?.name || doc.campaignId, campaignId: doc.campaignId,
       account: account.name, actId: account.actId, platform: account.platform, owners: [account.owner], accounts: [String(account._id)],
@@ -83,34 +86,48 @@ export function findOver({ adsets, campaigns, accounts, limit }) {
   for (const s of adsets) {
     const campaign = campaignOf.get(`${s.account}:${s.campaignId}`);
     if (campaign?.ownBudget) continue;
-    if (s.status === 'ACTIVE' && (!campaign?.status || campaign.status === 'ACTIVE')) add('adset', s, campaign);
+    if (isGone(s.status) || isGone(campaign?.status)) continue;
+    add('adset', s, campaign, s.status !== 'ACTIVE' || Boolean(campaign?.status && campaign.status !== 'ACTIVE'));
   }
   for (const c of campaigns) {
-    if (c.status === 'ACTIVE' && (c.ownBudget || !byAdset.has(`${c.account}:${c.campaignId}`))) add('campaign', c, c);
+    if (!isGone(c.status) && (c.ownBudget || !byAdset.has(`${c.account}:${c.campaignId}`))) add('campaign', c, c, c.status !== 'ACTIVE');
   }
   return [...found.values()].sort((x, y) => y.vnd - x.vnd);
 }
 
 const PLATFORM = { facebook: 'Facebook', google: 'Google Ads', zalo: 'Zalo' };
 const cut = (t, n = 200) => (String(t).length > n ? `${String(t).slice(0, n)}…` : String(t));
+const stateText = (item) => (item.off ? '⏸ Đang tắt' : '🟢 Đang chạy');
 const person = (u) => (!u ? 'Chưa gán người dùng' : u.name && u.name !== u.username ? `${u.name} (${u.username})` : u.username);
 
-/** Một mục trong tin nhắn: nhóm QC, chiến dịch, người chạy, tài khoản, ngân sách, mức vượt. */
-export function itemText(item, limit) {
-  const per = item.budgetType === 'lifetime' ? 'trọn đời' : 'ngày';
+const isCampaign = (item) => item.level === 'campaign';
+const kindName = (item) => (isCampaign(item) ? 'CHIẾN DỊCH' : 'NHÓM QC');
+const kindIcon = (item) => (isCampaign(item) ? '📁' : '📂');
+const perOf = (item) => (item.budgetType === 'lifetime' ? 'trọn đời' : 'ngày');
+const platformName = (item) => PLATFORM[item.platform] || item.platform || 'Facebook';
+const overText = (item, limit) => {
   const ratio = item.vnd / limit;
-  const more = ratio >= 2 ? `gấp ${ratio.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} lần hạn mức` : `hơn ${Math.max(1, Math.round((ratio - 1) * 100))}%`;
+  return ratio >= 2 ? `gấp ${ratio.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} lần hạn mức` : `hơn ${Math.max(1, Math.round((ratio - 1) * 100))}%`;
+};
+/** "2 chiến dịch · 1 nhóm QC" */
+const countText = (items) => {
+  const campaigns = items.filter(isCampaign).length;
+  return [campaigns && `${campaigns} chiến dịch`, items.length - campaigns && `${items.length - campaigns} nhóm QC`].filter(Boolean).join(' · ');
+};
+
+/** Một mục trong tin nhắn: loại (chiến dịch hay nhóm), tên, ba con số tiền, rồi người chạy và mã. */
+export function itemText(item, limit) {
   const origin = item.currency.toUpperCase() !== 'VND' ? ` (${item.budget.toLocaleString('vi-VN')} ${esc(item.currency)})` : '';
   return [
-    `👤 Người chạy: ${b(item.owners.map(person).join(', '))}`,
-    `📁 Chiến dịch: ${b(cut(item.campaign))}`,
-    item.level === 'adset' ? `📂 Nhóm QC: ${b(cut(item.adset))}` : '📂 Nhóm QC: <i>ngân sách cài ở chiến dịch, dùng chung các nhóm</i>',
-    '',
-    `💰 Đang cài: <b>${money(item.vnd)}/${per}</b>${origin}`,
+    `${kindIcon(item)} <b>NGÂN SÁCH ${kindName(item)}</b>  |  ${stateText(item)}`,
+    b(cut(isCampaign(item) ? item.campaign : item.adset)),
+    isCampaign(item) ? '<i>Ngân sách dùng chung cho các nhóm trong chiến dịch</i>' : `Thuộc chiến dịch: ${esc(cut(item.campaign))}`,
+    `<blockquote>💰 Đang cài: <b>${money(item.vnd)}/${perOf(item)}</b>${origin}`,
     `🚫 Hạn mức: ${money(limit)}`,
-    `🔺 Vượt: <b>${money(item.vnd - limit)}</b> (${more})`,
+    `🔺 Vượt: <b>+${money(item.vnd - limit)}</b> (${overText(item, limit)})</blockquote>`,
+    `👤 Người chạy: ${b(item.owners.map(person).join(', '))}`,
+    `💼 Tài khoản QC: ${esc(cut(item.account))} · ${esc(platformName(item))}`,
     '',
-    `💼 Tài khoản QC: ${esc(cut(item.account))} · ${esc(PLATFORM[item.platform] || item.platform || 'Facebook')}`,
     `🆔 Tài khoản: <code>${esc(item.actId)}</code>`,
     `🆔 Chiến dịch: <code>${esc(item.campaignId)}</code>`,
     ...(item.adsetId ? [`🆔 Nhóm QC: <code>${esc(item.adsetId)}</code>`] : []),
@@ -119,27 +136,30 @@ export function itemText(item, limit) {
 
 /** Một thẻ trong mail cảnh báo. Mail chỉ nhận CSS viết thẳng vào thẻ và chia cột bằng table. */
 function mailCard(item, limit, color) {
-  const per = item.budgetType === 'lifetime' ? 'trọn đời' : 'ngày';
   const origin = item.currency.toUpperCase() !== 'VND' ? `<div style="font-size:12px;color:#8a8f98">${item.budget.toLocaleString('vi-VN')} ${esc(item.currency)}</div>` : '';
-  const percent = Math.max(1, Math.round((item.vnd / limit - 1) * 100)).toLocaleString('vi-VN');
-  const cell = (label, value, extra = '', tone = '#1f2329', bg = '#f6f7f9') =>
-    `<td width="33%" valign="top" style="padding:10px 8px;background:${bg};border:3px solid #ffffff;border-radius:10px;text-align:center"><div style="font-size:12px;color:#6b7079">${label}</div><div style="font-size:16px;font-weight:bold;color:${tone}">${value}</div>${extra}</td>`;
-  const row = (label, value) => `<tr><td width="92" valign="top" style="padding:3px 0;color:#8a8f98">${label}</td><td style="padding:3px 0;color:#1f2329">${value}</td></tr>`;
+  const [kindColor, kindBg] = isCampaign(item) ? ['#531dab', '#f4edff'] : ['#0958d9', '#e6f4ff'];
+  const [stateColor, stateBg] = item.off ? ['#595959', '#f0f0f0'] : ['#237804', '#ecf9e4'];
+  const pill = (text, tone, bg) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:4px 12px;border-radius:20px;background:${bg};color:${tone};font-size:12px;font-weight:bold">${text}</span>`;
+  const row = (label, value) => `<tr><td width="100" valign="top" style="padding:4px 0;color:#8a8f98">${label}</td><td style="padding:4px 0;color:#1f2329">${value}</td></tr>`;
   const ids = [['Tài khoản', item.actId], ['Chiến dịch', item.campaignId], ['Nhóm QC', item.adsetId]]
     .filter(([, id]) => id).map(([label, id]) => `${label}: ${esc(id)}`).join(' &nbsp;·&nbsp; ');
-  return `<div style="margin:0 0 14px;border:1px solid #e6e8ec;border-left:4px solid ${color};border-radius:12px;padding:16px">
-<div style="font-size:16px;font-weight:bold;color:#1f2329;margin-bottom:8px">${esc(cut(item.campaign))}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;line-height:1.5">
-${row('Nhóm QC', item.level === 'adset' ? esc(cut(item.adset)) : '<i>Ngân sách cài ở chiến dịch, dùng chung các nhóm</i>')}
-${row('Người chạy', `<b>${esc(item.owners.map(person).join(', '))}</b>`)}
-${row('Tài khoản QC', `${esc(cut(item.account))} · ${esc(PLATFORM[item.platform] || item.platform || 'Facebook')}`)}
-</table>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:10px -3px 8px;line-height:1.4"><tr>
-${cell(`Đang cài / ${per}`, money(item.vnd), origin)}
-${cell('Hạn mức', money(limit))}
-${cell(`Vượt ${percent}%`, `+${money(item.vnd - limit)}`, '', color, '#fff1f0')}
+  return `<div style="margin:0 0 18px;border:1px solid #dfe2e8;border-top:4px solid ${kindColor};border-radius:12px;padding:16px">
+<div>${pill(`NGÂN SÁCH ${kindName(item)}`, kindColor, kindBg)}${pill(stateText(item), stateColor, stateBg)}</div>
+<div style="font-size:18px;font-weight:bold;line-height:1.35;color:#1f2329;margin-top:4px">${esc(cut(isCampaign(item) ? item.campaign : item.adset))}</div>
+<div style="font-size:13px;color:#6b7079;margin-top:2px">${isCampaign(item) ? 'Ngân sách dùng chung cho các nhóm trong chiến dịch' : `Thuộc chiến dịch: <b style="color:#1f2329">${esc(cut(item.campaign))}</b>`}</div>
+<div style="margin:14px 0;padding:14px 16px;background:#fff1f0;border:1px solid #ffccc7;border-radius:10px">
+<div style="font-size:12px;color:#6b7079">Đang cài / ${perOf(item)}</div>
+<div style="font-size:28px;font-weight:bold;line-height:1.3;color:${color}">${money(item.vnd)}</div>${origin}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px;border-top:1px solid #ffccc7;font-size:13px;line-height:1.5"><tr>
+<td width="45%" valign="top" style="padding-top:10px;color:#6b7079">Hạn mức<div style="font-size:16px;font-weight:bold;color:#1f2329">${money(limit)}</div></td>
+<td valign="top" style="padding-top:10px;color:#6b7079">Vượt (${overText(item, limit)})<div style="font-size:16px;font-weight:bold;color:${color}">+${money(item.vnd - limit)}</div></td>
 </tr></table>
-<div style="font-size:11px;color:#a0a5ad">${ids}</div>
+</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;line-height:1.5">
+${row('Người chạy', `<b>${esc(item.owners.map(person).join(', '))}</b>`)}
+${row('Tài khoản QC', `${esc(cut(item.account))} · ${esc(platformName(item))}`)}
+</table>
+<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #e6e8ec;font-size:11px;color:#a0a5ad">${ids}</div>
 </div>`;
 }
 
@@ -151,7 +171,7 @@ export function budgetMailHtml(items, limit, { again = false, test = false } = {
 <table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden">
 <tr><td style="background:${color};padding:20px 24px;color:#ffffff">
 <div style="font-size:19px;font-weight:bold">${title}</div>
-<div style="font-size:13px;margin-top:4px">${items.length} mục đang cài quá ${money(limit)}</div>
+<div style="font-size:13px;margin-top:4px">${countText(items)} đang cài quá hạn mức ${money(limit)}</div>
 </td></tr>
 <tr><td style="padding:20px 20px 8px">
 ${test ? '<div style="margin:0 0 14px;padding:10px 14px;background:#e6f4ff;border-radius:8px;font-size:13px;color:#0958d9">Đây là mail gửi thử, số liệu không có thật.</div>' : ''}
@@ -177,8 +197,8 @@ export function budgetMessages(items, limit, again = false) {
     items: list.map((x) => x.item),
     text: [
       again ? '🔁 <b>VẪN CÒN VƯỢT HẠN MỨC NGÂN SÁCH</b>' : '🚨 <b>CẢNH BÁO VƯỢT HẠN MỨC NGÂN SÁCH</b>',
-      ...(items.length > 1 ? [`Có <b>${items.length}</b> mục đang cài quá hạn mức`] : []),
-      ...list.map((x) => { n += 1; return `${LINE}\n${items.length > 1 ? `<b>Mục ${n}/${items.length}</b>\n` : ''}${x.body}`; }),
+      `Có <b>${countText(items)}</b> đang cài quá hạn mức <b>${money(limit)}</b>`,
+      ...list.map((x) => { n += 1; return `${LINE}\n${items.length > 1 ? `<b>▶️ MỤC ${n}/${items.length}</b>\n` : ''}${x.body}`; }),
       LINE,
       '👉 Kiểm tra lại ngay, nếu cài nhầm thì sửa ngân sách trong trình quản lý quảng cáo.',
     ].join('\n'),

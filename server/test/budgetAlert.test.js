@@ -23,13 +23,16 @@ test('ngân sách VNĐ không cộng thuế, ngoại tệ nhân tỷ giá', () =
   assert.equal(budgetVnd(5, { currency: '', spendFactor: 1.1 }), 5);
 });
 
-test('chỉ báo nhóm đang chạy vượt hạn mức, bằng hạn mức thì không', () => {
+test('báo cả nhóm đang tắt, bỏ mục đã xóa/lưu trữ, bằng hạn mức thì không', () => {
   const adsets = [
     set('A', '1', 's1', 10_000_000), set('A', '1', 's2', 20_000_000),
     set('A', '1', 's3', 30_000_000, { status: 'PAUSED' }), set('A', '2', 's4', 30_000_000), set('B', '3', 's5', 500),
+    set('A', '1', 's6', 40_000_000, { status: 'DELETED' }), set('A', '4', 's7', 40_000_000),
   ];
-  const campaigns = [camp('A', '1', { budget: 30_000_000, budgetType: 'daily' }), camp('A', '2', { status: 'PAUSED' }), camp('B', '3')];
-  assert.deepEqual(findOver({ adsets, campaigns, accounts, limit }).map((x) => x.key), ['a_s2', 'a_s5']);
+  const campaigns = [camp('A', '1', { budget: 30_000_000, budgetType: 'daily' }), camp('A', '2', { status: 'PAUSED' }), camp('B', '3'), camp('A', '4', { status: 'ARCHIVED' })];
+  const over = findOver({ adsets, campaigns, accounts, limit });
+  assert.deepEqual(over.map((x) => [x.key, x.off]), [['a_s3', true], ['a_s4', true], ['a_s2', false], ['a_s5', false]]);
+  assert.match(budgetMessages(over, limit)[0].text, /Đang tắt/);
 });
 
 test('ngân sách cài ở chiến dịch thì báo theo chiến dịch', () => {
@@ -94,15 +97,15 @@ test('đổi hạn mức, bot, Chat ID hoặc bật lại thì báo lại từ �
   assert.ok(!sentMark(now).includes('bi-mat'));
 });
 
-test('nhóm vừa tạo chưa tiêu tiền: chỉ lưu mục đang chạy vượt hạn mức, kèm chiến dịch của nó', () => {
+test('nhóm vừa tạo chưa tiêu tiền: lưu mục vượt hạn mức kể cả đang tắt, kèm chiến dịch của nó', () => {
   const s = (more) => ({ name: 'x', campaignId: '', status: 'ACTIVE', daily: 0, lifetime: 0, ...more });
   const out = overToSave({
     account: accounts[1], unit: 100, limit: 10_000_000,
-    campaigns: new Map([['c1', s({ name: 'Mẹ' })], ['c2', s({ daily: 100000 })], ['c3', s({ daily: 100000, status: 'PAUSED' })], ['c4', s({ daily: 1000 })]]),
+    campaigns: new Map([['c1', s({ name: 'Mẹ' })], ['c2', s({ daily: 100000 })], ['c3', s({ daily: 100000, status: 'PAUSED' })], ['c4', s({ daily: 1000 })], ['c5', s({ daily: 100000, status: 'ARCHIVED' })]]),
     adsets: new Map([['a1', s({ name: 'Con', campaignId: 'c1', daily: 50000 })], ['a2', s({ campaignId: 'c4', daily: 1000 })]]),
   });
   assert.deepEqual(out.adsets, [{ adsetId: 'a1', campaignId: 'c1', name: 'Con', status: 'ACTIVE', budget: 500, budgetType: 'daily' }]);
-  assert.deepEqual(out.campaigns.map((c) => c.campaignId), ['c1', 'c2']);
+  assert.deepEqual(out.campaigns.map((c) => c.campaignId), ['c1', 'c2', 'c3']);
   assert.deepEqual(statusFields(s({ lifetime: 700 }), 100), { status: 'ACTIVE', budget: 7, budgetType: 'lifetime' });
 });
 

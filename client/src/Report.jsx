@@ -595,8 +595,8 @@ export default function Report({ me, reload, goTo, can }) {
       </tr>
     );
   };
-  // Ngân sách vượt hạn mức admin đặt (trang Cài đặt): báo đỏ để người chạy sửa lại. Nhóm đã tắt thì thôi.
-  const overBudget = (r) => data.budgetLimit > 0 && r.budgetVnd > data.budgetLimit && (!r.adsetStatus || r.adsetStatus === 'ACTIVE');
+  // Ngân sách vượt hạn mức admin đặt (trang Cài đặt): báo đỏ để người chạy sửa lại, kể cả đang tắt (đã xóa/lưu trữ thì thôi).
+  const overBudget = (r) => data.budgetLimit > 0 && r.budgetVnd > data.budgetLimit && (r.budgetLevel === 'campaign' || !['DELETED', 'ARCHIVED'].includes(r.adsetStatus));
   const budgetWarn = (r) => {
     const camp = r.budgetLevel === 'campaign';
     return (

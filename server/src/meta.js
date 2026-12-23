@@ -104,6 +104,8 @@ export async function fetchStatuses({ actId, level, token, version, base, fetchI
       }
       next = body.paging?.next;
     }
+    // Lấy đủ mọi trang: mục nào không có trong này là đã xóa hoặc lưu trữ.
+    map.complete = !next;
   } catch (err) {
     warn(err.message);
     return map;

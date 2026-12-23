@@ -178,7 +178,9 @@ export async function fetchGoogleStatuses({ level = 'campaign', ...opts }) {
     ? "SELECT ad_group.id, ad_group.status, campaign.status FROM ad_group WHERE ad_group.status != 'REMOVED'"
     : "SELECT campaign.id, campaign.name, campaign.status, campaign_budget.amount_micros, campaign_budget.total_amount_micros FROM campaign WHERE campaign.status != 'REMOVED'";
   try {
-    return toStatuses(await search(query, opts), level);
+    const map = toStatuses(await search(query, opts), level);
+    map.complete = true;
+    return map;
   } catch (err) {
     console.warn('Không lấy được trạng thái Google Ads:', err.message);
     return new Map();

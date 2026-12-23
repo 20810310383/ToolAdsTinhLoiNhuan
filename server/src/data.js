@@ -1,7 +1,7 @@
 import { evaluate, metrics, normalizeSettings } from './advisor.js';
 import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, PriceSnapshot, AdsetSnapshot, Product, User } from './models.js';
 import { buildReport, detectProduct } from './report.js';
-import { budgetVnd, campaignsWithAdsetBudget } from './budgetAlert.js';
+import { budgetVnd, campaignsWithAdsetBudget, isGone } from './budgetAlert.js';
 import { buildTrend } from './trend.js';
 import { buildPriceRow } from './priceSheet.js';
 import { addDays } from './dates.js';
@@ -99,8 +99,7 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
   // Dòng xem theo chiến dịch không có adsetId: chỉ cảnh báo khi ngân sách cài ở chiến dịch.
   const budgetCheck = (s, set, campaign, account) => {
     if (s.adsetId && !campaign?.ownBudget && set?.budget > 0) return { budgetVnd: budgetVnd(set.budget, account), budgetLevel: 'adset', budgetType: set.budgetType };
-    const running = !campaign?.status || campaign.status === 'ACTIVE';
-    if (running && campaign?.budget > 0 && (campaign.ownBudget || !adsetBudgeted.has(`${s.account}:${s.campaignId}`))) return { budgetVnd: budgetVnd(campaign.budget, account), budgetLevel: 'campaign', budgetType: campaign.budgetType };
+    if (!isGone(campaign?.status) && campaign?.budget > 0 && (campaign.ownBudget || !adsetBudgeted.has(`${s.account}:${s.campaignId}`))) return { budgetVnd: budgetVnd(campaign.budget, account), budgetLevel: 'campaign', budgetType: campaign.budgetType };
     return {};
   };
   const all = stats.map((s) => {

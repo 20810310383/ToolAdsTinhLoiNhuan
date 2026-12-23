@@ -134,11 +134,13 @@ async function syncStatuses(account, token, levels = ['campaign', 'adset']) {
   for (const [level, Model, key] of [['campaign', Campaign, 'campaignId'], ['adset', Adset, 'adsetId']]) {
     if (!levels.includes(level)) continue;
     const statuses = await fetchStatuses({ ...opts, level });
-    if (!statuses.size) continue;
+    if (!statuses.size && !statuses.complete) continue;
     got[level] = statuses;
-    await Model.bulkWrite([...statuses].map(([id, s]) => ({
+    if (statuses.size) await Model.bulkWrite([...statuses].map(([id, s]) => ({
       updateOne: { filter: { [key]: id, account: account._id }, update: { $set: level === 'campaign' ? campaignFields(s, unit) : statusFields(s, unit) } },
     })));
+    // Mục đã xóa/lưu trữ không còn được trả về, không đánh dấu thì giữ trạng thái cũ và bị cảnh báo mãi.
+    if (statuses.complete) await Model.updateMany({ account: account._id, [key]: { $nin: [...statuses.keys()] }, budget: { $gt: 0 } }, { $set: { status: 'DELETED' } });
   }
   const limit = await activeLimit();
   if (limit && (account.currency || isGoogle(account))) {
