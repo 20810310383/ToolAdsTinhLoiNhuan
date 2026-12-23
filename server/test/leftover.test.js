@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { orderProduct, splitLeads } from '../src/leftover.js';
+import { skuFromUrl } from '../src/orders.js';
 
 const D = '2026-12-23';
 const lead = (who, x = {}) => ({ date: D, adsetId: '', campaignId: '', who, phone: who, name: '', sku: '', product: '', landingUrl: '', ...x });
@@ -61,4 +62,14 @@ test('xem theo chiến dịch: lead thiếu ID nhóm đã ở trong dòng, khôn
 
 test('orderProduct: không nhầm K22 với K226', () => {
   assert.equal(orderProduct({ landingUrl: 'https://web.vn/k226' }, base.codes), 'K226');
+});
+
+test('link có gạch giữa mã: penren.vn/giay-k-202 là K202', () => {
+  const codes = ['K202', 'K255'];
+  assert.equal(orderProduct({ landingUrl: 'https://www.penren.vn/giay-k-202?utm=1' }, codes), 'K202');
+  assert.equal(orderProduct({ landingUrl: 'https://web.kalamita.vn/dkt1depk255fb' }, codes), 'K255');
+  assert.equal(orderProduct({ product: 'Giày K-202' }, codes), 'K202');
+  assert.equal(skuFromUrl('https://www.penren.vn/giay-k-202/'), 'giayk202');
+  assert.equal(skuFromUrl('https://www.penren.vn/giay-nam-k-202'), 'k202');
+  assert.equal(skuFromUrl('https://web.kalamita.vn/dkt1depk255fb'), 'depk255');
 });

@@ -129,13 +129,18 @@ export const DEDUPE_DAYS = 2;
 // Nhìn lùi xa hơn from để chuỗi đơn cách nhau <= 2 ngày xác định đúng đơn mốc (nếu chỉ lùi 2 ngày, đơn đầu kỳ bị lấy làm mốc sai => lead đầu kỳ bị đếm thiếu).
 export const DEDUPE_LOOKBACK = 30;
 
+/** Nối mã bị tách bằng gạch: "giay-k-202" -> "giayk202", "k_202" -> "k202". */
+export const joinCode = (s) => String(s || '')
+  .replace(/(?<![a-z])([a-z])[-_ ]+(?=\d)/gi, '$1')
+  .replace(/(giay|dep)[-_]+(?=[a-z]\d)/gi, '$1');
+
 /**
  * Lấy SKU từ link trang đích, vd domain/nvq1giayk343fb: nvq1 = chủ web, giayk343 = SKU, fb = nền tảng (gg, zl...).
  * Lấy cụm chữ+số cuối cùng của đoạn đường dẫn cuối (bỏ chữ nền tảng ở đuôi, bỏ tiền tố chủ web).
  */
 export function skuFromUrl(url) {
   const path = String(url || '').split(/[?#]/)[0].replace(/\/+$/, '');
-  const seg = (path.split('/').pop() || '').trim().toLowerCase();
+  const seg = joinCode((path.split('/').pop() || '').trim().toLowerCase());
   if (!seg || seg.includes('.')) return '';
   const m = seg.match(/[a-z]+\d+/g);
   return m ? m.at(-1) : '';

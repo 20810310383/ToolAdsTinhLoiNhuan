@@ -1,6 +1,6 @@
 /** Lead từ đơn hàng không nằm ở dòng nào của báo cáo — thuần hàm, không đụng database. */
 import { detectProduct } from './report.js';
-import { filterSku } from './orders.js';
+import { filterSku, joinCode } from './orders.js';
 
 const isCode = (s) => /^[a-z]+\d+$/i.test(s);
 const pathOf = (url) => String(url || '').split(/[?#]/)[0].replace(/^[a-z]+:\/\//i, '').replace(/^[^/]*/, '');
@@ -10,11 +10,11 @@ const pathOf = (url) => String(url || '').split(/[?#]/)[0].replace(/^[a-z]+:\/\/
  * SKU của đơn là 1 mã khác chưa khai báo (vd K300) thì giữ mã đó, không gán theo chiến dịch.
  */
 export function orderProduct(o, codes, campaignProduct = '') {
-  const sku = String(o.sku || '').trim();
+  const sku = joinCode(String(o.sku || '').trim());
   const found = detectProduct(sku, codes);
   if (found) return found;
   if (isCode(sku)) return sku.toUpperCase();
-  return detectProduct(pathOf(o.landingUrl), codes) || detectProduct(o.product || '', codes) || campaignProduct || '';
+  return detectProduct(joinCode(pathOf(o.landingUrl)), codes) || detectProduct(joinCode(o.product), codes) || campaignProduct || '';
 }
 
 /**
