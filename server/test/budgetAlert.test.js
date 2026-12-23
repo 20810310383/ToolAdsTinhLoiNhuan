@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { budgetMessages, budgetVnd, findOver, splitSent } from '../src/budgetAlert.js';
+
+const an = { _id: 'u1', name: 'Trần An', username: 'an' };
+const binh = { _id: 'u2', name: '', username: 'binh' };
+const accounts = [
+  { _id: 'A', name: 'TK VNĐ', actId: '111', platform: 'facebook', currency: 'VND', spendFactor: 1.1, owner: an },
+  { _id: 'B', name: 'TK USD', actId: '222', platform: 'facebook', currency: 'USD', spendFactor: 26000, owner: binh },
+  { _id: 'C', name: 'TK VNĐ', actId: '111', platform: 'facebook', currency: 'VND', spendFactor: 1, owner: binh },
+];
+const camp = (account, campaignId, more = {}) => ({ account, campaignId, name: `CD ${campaignId}`, status: 'ACTIVE', budget: 0, budgetType: '', ...more });
+const set = (account, campaignId, adsetId, budget, more = {}) => ({ account, campaignId, adsetId, name: `Nhóm ${adsetId}`, status: 'ACTIVE', budget, budgetType: 'daily', ...more });
+const limit = 10_000_000;
+
+test('ngân sách VNĐ không cộng thuế, ngoại tệ nhân tỷ giá', () => {
+  assert.equal(budgetVnd(10_000_000, accounts[0]), 10_000_000);
+  assert.equal(budgetVnd(500, accounts[1]), 13_000_000);
+  assert.equal(budgetVnd(5, { currency: '', spendFactor: 1.1 }), 5);
+});
+
+test('chỉ báo nhóm đang chạy vượt hạn mức, bằng hạn mức thì không', () => {
+  const adsets = [
+    set('A', '1', 's1', 10_000_000), set('A', '1', 's2', 20_000_000),
+    set('A', '1', 's3', 30_000_000, { status: 'PAUSED' }), set('A', '2', 's4', 30_000_000), set('B', '3', 's5', 500),
+  ];
+  const campaigns = [camp('A', '1', { budget: 30_000_000, budgetType: 'daily' }), camp('A', '2', { status: 'PAUSED' }), camp('B', '3')];
+  assert.deepEqual(findOver({ adsets, campaigns, accounts, limit }).map((x) => x.key), ['a_s2', 'a_s5']);
+});
+
+test('ngân sách cài ở chiến dịch thì báo theo chiến dịch', () => {
+  const over = findOver({ adsets: [], campaigns: [camp('A', '9', { budget: 15_000_000, budgetType: 'lifetime' })], accounts, limit });
+  assert.equal(over[0].level, 'campaign');
+  assert.match(budgetMessages(over, limit)[0].text, /15\.000\.000đ\/trọn đời/);
+});
+
+test('hai người cùng thêm một tài khoản thì chỉ một mục, ghi đủ hai tên', () => {
+  const over = findOver({ adsets: [set('A', '1', 's1', 2e7), set('C', '1', 's1', 2e7)], campaigns: [camp('A', '1'), camp('C', '1')], accounts, limit });
+  assert.equal(over.length, 1);
+  assert.match(budgetMessages(over, limit)[0].text, /Trần An \(an\), binh/);
+});
+
+test('tin nhắn đủ thông tin và không vỡ HTML', () => {
+  const [item] = findOver({ adsets: [set('A', '1', 's1', 1e8, { name: 'Giày <b> & dép' })], campaigns: [camp('A', '1')], accounts, limit });
+  const [{ text }] = budgetMessages([item], limit);
+  for (const part of ['Trần An (an)', 'CD 1', 'Giày &lt;b&gt; &amp; dép', '100.000.000đ/ngày', '10.000.000đ', '90.000.000đ', 'gấp 10 lần', 'TK VNĐ', '111']) assert.ok(text.includes(part), part);
+});
+
+test('nhiều mục thì tách tin dưới 4096 ký tự và không mất mục nào', () => {
+  const adsets = Array.from({ length: 40 }, (_, i) => set('A', '1', `s${i}`, 2e7 + i, { name: 'x'.repeat(180) }));
+  const messages = budgetMessages(findOver({ adsets, campaigns: [camp('A', '1')], accounts, limit }), limit);
+  assert.ok(messages.length > 1);
+  assert.ok(messages.every((m) => m.text.length < 4050));
+  assert.equal(messages.flatMap((m) => m.items).length, 40);
+  assert.deepEqual(budgetMessages([], limit), []);
+});
+
+test('đã báo rồi thì thôi, đổi ngân sách thì báo lại, về dưới mức thì quên', () => {
+  const items = [{ key: 'a_1', budget: 2e7 }, { key: 'a_2', budget: 3e7 }, { key: 'a_3', budget: 4e7 }];
+  const { fresh, keep } = splitSent(items, { a_1: 2e7, a_2: 25e6, a_9: 9e7 });
+  assert.deepEqual(fresh.map((x) => x.key), ['a_2', 'a_3']);
+  assert.deepEqual(keep, { a_1: 2e7 });
+});

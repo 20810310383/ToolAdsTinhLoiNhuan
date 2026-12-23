@@ -3,6 +3,7 @@ import { addDays, chunks, today } from './dates.js';
 import { accessToken, fetchGoogleInsights, fetchGoogleStatuses } from './google.js';
 import { fetchInsights as fetchMetaInsights, fetchStatuses as fetchMetaStatuses } from './meta.js';
 import { AdAccount, Adset, AdsetStat, Campaign, DailyStat, PriceSnapshot, AdsetSnapshot, User } from './models.js';
+import { runBudgetAlerts } from './budgetAlert.js';
 import { runNotifications } from './notify.js';
 import { decrypt } from './secret.js';
 import { pushAutoTabs, pushDailyMatrix } from './sheet.js';
@@ -240,6 +241,7 @@ export function startScheduler() {
       if (full) lastFull = now;
       for (const r of results.filter((x) => x.error)) console.warn(`Đồng bộ ${r.account}: ${r.error}`);
       await runNotifications().catch((err) => console.warn('Thông báo Telegram lỗi:', err.message));
+      await runBudgetAlerts().catch((err) => console.warn('Cảnh báo ngân sách lỗi:', err.message));
       // 00:15 giờ Việt Nam: kéo lại số của hôm qua từ Meta rồi ghi bảng thống kê ngày (chạy lại nhiều lần vẫn đúng).
       const vnNow = new Date(now + 7 * 3600000).toISOString();
       const day = vnNow.slice(0, 10);

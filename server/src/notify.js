@@ -4,12 +4,12 @@ import { today } from './dates.js';
 import { User } from './models.js';
 import { decrypt } from './secret.js';
 
-const fmt = (n) => Math.round(n).toLocaleString('vi-VN');
-const money = (n) => `${fmt(n)}đ`;
+export const fmt = (n) => Math.round(n).toLocaleString('vi-VN');
+export const money = (n) => `${fmt(n)}đ`;
 // Telegram parse_mode HTML: chỉ cần escape 3 ký tự này.
-const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const b = (t) => `<b>${esc(t)}</b>`;
-const LINE = '━━━━━━━━━━━━━━';
+export const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export const b = (t) => `<b>${esc(t)}</b>`;
+export const LINE = '━━━━━━━━━━━━━━';
 const signed = (n) => `${n >= 0 ? '+' : '−'}${money(Math.abs(n))}`;
 
 export const vnHour = (now = new Date()) =>
@@ -155,7 +155,7 @@ export async function sendTelegram(token, chatId, text) {
   if (!res.ok || !body.ok) throw new Error(body.description || `Telegram trả mã ${res.status}`);
 }
 
-const tokenOf = (u) => { try { return decrypt(u.tgToken, config.jwtSecret); } catch { return ''; } };
+export const tokenOf = (u) => { try { return decrypt(u.tgToken, config.jwtSecret); } catch { return ''; } };
 
 /** Gọi sau mỗi lần đồng bộ: báo lead mới (gom theo phút) và tóm tắt cuối ngày. */
 export async function runNotifications(now = new Date()) {

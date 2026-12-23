@@ -1,7 +1,7 @@
 import MoneyInput from './MoneyInput.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircleOutlined, ClockCircleOutlined, CloseOutlined, EditOutlined, QuestionCircleOutlined, RiseOutlined, SettingOutlined, StopOutlined, WarningOutlined } from '@ant-design/icons';
-import { api, copyText, day, loadOverride, money, saveOverride } from './api.js';
+import { api, copyText, day, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
 
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['3 ngày', -2, 0], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
 
@@ -109,9 +109,9 @@ export default function Advisor() {
   const [accounts, setAccounts] = useState([]);
   const [raw, setData] = useState(null);
   // % cộng thêm vào chi tiêu theo từng dòng (giống tab Báo cáo), lưu trên trình duyệt.
-  const [sadj, setSadj] = useState(() => { try { return JSON.parse(localStorage.getItem('advSpendAdj1')) || {}; } catch { return {}; } });
-  const saveSadj = (next) => { setSadj(next); try { localStorage.setItem('advSpendAdj1', JSON.stringify(next)); } catch {} saveOverride('advSpendAdj1', next); };
-  useEffect(() => { loadOverride('advSpendAdj1').then((v) => { if (v && Object.keys(v).length) { setSadj(v); try { localStorage.setItem('advSpendAdj1', JSON.stringify(v)); } catch {} } }); }, []);
+  const [sadj, setSadj] = useState(() => readLocal('advSpendAdj1'));
+  const saveSadj = (next) => { setSadj(next); writeLocal('advSpendAdj1', next); saveOverride('advSpendAdj1', next); };
+  useEffect(() => { loadOverride('advSpendAdj1').then((v) => { if (v && Object.keys(v).length) { setSadj(v); writeLocal('advSpendAdj1', v); } }); }, []);
   const ek = (r) => `${filter.from}|${filter.to}|${filter.level}|${r.id}`;
   const data = useMemo(() => {
     if (!raw) return raw;

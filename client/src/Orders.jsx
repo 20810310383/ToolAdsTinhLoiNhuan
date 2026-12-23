@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRightOutlined, CheckOutlined, DeleteOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
 import { Drawer, Empty, Modal, Tag } from 'antd';
 import { api, day } from './api.js';
+import ViewOnly from './ViewOnly.jsx';
 
 const vnd = (n) => `${Number(n || 0).toLocaleString('vi-VN')} ₫`;
 const pad = (n) => String(n).padStart(2, '0');
@@ -76,7 +77,10 @@ function DupList({ dups, from, to }) {
   );
 }
 
-export default function Orders() {
+export default function Orders({ can }) {
+  const setup = can('orders.settings');
+  const source = can('orders.settings', 'report.edit');
+  const del = can('orders.delete');
   const [q, setQ] = useState({ from: day(), to: day(), adsetId: '', sku: '', search: '' });
   const [page, setPage] = useState(1);
   const [data, setData] = useState({ items: [], total: 0, size: 50, cod: 0, qty: 0, skus: [] });
@@ -159,21 +163,22 @@ export default function Orders() {
     <>
       <section className="card">
         <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }} onClick={toggleApi}>
-          <span>API nhận đơn hàng</span>
+          <span>{setup ? 'API nhận đơn hàng' : 'Nguồn đơn hàng'}</span>
           <button type="button" aria-expanded={apiOpen} onClick={(e) => { e.stopPropagation(); toggleApi(); }}>{apiOpen ? <>Thu gọn <UpOutlined /></> : <>Mở rộng <DownOutlined /></>}</button>
         </h3>
-        {apiOpen && <p className="hint">Dán URL này vào web bán hàng của khách (gửi POST JSON mỗi khi đặt đơn thành công). Đơn đổ về đây và có thể dùng để tính lead theo ngày và ID nhóm quảng cáo.</p>}
+        {apiOpen && !setup && <ViewOnly>Địa chỉ API và lọc đơn trùng do người có quyền cài đặt đơn hàng quản lý.</ViewOnly>}
+        {apiOpen && setup && <p className="hint">Dán URL này vào web bán hàng của khách (gửi POST JSON mỗi khi đặt đơn thành công). Đơn đổ về đây và có thể dùng để tính lead theo ngày và ID nhóm quảng cáo.</p>}
         {apiOpen && info && (
           <>
-            <div className="tg-actions">
+            {setup && <div className="tg-actions">
               <input className="ord-url" readOnly value={info.url} onFocus={(e) => e.target.select()} />
               <button type="button" onClick={copy}>Copy URL</button>
               <button type="button" onClick={regenerate}>Tạo URL mới</button>
-            </div>
+            </div>}
             <div className="tg-actions">
               <span>Nguồn lead cho báo cáo:</span>
-              <button type="button" className={info.leadSource === 'orders' ? 'primary' : ''} onClick={() => setSource('orders')}>Lead trang tính</button>
-              <button type="button" className={info.leadSource === 'meta' ? 'primary' : ''} onClick={() => setSource('meta')}>Lead Meta trả về</button>
+              <button type="button" disabled={!source} className={info.leadSource === 'orders' ? 'primary' : ''} onClick={() => setSource('orders')}>Lead trang tính</button>
+              <button type="button" disabled={!source} className={info.leadSource === 'meta' ? 'primary' : ''} onClick={() => setSource('meta')}>Lead Meta trả về</button>
             </div>
             <p className="hint"><b>Lead trang tính:</b> lead là số đơn thật đổ về qua URL API ở trên, đếm theo ngày, số điện thoại và ID nhóm quảng cáo (cùng SĐT trong cùng ngày + nhóm chỉ tính 1 lead). Sát thực tế hơn, nhưng chỉ đúng khi web bán hàng đã gửi đơn về đây.<br /><b>Lead Meta trả về:</b> lead đếm theo số Meta trả về, có thể lệch so với đơn thật.</p>
           </>
@@ -186,13 +191,13 @@ export default function Orders() {
         <Drawer title="Đơn trùng" open={dupOpen} onClose={() => setDupOpen(false)} width={520}>
           <DupList dups={dups} from={q.from} to={q.to} />
         </Drawer>
-        <details className="ord-doc">
+        {setup && <details className="ord-doc">
           <summary>Các trường dữ liệu gửi lên</summary>
           <p className="hint">Bắt buộc có tên hoặc số điện thoại. Mọi trường khác tùy chọn; tracking có thể gửi phẳng hoặc trong object <code>tracking</code>.</p>
           <p>{FIELDS.map(([k, l]) => <code key={k} title={l}>{k}</code>)}</p>
           <p className="hint">Tracking quảng cáo: <code>campaign_id</code> / <code>utm_id</code> → ID chiến dịch · <code>utm_campaign</code> → tên chiến dịch · <code>adset_id</code> / <code>utm_term</code> → ID nhóm quảng cáo · <code>ad_id</code> / <code>utm_content</code> → ID quảng cáo · <code>utm_source</code> → Nguồn · <code>utm_medium</code> → Loại.</p>
           <pre className="ord-code">{sample}</pre>
-        </details>
+        </details>}
       </section>
 
       <section className="card">
@@ -212,7 +217,7 @@ export default function Orders() {
         {info && (
           <div className="ord-dedupe">
             <span className="ord-dedupe-label">Lọc đơn trùng</span>
-            <button type="button" className={info.dedupeOrders ? 'primary' : ''} onClick={() => setDedupe(!info.dedupeOrders)}>{info.dedupeOrders ? <><CheckOutlined /> Đang bật</> : 'Bật lọc trùng'}</button>
+            <button type="button" disabled={!setup} title={setup ? undefined : 'Cần quyền cài đặt đơn hàng'} className={info.dedupeOrders ? 'primary' : ''} onClick={() => setDedupe(!info.dedupeOrders)}>{info.dedupeOrders ? <><CheckOutlined /> Đang bật</> : 'Bật lọc trùng'}</button>
             <button type="button" onClick={openDups}>Xem đơn trùng</button>
             <span className="hint">Cùng SĐT + cùng SKU đặt lại trong {info.dedupeDays || 2} ngày chỉ tính đơn sớm nhất; đơn không bị xóa, chỉ không được đếm lead.</span>
           </div>
@@ -225,7 +230,7 @@ export default function Orders() {
           <thead>
             <tr>
               {GROUPS.map(([g, cols]) => <th key={g} colSpan={cols.length} className="ord-group">{g}</th>)}
-              <th rowSpan={2} className="ord-act" />
+              {del && <th rowSpan={2} className="ord-act" />}
             </tr>
             <tr>{GROUPS.flatMap(([, cols]) => cols.map(([n]) => <th key={n} className={NUM.has(n) ? 'ord-num' : ''}>{n}</th>))}</tr>
           </thead>
@@ -238,7 +243,7 @@ export default function Orders() {
                   const cls = (NUM.has(n) ? 'ord-num ' : '') + (CUT.has(n) ? 'ord-cut ' : '') + (n === 'TỔNG THU (COD)' ? 'ord-total' : '') + (n === 'Họ tên' ? ' ord-strong' : '');
                   return <td key={n} className={cls.trim()} title={CUT.has(n) ? s : undefined}>{n === 'Thời gian' && o.dup && <span className="ord-dup-tag" title={`Trùng với đơn lúc ${fmtTime(o.dupOf)}${info?.dedupeOrders ? ' – không tính lead' : ' – lọc trùng đang tắt nên vẫn tính lead'}`}>Trùng</span>}{s || <i className="ord-empty">–</i>}</td>;
                 }))}
-                <td><button type="button" className="ord-del" onClick={() => remove(o)} title="Xóa đơn"><DeleteOutlined /></button></td>
+                {del && <td><button type="button" className="ord-del" onClick={() => remove(o)} title="Xóa đơn"><DeleteOutlined /></button></td>}
               </tr>
             ))}
             {!data.items.length && <tr><td colSpan={30} className="hint">Chưa có đơn nào.</td></tr>}

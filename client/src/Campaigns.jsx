@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import Pager, { usePaged } from './Pager.jsx';
+import ViewOnly from './ViewOnly.jsx';
 import { useList } from './useList.js';
 
-export default function Campaigns() {
+export default function Campaigns({ can }) {
+  const edit = can('campaigns.edit');
   const { items, error, send } = useList('/campaigns');
   const products = useList('/products').items;
   const [q, setQ] = useState('');
@@ -13,6 +15,7 @@ export default function Campaigns() {
   const missing = items.filter((c) => !(c.productCode || c.detected)).length;
   return (
     <>
+      {!edit && <ViewOnly />}
       <p className="hint">Chiến dịch tự xuất hiện sau khi lấy số. Chỉ cần gán tay khi tên không chứa mã sản phẩm.</p>
       {error && <p className="notice error">{error}</p>}
       <section className="card table stack">
@@ -29,10 +32,10 @@ export default function Campaigns() {
                 <td className="name">{c.name}</td>
                 <td data-label="Tk fb ads"><span className="chip fb">{c.account}</span></td>
                 <td data-label="Mã sản phẩm">
-                  <select value={c.productCode} onChange={(e) => send(`/campaigns/${c._id}`, 'PUT', { productCode: e.target.value })}>
+                  {!edit ? (c.productCode || c.detected ? <span className="chip">{c.productCode || c.detected}</span> : <span className="muted">chưa rõ</span>) : <select value={c.productCode} onChange={(e) => send(`/campaigns/${c._id}`, 'PUT', { productCode: e.target.value })}>
                     <option value="">Tự nhận: {c.detected || 'chưa rõ'}</option>
                     {products.map((p) => <option key={p._id}>{p.code}</option>)}
-                  </select>
+                  </select>}
                 </td>
               </tr>
             ))}

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
+import ViewOnly from './ViewOnly.jsx';
 import { useList } from './useList.js';
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
-export default function Telegram() {
+export default function Telegram({ can }) {
+  const edit = can('telegram.edit');
   const products = useList('/products');
   const [form, setForm] = useState(null);
   const [hasToken, setHasToken] = useState(false);
@@ -60,7 +62,9 @@ export default function Telegram() {
 
   return (
     <>
+      {!edit && <ViewOnly />}
       <form className="card" onSubmit={save}>
+        <fieldset className="plain-set" disabled={!edit}>
         <h3 className="card-title">Thông báo Telegram</h3>
         <p className="hint">Báo khi có lead mới (gộp theo phút, theo từng mã sản phẩm) và gửi tóm tắt lãi lỗ cuối ngày. Lead lấy từ Meta nên có thể chậm vài phút.</p>
         <div className="tg-grid">
@@ -104,9 +108,10 @@ export default function Telegram() {
           <input type="checkbox" checked={form.enabled} onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))} />
           Bật thông báo (lần đầu bật chỉ ghi nhận mốc, không báo lead cũ)
         </label>
+        </fieldset>
         <div className="tg-actions">
-          <button className="primary" disabled={!!busy}>{busy === 'save' ? 'Đang lưu…' : 'Lưu cài đặt'}</button>
-          <button type="button" disabled={!!busy || !hasToken} onClick={test}>{busy === 'test' ? 'Đang gửi…' : 'Gửi tin thử'}</button>
+          {edit && <button className="primary" disabled={!!busy}>{busy === 'save' ? 'Đang lưu…' : 'Lưu cài đặt'}</button>}
+          {edit && <button type="button" disabled={!!busy || !hasToken} onClick={test}>{busy === 'test' ? 'Đang gửi…' : 'Gửi tin thử'}</button>}
           {message && <span className={bad ? 'error' : 'hint'}>{message}</span>}
         </div>
       </form>

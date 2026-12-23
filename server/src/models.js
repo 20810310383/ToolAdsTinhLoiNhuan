@@ -6,7 +6,9 @@ export const User = model('User', new Schema({
   username: { type: String, required: true, unique: true, lowercase: true, trim: true },
   name: { type: String, default: '' },
   passwordHash: { type: String, required: true },
-  role: { type: String, enum: ['admin', 'staff'], default: 'staff' },
+  role: { type: String, enum: ['admin', 'leader', 'nhanvienmkt', 'sale', 'staff'], default: 'nhanvienmkt' },
+  // Quyền riêng dạng 'trang.chucnang'; để trống = dùng quyền mặc định của vai trò.
+  permissions: { type: [String], default: undefined },
   // Token Meta riêng (đã mã hóa); để trống thì dùng META_TOKEN chung của máy chủ.
   metaToken: { type: String, default: '' },
   googleToken: { type: String, default: '' },
@@ -31,7 +33,15 @@ export const User = model('User', new Schema({
   leadSource: { type: String, enum: ['meta', 'orders'], default: 'meta' },
   // Lọc trùng đơn khi tính lead: cùng SĐT + cùng SKU trong vòng 2 ngày chỉ tính đơn sớm nhất.
   dedupeOrders: { type: Boolean, default: false },
+  // Team của nhân viên MKT (mỗi người chỉ thuộc một team).
+  team: { type: Schema.Types.ObjectId, ref: 'Team', default: null, index: true },
 }, { timestamps: true, minimize: false }));
+
+// Team MKT: leader xem được số liệu của các nhân viên có User.team trỏ về đây.
+export const Team = model('Team', new Schema({
+  name: { type: String, required: true, trim: true },
+  leader: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+}, { timestamps: true }));
 
 const order = new Schema({
   owner: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -197,3 +207,13 @@ const adsetSnapshot = new Schema({
 });
 adsetSnapshot.index({ account: 1, date: 1, hour: 1, adsetId: 1 }, { unique: true });
 export const AdsetSnapshot = model('AdsetSnapshot', adsetSnapshot);
+
+// Cài đặt chung của cả web, mỗi mục một bản ghi (khóa = `key`). Hiện có: 'budget' (cảnh báo hạn mức ngân sách).
+const appSetting = new Schema({
+  key: { type: String, required: true, unique: true },
+  enabled: { type: Boolean, default: false },
+  limit: { type: Number, default: 10000000, min: 0 },
+  // Đã báo những gì cho từng admin: { <id admin>: { <khóa nhóm>: ngân sách lúc báo } }.
+  sent: { type: Schema.Types.Mixed, default: {} },
+}, { timestamps: true, minimize: false });
+export const AppSetting = model('AppSetting', appSetting);

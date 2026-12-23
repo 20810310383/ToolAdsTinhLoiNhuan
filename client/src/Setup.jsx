@@ -2,6 +2,8 @@ import MoneyInput from './MoneyInput.jsx';
 import { CheckOutlined } from '@ant-design/icons';
 import { useEffect, useState } from 'react';
 import { api, day, money } from './api.js';
+import BudgetAlert from './BudgetAlert.jsx';
+import ViewOnly from './ViewOnly.jsx';
 import { submitForm, useList } from './useList.js';
 
 const SECRET_LINE = "PropertiesService.getScriptProperties().getProperty('SHEET_SECRET')";
@@ -32,7 +34,7 @@ async function copy(value) {
   }
 }
 
-function Block({ n, title, done, bad, summary, open, onToggle, hidden, children }) {
+function Block({ n, title, done, bad, summary, open, onToggle, hidden, locked, children }) {
   if (hidden) return null; // tạm ẩn
   return (
     <section className={`card setup-step${done ? ' done' : ''}${bad ? ' bad' : ''}`}>
@@ -41,12 +43,13 @@ function Block({ n, title, done, bad, summary, open, onToggle, hidden, children 
         <b>{title}</b>
         <span className="hint">{summary}</span>
       </button>
-      {open && <div className="setup-body">{children}</div>}
+      {open && <fieldset className="plain-set" disabled={locked}><div className="setup-body">{children}</div></fieldset>}
     </section>
   );
 }
 
-export default function Setup({ me, reload, goTo }) {
+export default function Setup({ me, reload, goTo, can }) {
+  const edit = can('setup.edit');
   const accounts = useList('/accounts');
   const products = useList('/products');
   const [picked, setPicked] = useState(null); // bước người dùng tự bấm mở
@@ -70,6 +73,7 @@ export default function Setup({ me, reload, goTo }) {
     done: done[i],
     open: current === i || (i === 0 && !!me.tokenError),
     bad: i === 0 && !!me.tokenError,
+    locked: !edit && i !== 4,
     onToggle: () => { setPicked(current === i ? -1 : i); setMessage(''); },
   });
   const goStep = (i) => { setPicked(i); setMessage(''); };
@@ -205,6 +209,7 @@ export default function Setup({ me, reload, goTo }) {
 
   return (
     <div className="setup">
+      {!edit && <ViewOnly />}
       <p className="hint">Làm 5 bước, chỉ cần một lần. Sau đó số tự cập nhật vào Google Sheet của bạn. Bấm vào tên bước để mở lại khi cần sửa.</p>
 
       <Block {...step(0)} title="Dán token Meta" summary={me.tokenError ? (me.tokenError === 'key' ? 'Không giải mã được token đã lưu' : 'Token hết hạn hoặc sai') : hasToken ? 'Đã có token' : 'Chìa khóa để đọc số quảng cáo'}>
@@ -316,6 +321,7 @@ export default function Setup({ me, reload, goTo }) {
         <button type="button" className="primary" onClick={() => goTo('report')}>Xem báo cáo trên web</button>
         {note}
       </Block>
+      {me.role === 'admin' && <BudgetAlert goTo={goTo} />}
     </div>
   );
 }

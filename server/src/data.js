@@ -1,6 +1,7 @@
 import { evaluate, metrics, normalizeSettings } from './advisor.js';
 import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, PriceSnapshot, AdsetSnapshot, Product, User } from './models.js';
 import { buildReport, detectProduct } from './report.js';
+import { budgetVnd, campaignsWithAdsetBudget } from './budgetAlert.js';
 import { buildTrend } from './trend.js';
 import { buildPriceRow } from './priceSheet.js';
 import { addDays } from './dates.js';
@@ -86,6 +87,7 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
   ]);
   const adsetName = new Map(adsetDocs.map((a) => [`${a.account}:${a.adsetId}`, a.name]));
   const adsetInfo = new Map(adsetDocs.map((a) => [`${a.account}:${a.adsetId}`, a]));
+  const adsetBudgeted = campaignsWithAdsetBudget(adsetDocs);
   const campaignById = new Map(campaigns.map((c) => [c.campaignId, c]));
   const breakeven = new Map(products.map((p) => [p.code, p.breakeven]));
   const codes = [...breakeven.keys()];
@@ -93,6 +95,13 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
   const { adsets, campaignIndex } = await adIndex(allIds, codes);
   const ol = await loadOrderLeads(ownerId, from, to, (id) => adsets.get(id)?.campaignId || '');
 
+  // Số đem so với hạn mức: ngân sách của nhóm, hoặc của chiến dịch nếu ngân sách cài ở chiến dịch.
+  const budgetCheck = (s, set, campaign, account) => {
+    if (!s.adsetId) return {};
+    if (set?.budget > 0) return { budgetVnd: budgetVnd(set.budget, account), budgetLevel: 'adset', budgetType: set.budgetType };
+    if (campaign?.budget > 0 && !adsetBudgeted.has(`${s.account}:${s.campaignId}`)) return { budgetVnd: budgetVnd(campaign.budget, account), budgetLevel: 'campaign', budgetType: campaign.budgetType };
+    return {};
+  };
   const all = stats.map((s) => {
     const account = byId.get(String(s.account));
     const campaign = campaignById.get(s.campaignId);
@@ -106,6 +115,7 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
       adsetName: s.adsetId ? adsetName.get(`${s.account}:${s.adsetId}`) || s.adsetId : '',
       adsetBudget: s.adsetId ? adsetInfo.get(`${s.account}:${s.adsetId}`)?.budget || 0 : 0,
       adsetBudgetType: s.adsetId ? adsetInfo.get(`${s.account}:${s.adsetId}`)?.budgetType || '' : '',
+      ...budgetCheck(s, adsetInfo.get(`${s.account}:${s.adsetId}`), campaign, account),
       adsetStatus: s.adsetId ? adsetInfo.get(`${s.account}:${s.adsetId}`)?.status || '' : '',
       account: account.name,
       productCode: code,

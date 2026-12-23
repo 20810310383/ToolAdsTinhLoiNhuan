@@ -1,18 +1,20 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import express from 'express';
 import { fileURLToPath } from 'node:url';
-import { hashPassword, login, logout, publicUser, requireAdmin, requireUser } from './auth.js';
+import { can, hashPassword, login, logout, publicUser, requireAdmin, requireUser } from './auth.js';
+import { PAGES, PRESETS, ROLES, roleOf, sanitize } from './permissions.js';
 import { config } from './config.js';
 import { normalizeSettings } from './advisor.js';
 import { loadAdvisor, loadAdvisorSettings, loadReport, loadTrend, loadTrendGrid, loadCare, loadPriceSheet } from './data.js';
 import { addDays, isDate, today } from './dates.js';
-import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, Order, Product, ReportOverride, User } from './models.js';
+import { AdAccount, Adset, AdsetStat, AdvisorSetting, AppSetting, Campaign, DailyStat, Order, Product, ReportOverride, Team, User } from './models.js';
 import { countSkus, DEDUPE_DAYS, DEDUPE_LOOKBACK, filterSku, findDuplicates, NO_SKU, newOrderKey, normalizeOrder, withCode } from './orders.js';
 import { detectProduct, isGroup } from './report.js';
 import { decrypt, encrypt } from './secret.js';
 import { accessToken, authUrl, cleanCustomerId, exchangeCode, fetchGoogleAccounts, isCustomerId } from './google.js';
 import { fetchAdAccounts } from './meta.js';
-import { sendTelegram } from './notify.js';
+import { activeLimit, alertAdmins, budgetMessages, budgetSetting, canReceive, runBudgetAlerts } from './budgetAlert.js';
+import { sendTelegram, tokenOf } from './notify.js';
 import { buildMatrix } from './matrix.js';
 import { isScriptUrl, pushMatrix, pushSheet, sheetEnabled, targetFor } from './sheet.js';
 import { resyncOwner, syncAll } from './sync.js';
@@ -97,12 +99,12 @@ router.use(requireUser);
 
 const googleReady = () => Boolean(config.googleClientId && config.googleClientSecret);
 
-router.get('/google/auth-url', (req, res) => {
+router.get('/google/auth-url', can('setup.edit'), (req, res) => {
   if (!googleReady()) throw fail(400, 'Máy chủ chưa cấu hình Google Ads (xem mục Hướng dẫn)');
   res.json({ url: authUrl({ clientId: config.googleClientId, redirectUri: googleRedirect(req), state: signState(String(req.user._id)) }) });
 });
 
-router.get('/google/adaccounts', async (req, res) => {
+router.get('/google/adaccounts', can('setup.edit'), async (req, res) => {
   if (!req.user.googleToken) throw fail(400, 'Hãy kết nối Google Ads trước');
   try {
     const token = await accessToken({ refreshToken: decrypt(req.user.googleToken, config.jwtSecret), clientId: config.googleClientId, clientSecret: config.googleClientSecret });
@@ -112,7 +114,7 @@ router.get('/google/adaccounts', async (req, res) => {
   }
 });
 
-router.delete('/me/google-token', async (req, res) => {
+router.delete('/me/google-token', can('setup.edit'), async (req, res) => {
   req.user.googleToken = '';
   await req.user.save();
   res.json({ ok: true });
@@ -129,8 +131,11 @@ async function metaTokenError(user) {
 
 router.get('/me', async (req, res) => {
   const tokenError = await metaTokenError(req.user);
+  const actor = req.actor ?? req.user;
   const viewing = req.actor ? { id: String(req.user._id), name: req.user.name || req.user.username } : null;
-  res.json({ ...publicUser(req.user), role: (req.actor ?? req.user).role, viewing, sheet: sheetEnabled(req.user), token: req.user.role === 'admin' && Boolean(config.metaToken), tokenError });
+  // role, permissions, self là của người đang đăng nhập; readOnly khi leader xem nhân viên trong team.
+  const self = { id: String(actor._id), name: actor.name, username: actor.username };
+  res.json({ ...publicUser(req.user), role: roleOf(actor), permissions: req.perms, self, viewing, readOnly: Boolean(viewing) && roleOf(actor) !== 'admin', sheet: sheetEnabled(req.user), token: req.user.role === 'admin' && Boolean(config.metaToken), tokenError });
 });
 
 // Token chỉ ghi vào, không bao giờ trả ra ngoài. Gửi chuỗi rỗng để xóa.
@@ -142,7 +147,7 @@ async function saveToken(user, value) {
   if (token) await resyncOwner(user._id);
 }
 
-router.put('/me/meta-token', async (req, res) => {
+router.put('/me/meta-token', can('setup.edit'), async (req, res) => {
   await saveToken(req.user, req.body?.token);
   res.json({ ok: true });
 });
@@ -160,12 +165,12 @@ async function saveSheet(user, body = {}) {
   await user.save();
 }
 
-router.put('/me/sheet-config', async (req, res) => {
+router.put('/me/sheet-config', can('setup.edit'), async (req, res) => {
   await saveSheet(req.user, req.body);
   res.json({ ok: true });
 });
 
-router.put('/me/sheet-mode', async (req, res) => {
+router.put('/me/sheet-mode', can('setup.edit'), async (req, res) => {
   if (!['server', 'formula'].includes(req.body?.mode)) throw fail(400, 'Cách tính không hợp lệ');
   req.user.sheetMode = req.body.mode;
   await req.user.save();
@@ -179,7 +184,7 @@ const hourOrNull = (v) => {
   return n;
 };
 
-router.get('/me/telegram', (req, res) => {
+router.get('/me/telegram', can('telegram.view'), (req, res) => {
   const u = req.user;
   res.json({
     hasToken: Boolean(u.tgToken), chatId: u.tgChatId || '', enabled: Boolean(u.tgEnabled), codes: u.tgCodes || [],
@@ -187,19 +192,25 @@ router.get('/me/telegram', (req, res) => {
   });
 });
 
+function readTgToken(value) {
+  const token = text(value);
+  if (token && !/^\d{5,}:[\w-]{20,}$/.test(token)) throw fail(400, 'Token bot không đúng dạng 123456:ABC… (lấy từ @BotFather)');
+  return token;
+}
+function readChatId(value) {
+  const chatId = text(value);
+  if (chatId && !/^-?\d{5,20}$/.test(chatId)) throw fail(400, 'Chat ID là một dãy số (nhóm thì bắt đầu bằng dấu −)');
+  return chatId;
+}
+
 // Token chỉ ghi vào, không trả ra. Không gửi token (hoặc để trống) thì giữ token cũ.
-router.put('/me/telegram', async (req, res) => {
+router.put('/me/telegram', can('telegram.edit'), async (req, res) => {
   const b = req.body ?? {};
   const u = req.user;
-  const token = text(b.token);
-  if (token) {
-    if (!/^\d{5,}:[\w-]{20,}$/.test(token)) throw fail(400, 'Token bot không đúng dạng 123456:ABC… (lấy từ @BotFather)');
-    u.tgToken = encrypt(token, config.jwtSecret);
-  }
+  const token = readTgToken(b.token);
+  if (token) u.tgToken = encrypt(token, config.jwtSecret);
   if (b.clearToken) { u.tgToken = ''; u.tgEnabled = false; }
-  const chatId = text(b.chatId);
-  if (chatId && !/^-?\d{5,20}$/.test(chatId)) throw fail(400, 'Chat ID là một dãy số (nhóm thì bắt đầu bằng dấu −)');
-  u.tgChatId = chatId;
+  u.tgChatId = readChatId(b.chatId);
   u.tgCodes = [...new Set((Array.isArray(b.codes) ? b.codes : []).map(text).filter(Boolean))].slice(0, 200);
   u.tgQuietFrom = hourOrNull(b.quietFrom);
   u.tgQuietTo = hourOrNull(b.quietTo);
@@ -214,7 +225,7 @@ router.put('/me/telegram', async (req, res) => {
   res.json({ ok: true, enabled: u.tgEnabled });
 });
 
-router.post('/me/telegram/test', async (req, res) => {
+router.post('/me/telegram/test', can('telegram.edit'), async (req, res) => {
   const u = req.user;
   if (!u.tgToken || !u.tgChatId) throw fail(400, 'Hãy lưu token bot và Chat ID trước');
   try {
@@ -232,18 +243,23 @@ router.get('/report.gs', (req, res) => res.type('text/plain; charset=utf-8').sen
 router.put('/me/password', async (req, res) => {
   const password = String(req.body?.password ?? '');
   if (password.length < 8) throw fail(400, 'Mật khẩu ít nhất 8 ký tự');
-  req.user.passwordHash = await hashPassword(password);
-  await req.user.save();
+  const me = req.actor ?? req.user;
+  me.passwordHash = await hashPassword(password);
+  await me.save();
   res.json({ ok: true });
 });
 
 // ---- Mỗi người (kể cả chủ web) tự cài và chỉ thấy dữ liệu của mình ----
-router.get('/report', async (req, res) => {
+router.get('/report', can('report.view'), async (req, res) => {
   const live = config.liveMinutes || config.syncMinutes;
-  res.json({ ...(await loadReport({ ...reportParams(req.query), ownerId: req.user._id, leadSource: leadSourceOf(req) })), refreshMinutes: live });
+  const [report, budgetLimit] = await Promise.all([
+    loadReport({ ...reportParams(req.query), ownerId: req.user._id, leadSource: leadSourceOf(req) }),
+    activeLimit(),
+  ]);
+  res.json({ ...report, budgetLimit, refreshMinutes: live });
 });
 
-router.get('/advisor', async (req, res) => {
+router.get('/advisor', can('report.view'), async (req, res) => {
   const { from, to, accountId } = reportParams(req.query);
   const level = text(req.query.level) === 'adset' ? 'adset' : 'campaign';
   const onlyActive = text(req.query.onlyActive) !== '0';
@@ -268,27 +284,27 @@ const leadSourceOf = (req) => {
   return ((req.user.role === 'admin') && u && u !== String(req.user._id)) ? 'orders' : '';
 };
 
-router.get('/trend', async (req, res) => {
+router.get('/trend', can('trend.view'), async (req, res) => {
   const date = isDate(req.query.date) ? req.query.date : today();
   const live = config.liveMinutes || config.syncMinutes;
   const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
   res.json({ ...(await loadTrend({ date, productCode: text(req.query.productCode), accountId, campaignId: /^\d+$/.test(text(req.query.campaignId)) ? text(req.query.campaignId) : '', ownerId: trendOwner(req), leadSource: leadSourceOf(req) })), refreshMinutes: live });
 });
 
-router.get('/care', async (req, res) => {
+router.get('/care', can('care.view'), async (req, res) => {
   const date = isDate(req.query.date) ? req.query.date : today();
   const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
   res.json({ ...(await loadCare({ date, accountId, ownerId: trendOwner(req), leadSource: leadSourceOf(req) })), refreshMinutes: 2 });
 });
 
-router.get('/price-sheet', async (req, res) => {
+router.get('/price-sheet', can('pricesheet.view'), async (req, res) => {
   const date = isDate(req.query.date) ? req.query.date : today();
   const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
   const live = config.liveMinutes || config.syncMinutes;
   res.json({ ...(await loadPriceSheet({ date, accountId, ownerId: trendOwner(req), leadSource: leadSourceOf(req) })), refreshMinutes: live });
 });
 
-router.get('/trend-grid', async (req, res) => {
+router.get('/trend-grid', can('grid.view'), async (req, res) => {
   const to = isDate(req.query.to) ? text(req.query.to) : today();
   const from = isDate(req.query.from) ? text(req.query.from) : addDays(to, -6);
   if (from > to) throw fail(400, 'Khoảng ngày không hợp lệ');
@@ -302,7 +318,7 @@ router.get('/advisor/settings', async (req, res) => {
   res.json(await loadAdvisorSettings(req.user._id));
 });
 
-router.put('/advisor/settings', async (req, res) => {
+router.put('/advisor/settings', can('report.edit'), async (req, res) => {
   const values = normalizeSettings(req.body);
   await AdvisorSetting.findOneAndUpdate({ owner: req.user._id }, { values }, { upsert: true });
   res.json(values);
@@ -320,7 +336,7 @@ router.get('/overrides/:kind', async (req, res) => {
 });
 
 // Lưu dạng chuỗi JSON: khoá có dấu chấm/$ (tên chiến dịch, sản phẩm…) không làm MongoDB từ chối.
-router.put('/overrides/:kind', async (req, res) => {
+router.put('/overrides/:kind', can('report.edit'), async (req, res) => {
   const kind = text(req.params.kind);
   if (!OVERRIDE_KINDS.has(kind)) throw fail(400, 'Loại không hợp lệ');
   const values = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
@@ -328,7 +344,7 @@ router.put('/overrides/:kind', async (req, res) => {
   res.json(values);
 });
 
-router.post('/sync', async (req, res) => {
+router.post('/sync', can('report.sync', 'daily.sync', 'setup.edit'), async (req, res) => {
   const until = text(req.body?.to) || today();
   const since = text(req.body?.from) || until;
   if (!isDate(since) || !isDate(until) || since > until) throw fail(400, 'Khoảng ngày không hợp lệ');
@@ -336,12 +352,12 @@ router.post('/sync', async (req, res) => {
   res.json(await syncAll({ since, until, ownerId: req.user._id }));
 });
 
-router.post('/sheet', async (req, res) => {
+router.post('/sheet', can('report.sync', 'setup.edit'), async (req, res) => {
   await pushSheet(targetFor(req.user), { tab: 'Báo cáo', ...reportParams(req.body ?? {}) });
   res.json({ ok: true });
 });
 
-router.get('/report/matrix', async (req, res) => {
+router.get('/report/matrix', can('daily.view'), async (req, res) => {
   const end = isDate(req.query.to) ? req.query.to : today();
   const start = isDate(req.query.from) ? req.query.from : `${end.slice(0, 8)}01`;
   if (start > end) throw fail(400, 'Khoảng ngày không hợp lệ');
@@ -349,14 +365,14 @@ router.get('/report/matrix', async (req, res) => {
   res.json({ from: start, to: end, ...buildMatrix(report.rows) });
 });
 
-router.post('/sheet/matrix', async (req, res) => {
+router.post('/sheet/matrix', can('daily.sync'), async (req, res) => {
   const { from, to } = req.body ?? {};
   if ((from && !isDate(from)) || (to && !isDate(to)) || (from && to && from > to)) throw fail(400, 'Khoảng ngày không hợp lệ');
   const url = await pushMatrix(targetFor(req.user), { from, to });
   res.json({ ok: true, url });
 });
 
-router.get('/meta/adaccounts', async (req, res) => {
+router.get('/meta/adaccounts', can('setup.edit', 'accounts.edit'), async (req, res) => {
   const { metaToken, role } = req.user;
   const token = metaToken ? decrypt(metaToken, config.jwtSecret) : role === 'admin' ? config.metaToken : '';
   if (!token) throw fail(400, 'Hãy lưu token Meta trước');
@@ -392,7 +408,7 @@ router.get('/accounts', async (req, res) => {
   res.json(await AdAccount.find({ owner: req.user._id }).sort('name').lean());
 });
 
-router.post('/accounts', async (req, res) => {
+router.post('/accounts', can('accounts.edit', 'setup.edit'), async (req, res) => {
   const google = text(req.body?.platform).toLowerCase() === 'google';
   const actId = google ? cleanCustomerId(req.body?.actId) : text(req.body?.actId).replace(/^act_/, '');
   if (google ? !isCustomerId(actId) : !/^\d{5,25}$/.test(actId)) throw fail(400, google ? 'ID khách hàng Google Ads gồm 10 chữ số (xxx-xxx-xxxx)' : 'ID tài khoản quảng cáo là dãy số');
@@ -404,7 +420,7 @@ router.post('/accounts', async (req, res) => {
 });
 
 // Đổi hệ số chi tiêu (x%) cho nhiều tài khoản một lúc, bất kể nền tảng nào.
-router.patch('/accounts', async (req, res) => {
+router.patch('/accounts', can('accounts.edit', 'setup.edit'), async (req, res) => {
   const spendFactor = Number(req.body?.spendFactor);
   if (!(spendFactor > 0)) throw fail(400, 'Hệ số chi tiêu phải lớn hơn 0');
   const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).filter(isId);
@@ -413,14 +429,14 @@ router.patch('/accounts', async (req, res) => {
   res.json({ ok: true, updated: done.modifiedCount });
 });
 
-router.put('/accounts/:id', async (req, res) => {
+router.put('/accounts/:id', can('accounts.edit', 'setup.edit'), async (req, res) => {
   const account = isId(req.params.id) && (await AdAccount.findOneAndUpdate(
     { _id: req.params.id, owner: req.user._id }, accountFields(req.body), { returnDocument: 'after' }));
   if (!account) throw fail(404, 'Không tìm thấy tài khoản');
   res.json(account);
 });
 
-router.delete('/accounts/:id', async (req, res) => {
+router.delete('/accounts/:id', can('accounts.edit', 'setup.edit'), async (req, res) => {
   const account = isId(req.params.id) && (await AdAccount.findOneAndDelete({ _id: req.params.id, owner: req.user._id }));
   if (!account) throw fail(404, 'Không tìm thấy tài khoản');
   await forgetStats(account._id);
@@ -434,7 +450,7 @@ router.get('/action-types', async (req, res) => {
 
 router.get('/products', async (req, res) => res.json(await Product.find({ owner: req.user._id }).sort('code')));
 
-router.put('/products', async (req, res) => {
+router.put('/products', can('products.edit', 'setup.edit', 'report.edit'), async (req, res) => {
   const code = text(req.body?.code).toUpperCase();
   const breakeven = Number(req.body?.breakeven);
   if (!code || !(breakeven > 0)) throw fail(400, 'Nhập mã sản phẩm và giá hòa vốn');
@@ -442,12 +458,12 @@ router.put('/products', async (req, res) => {
     { owner: req.user._id, code }, { breakeven, ...(req.body?.name === undefined ? {} : { name: text(req.body.name) }) }, { upsert: true, returnDocument: 'after' }));
 });
 
-router.delete('/products/:id', async (req, res) => {
+router.delete('/products/:id', can('products.edit', 'setup.edit', 'report.edit'), async (req, res) => {
   if (isId(req.params.id)) await Product.deleteOne({ _id: req.params.id, owner: req.user._id });
   res.json({ ok: true });
 });
 
-router.get('/campaigns', async (req, res) => {
+router.get('/campaigns', can('campaigns.view'), async (req, res) => {
   const [campaigns, products] = await Promise.all([
     Campaign.find({ account: { $in: await myAccountIds(req.user) } }).populate('account', 'name').sort({ _id: -1 }).lean(),
     Product.find({ owner: req.user._id }).lean(),
@@ -456,7 +472,7 @@ router.get('/campaigns', async (req, res) => {
   res.json(campaigns.map((c) => ({ ...c, account: c.account?.name ?? '', detected: detectProduct(c.name, codes) })));
 });
 
-router.put('/campaigns/:id', async (req, res) => {
+router.put('/campaigns/:id', can('campaigns.edit'), async (req, res) => {
   if (isId(req.params.id)) {
     await Campaign.updateOne(
       { _id: req.params.id, account: { $in: await myAccountIds(req.user) } },
@@ -473,32 +489,34 @@ async function ensureKey(user) {
   if (!user.orderKey) { user.orderKey = newOrderKey(); await user.save(); }
 }
 
-router.get('/me/orders-api', async (req, res) => {
-  await ensureKey(req.user);
-  res.json({ url: `${publicBase(req)}/api/orders/ingest/${req.user.orderKey}`, leadSource: req.user.leadSource || 'meta', dedupeOrders: Boolean(req.user.dedupeOrders), dedupeDays: DEDUPE_DAYS });
+router.get('/me/orders-api', can('orders.view'), async (req, res) => {
+  // Địa chỉ nhận đơn chứa khóa bí mật: chỉ trả cho người có quyền cài đặt đơn hàng.
+  const secret = req.perms.includes('orders.settings');
+  if (secret) await ensureKey(req.user);
+  res.json({ url: !secret ? '' : `${publicBase(req)}/api/orders/ingest/${req.user.orderKey}`, leadSource: req.user.leadSource || 'meta', dedupeOrders: Boolean(req.user.dedupeOrders), dedupeDays: DEDUPE_DAYS });
 });
 
-router.post('/me/orders-api/regenerate', async (req, res) => {
+router.post('/me/orders-api/regenerate', can('orders.settings'), async (req, res) => {
   req.user.orderKey = newOrderKey();
   await req.user.save();
   res.json({ url: `${publicBase(req)}/api/orders/ingest/${req.user.orderKey}`, leadSource: req.user.leadSource || 'meta' });
 });
 
-router.put('/me/lead-source', async (req, res) => {
+router.put('/me/lead-source', can('orders.settings', 'report.edit'), async (req, res) => {
   if (!['meta', 'orders'].includes(req.body?.leadSource)) throw fail(400, 'Nguồn lead không hợp lệ');
   req.user.leadSource = req.body.leadSource;
   await req.user.save();
   res.json({ ok: true });
 });
 
-router.put('/me/order-dedupe', async (req, res) => {
+router.put('/me/order-dedupe', can('orders.settings'), async (req, res) => {
   req.user.dedupeOrders = req.body?.on === true;
   await req.user.save();
   res.json({ ok: true, dedupeOrders: req.user.dedupeOrders });
 });
 
 /** Các nhóm đơn trùng (cùng SĐT + cùng SKU trong 2 ngày) có đơn trùng nằm trong khoảng ngày đang xem. */
-router.get('/orders/duplicates', async (req, res) => {
+router.get('/orders/duplicates', can('orders.view'), async (req, res) => {
   const from = text(req.query.from);
   const to = text(req.query.to) || from;
   if (!isDate(from) || !isDate(to)) throw fail(400, 'Ngày không hợp lệ');
@@ -515,7 +533,7 @@ router.get('/orders/duplicates', async (req, res) => {
   res.json({ days: DEDUPE_DAYS, enabled: Boolean(req.user.dedupeOrders), groups, dupCount, total, unique: total - dupCount });
 });
 
-router.get('/orders', async (req, res) => {
+router.get('/orders', can('orders.view'), async (req, res) => {
   const from = text(req.query.from);
   const to = text(req.query.to) || from;
   const q = { owner: req.user._id };
@@ -551,13 +569,162 @@ router.get('/orders', async (req, res) => {
   res.json({ items, total, page, size, skus, cod: sum[0]?.cod ?? 0, qty: sum[0]?.qty ?? 0 });
 });
 
-router.delete('/orders/:id', async (req, res) => {
+router.delete('/orders/:id', can('orders.delete'), async (req, res) => {
   if (isId(req.params.id)) await Order.deleteOne({ _id: req.params.id, owner: req.user._id });
   res.json({ ok: true });
 });
 
+// ---- Team MKT: admin quản lý mọi team, leader quản lý team của mình ----
+const brief = (u) => ({ id: String(u._id), name: u.name || u.username, username: u.username, role: roleOf(u) });
+
+const teamManager = (req, res, next) => {
+  if (!['admin', 'leader'].includes(roleOf(req.user))) throw fail(403, 'Chỉ admin và leader được quản lý team');
+  next();
+};
+
+router.get('/teams', teamManager, async (req, res) => {
+  const admin = roleOf(req.user) === 'admin';
+  const [all, users] = await Promise.all([
+    Team.find().sort('name').lean(),
+    User.find().select('name username role team').sort('name username').lean(),
+  ]);
+  const nameOf = new Map(all.map((t) => [String(t._id), t.name]));
+  const byId = new Map(users.map((u) => [String(u._id), u]));
+  // Leader chỉ nhận danh sách nhân viên MKT để chọn vào team, không thấy tài khoản khác.
+  const people = users.filter((u) => admin || roleOf(u) === 'nhanvienmkt').map((u) => {
+    const team = roleOf(u) === 'nhanvienmkt' && nameOf.has(String(u.team)) ? String(u.team) : null;
+    return { ...brief(u), team, teamName: team ? nameOf.get(team) : '' };
+  });
+  const teams = all.filter((t) => admin || String(t.leader) === String(req.user._id)).map((t) => {
+    const leader = byId.get(String(t.leader));
+    return { id: String(t._id), name: t.name, leader: leader ? brief(leader) : null, members: people.filter((p) => p.team === String(t._id)) };
+  });
+  res.json({ teams, people });
+});
+
+// Kiểm tra dữ liệu gửi lên khi tạo/sửa team; `team` là team đang sửa (null khi tạo mới).
+async function readTeam(req, team) {
+  const admin = roleOf(req.user) === 'admin';
+  const name = text(req.body?.name).replace(/\s+/g, ' ');
+  if (name.length < 2 || name.length > 50) throw fail(400, 'Tên team từ 2 đến 50 ký tự');
+  const same = await Team.find({ _id: { $ne: team?._id } }).select('name').lean();
+  if (same.some((t) => t.name.toLocaleLowerCase('vi') === name.toLocaleLowerCase('vi'))) throw fail(409, `Đã có team tên "${name}"`);
+
+  let leader = req.user;
+  if (admin) {
+    leader = isId(req.body?.leader) ? await User.findById(req.body.leader) : null;
+    if (!leader || !['admin', 'leader'].includes(roleOf(leader))) throw fail(400, 'Hãy chọn người phụ trách là leader hoặc admin');
+  }
+
+  const ids = [...new Set((Array.isArray(req.body?.members) ? req.body.members : []).map(text).filter(isId))];
+  if (!ids.length) throw fail(400, 'Hãy chọn ít nhất một nhân viên MKT');
+  const members = await User.find({ _id: { $in: ids } });
+  if (members.length !== ids.length) throw fail(400, 'Có nhân viên không còn tồn tại, hãy tải lại trang');
+  const wrong = members.find((u) => roleOf(u) !== 'nhanvienmkt');
+  if (wrong) throw fail(400, `${wrong.name || wrong.username} không phải nhân viên MKT`);
+  // Leader không được kéo người của team khác về; admin thì chuyển team được.
+  if (!admin) {
+    const inOther = members.filter((u) => u.team && String(u.team) !== String(team?._id));
+    const taken = inOther.length && (await Team.exists({ _id: { $in: inOther.map((u) => u.team) } }));
+    if (taken) throw fail(409, `${inOther.map((u) => u.name || u.username).join(', ')} đang thuộc team khác. Nhờ admin chuyển team nếu cần.`);
+  }
+  return { name, leader: leader._id, ids };
+}
+
+async function setMembers(teamId, ids) {
+  await User.updateMany({ team: teamId, _id: { $nin: ids } }, { team: null });
+  await User.updateMany({ _id: { $in: ids } }, { team: teamId });
+}
+
+async function findTeam(req) {
+  const team = isId(req.params.id) ? await Team.findById(req.params.id) : null;
+  if (!team || (roleOf(req.user) !== 'admin' && String(team.leader) !== String(req.user._id))) throw fail(404, 'Không tìm thấy team');
+  return team;
+}
+
+router.post('/teams', teamManager, async (req, res) => {
+  const { ids, ...values } = await readTeam(req, null);
+  const team = await Team.create(values);
+  await setMembers(team._id, ids);
+  res.status(201).json({ id: String(team._id) });
+});
+
+router.put('/teams/:id', teamManager, async (req, res) => {
+  const team = await findTeam(req);
+  const { ids, ...values } = await readTeam(req, team);
+  team.set(values);
+  await team.save();
+  await setMembers(team._id, ids);
+  res.json({ ok: true });
+});
+
+router.delete('/teams/:id', teamManager, async (req, res) => {
+  const team = await findTeam(req);
+  await User.updateMany({ team: team._id }, { team: null });
+  await team.deleteOne();
+  res.json({ ok: true });
+});
+
+// Người đang phụ trách team thì phải đổi leader trước, để không có team bị bỏ trống.
+async function assertNoTeams(id) {
+  const led = await Team.find({ leader: id }).select('name').lean();
+  if (led.length) throw fail(400, `Người này đang phụ trách team ${led.map((t) => t.name).join(', ')}. Hãy đổi leader hoặc xóa team trước.`);
+}
+
 // ---- Quản lý đăng nhập: chỉ chủ web ----
 router.use(requireAdmin);
+
+// Cảnh báo hạn mức ngân sách: một hạn mức chung cho mọi tài khoản, tin gửi về Telegram của các admin.
+async function budgetView(me) {
+  const [{ enabled, limit }, admins, members] = await Promise.all([budgetSetting(), alertAdmins(), User.countDocuments()]);
+  return {
+    enabled, limit, members, mine: { hasToken: Boolean(me.tgToken), chatId: me.tgChatId || '' },
+    admins: admins.map((u) => ({ id: u._id, name: u.name || u.username, username: u.username, ready: canReceive(u) })),
+  };
+}
+router.get('/budget-alert', async (req, res) => res.json(await budgetView(req.actor ?? req.user)));
+
+// Trường nào không gửi lên thì giữ nguyên: hạn mức, công tắc và Telegram được lưu riêng.
+router.put('/budget-alert', async (req, res) => {
+  const old = await budgetSetting();
+  const enabled = req.body?.enabled === undefined ? old.enabled : Boolean(req.body.enabled);
+  const limit = req.body?.limit === undefined ? old.limit : Number(req.body.limit);
+  if (!Number.isSafeInteger(limit) || limit < 1000 || limit > 1e12) throw fail(400, 'Hạn mức phải là số tiền từ 1.000đ trở lên');
+  // Token và Chat ID của chính admin đang bấm, dùng chung với trang Telegram. Để trống token = giữ token cũ.
+  const me = req.actor ?? req.user;
+  const token = readTgToken(req.body?.token);
+  if (token) me.tgToken = encrypt(token, config.jwtSecret);
+  if (req.body?.chatId !== undefined) me.tgChatId = readChatId(req.body.chatId);
+  if (!canReceive(me)) me.tgEnabled = false;
+  await me.save();
+  // Vừa bật lại thì quên những gì đã báo để nhắc lại các nhóm đang vượt.
+  await AppSetting.updateOne({ key: 'budget' }, { $set: { enabled, limit, ...(enabled && !old.enabled ? { sent: {} } : {}) } }, { upsert: true });
+  if (enabled) runBudgetAlerts().catch((err) => console.warn('Cảnh báo ngân sách lỗi:', err.message));
+  res.json(await budgetView(me));
+});
+
+// Gửi một tin mẫu về Telegram của chính admin đang bấm, dùng được cả token và Chat ID vừa nhập mà chưa lưu.
+router.post('/budget-alert/test', async (req, res) => {
+  const admin = req.actor ?? req.user;
+  const token = readTgToken(req.body?.token) || (admin.tgToken ? tokenOf(admin) : '');
+  const chatId = req.body?.chatId === undefined ? admin.tgChatId : readChatId(req.body.chatId);
+  if (!token || !chatId) throw fail(400, 'Hãy nhập Bot token và Chat ID trước');
+  const limit = Number(req.body?.limit) || (await budgetSetting()).limit;
+  const vnd = limit * 10;
+  const sample = {
+    key: 'mau', level: 'adset', vnd, budget: vnd, budgetType: 'daily', currency: 'VND', platform: 'facebook',
+    campaign: 'Chiến dịch mẫu', campaignId: '120000000000001', adset: 'Nhóm quảng cáo mẫu', adsetId: '120000000000002',
+    account: 'Tài khoản mẫu', actId: '1000000000', owners: [{ name: 'Nguyễn Văn A', username: 'nguyenvana' }],
+  };
+  try {
+    await sendTelegram(token, chatId, `🧪 <i>Tin gửi thử, số liệu không có thật</i>\n${budgetMessages([sample], limit)[0].text}`);
+  } catch (err) {
+    throw fail(400, `Telegram báo lỗi: ${String(err.message).replace(/bot\d+:[\w-]+/g, 'bot***')}`);
+  }
+  res.json({ ok: true });
+});
+
+router.get('/permissions/catalog', (req, res) => res.json({ pages: PAGES, presets: PRESETS, roles: ROLES }));
 
 router.get('/users', async (req, res) => res.json((await User.find().sort('username')).map(publicUser)));
 
@@ -582,21 +749,37 @@ router.post('/users', async (req, res) => {
   const user = await User.create({
     username: text(username),
     name: text(name),
-    role: role === 'admin' ? 'admin' : 'staff',
+    role: ROLES.includes(role) ? role : 'nhanvienmkt',
+    permissions: Array.isArray(req.body?.permissions) ? sanitize(req.body.permissions) : undefined,
     passwordHash: await hashPassword(String(password)),
   });
   res.status(201).json(publicUser(user));
 });
 
 router.put('/users/:id/role', async (req, res) => {
-  const role = req.body?.role === 'admin' ? 'admin' : 'staff';
+  if (!ROLES.includes(req.body?.role)) throw fail(400, 'Vai trò không hợp lệ');
+  const role = req.body.role;
   const user = await User.findById(req.params.id);
   if (!user) throw fail(404, 'Không tìm thấy người dùng');
-  if (role === 'staff' && user.role === 'admin') {
-    if (String(user._id) === String(req.user._id)) throw fail(400, 'Không thể tự hạ quyền của chính mình');
+  if (role !== 'admin' && user.role === 'admin') {
+    if (String(user._id) === String((req.actor ?? req.user)._id)) throw fail(400, 'Không thể tự hạ quyền của chính mình');
     if ((await User.countDocuments({ role: 'admin' })) <= 1) throw fail(400, 'Phải còn ít nhất một admin');
   }
+  if (['admin', 'leader'].includes(roleOf(user)) && !['admin', 'leader'].includes(role)) await assertNoTeams(user._id);
+  if (role !== 'nhanvienmkt') user.team = null;
   user.role = role;
+  // Đổi vai trò thì quay về quyền mặc định của vai trò đó, trừ khi gửi kèm quyền riêng.
+  user.permissions = role !== 'admin' && Array.isArray(req.body.permissions) ? sanitize(req.body.permissions) : undefined;
+  await user.save();
+  res.json(publicUser(user));
+});
+
+router.put('/users/:id/permissions', async (req, res) => {
+  const user = await User.findById(req.params.id);
+  if (!user) throw fail(404, 'Không tìm thấy người dùng');
+  if (user.role === 'admin') throw fail(400, 'Admin luôn có toàn quyền');
+  // Mảng rỗng/không gửi = dùng lại quyền mặc định của vai trò.
+  user.permissions = Array.isArray(req.body?.permissions) && req.body.permissions.length ? sanitize(req.body.permissions) : undefined;
   await user.save();
   res.json(publicUser(user));
 });
@@ -618,7 +801,9 @@ router.put('/users/:id/password', async (req, res) => {
 });
 
 router.delete('/users/:id', async (req, res) => {
-  if (req.params.id === String(req.user._id)) throw fail(400, 'Không thể xóa chính mình');
+  if (!isId(req.params.id)) throw fail(404, 'Không tìm thấy người dùng');
+  if (req.params.id === String((req.actor ?? req.user)._id)) throw fail(400, 'Không thể xóa chính mình');
+  await assertNoTeams(req.params.id);
   await User.findByIdAndDelete(req.params.id);
   await AdAccount.updateMany({ owner: req.params.id }, { owner: null });
   await Product.deleteMany({ owner: req.params.id });

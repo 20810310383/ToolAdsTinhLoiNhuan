@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
 import { Button, message } from 'antd';
 import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
-import { api, day, loadOverride, money, saveOverride } from './api.js';
+import { api, day, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
 
 const viDate = (d) => d.split('-').reverse().join('/');
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0], ['Tháng này', null]];
@@ -40,7 +40,8 @@ function EditCell({ text, onSave }) {
 // Hiện chỉ có Facebook; thêm nền tảng khác sau thì thêm cột/dòng ở đây.
 const PLATFORM = 'Facebook';
 
-export default function Daily() {
+export default function Daily({ can }) {
+  const edit = can('report.edit');
   const [filter, setFilter] = useState({ from: day(), to: day() });
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -79,9 +80,9 @@ export default function Daily() {
 
   const products = data?.products || [];
   const KEY = 'dailyEdits1';
-  const [edits, setEdits] = useState(() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } });
-  useEffect(() => { loadOverride(KEY).then((v) => { if (v && Object.keys(v).length) save(v); }); }, []);
-  const save = (next) => { setEdits(next); try { localStorage.setItem(KEY, JSON.stringify(next)); } catch {} saveOverride(KEY, next); };
+  const [edits, setEdits] = useState(() => (edit ? readLocal(KEY) : {}));
+  useEffect(() => { loadOverride(KEY).then((v) => { if (v && Object.keys(v).length) { setEdits(v); writeLocal(KEY, v); } }); }, []);
+  const save = (next) => { setEdits(next); writeLocal(KEY, next); saveOverride(KEY, next); };
   const setEdit = (k, text) => {
     const t = String(text).trim();
     const next = { ...edits };
@@ -111,8 +112,8 @@ export default function Daily() {
     const cls = `num dl ${sk}${k === 'spend' ? ' first' : ''}`;
     const v = c[k];
     const text = v === null || v === undefined ? '' : money(v);
-    if (!date || k === 'costPerLead' || shot) return <td key={k} className={`${cls} ${lv}`}>{text}</td>;
     const ek = `${date}|${code}|${k}`;
+    if (!date || k === 'costPerLead' || shot || !edit) return <td key={k} className={`${cls} ${lv}${!shot && date && ek in edits ? ' edited' : ''}`}>{text}</td>;
     return (
       <td key={k} className={`${cls} ${lv}${ek in edits ? ' edited' : ''}`}>
         <EditCell key={text} text={text} onSave={(v) => setEdit(ek, v)} />
@@ -147,10 +148,10 @@ export default function Daily() {
         <div className="actions">
           <span className="daily-legend"><i className="lg bad" />Lỗ (ô giá số vượt hòa vốn trên {SLIGHT * 100}%)</span>
           <span className="daily-legend"><i className="lg warn" />Hơi lỗ (vượt tới {SLIGHT * 100}%)</span>
-          {editCount > 0 && <button onClick={() => window.confirm('Xóa hết số đã sửa, về số gốc?') && (save({}), message.success('Đã về số gốc'))}>Về số gốc ({editCount} ô đã sửa)</button>}
+          {edit && editCount > 0 && <button onClick={() => window.confirm('Xóa hết số đã sửa, về số gốc?') && (save({}), message.success('Đã về số gốc'))}>Về số gốc ({editCount} ô đã sửa)</button>}
           <label className="check"><input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} /> Cột gọn</label>
           <button disabled={busy || !data?.days?.length || shot} onClick={capture}>{shot ? 'Đang chụp…' : 'Chụp ảnh bảng'}</button>
-          <button disabled={busy} onClick={pull} title="Lấy lại số của khoảng ngày đang chọn từ Meta rồi làm mới">Kéo dữ liệu Meta</button>
+          {can('daily.sync', 'report.sync', 'setup.edit') && <button disabled={busy} onClick={pull} title="Lấy lại số của khoảng ngày đang chọn từ Meta rồi làm mới">Kéo dữ liệu Meta</button>}
           <button disabled={busy} onClick={load}>{busy ? 'Đang tải…' : 'Làm mới'}</button>
         </div>
       </section>

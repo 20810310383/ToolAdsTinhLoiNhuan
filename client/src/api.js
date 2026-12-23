@@ -10,11 +10,14 @@ export async function api(path, { method = 'GET', body } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Lỗi ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `Lỗi ${res.status}`), { status: res.status });
   return data;
 }
 
 /** Các mục sửa %/giá trị theo ý người dùng (báo cáo, đề xuất, theo ngày): vẫn cache localStorage, thêm lưu DB. */
+// Bộ nhớ trình duyệt chỉ giữ số sửa của chính người đăng nhập: đang xem người khác thì chỉ dùng bản trên máy chủ.
+export const readLocal = (kind) => { if (getViewAs()) return {}; try { return JSON.parse(localStorage.getItem(kind)) || {}; } catch { return {}; } };
+export const writeLocal = (kind, values) => { if (getViewAs()) return; try { localStorage.setItem(kind, JSON.stringify(values)); } catch {} };
 export const loadOverride = (kind) => api(`/overrides/${kind}`).catch(() => ({}));
 export const saveOverride = (kind, values) => api(`/overrides/${kind}`, { method: 'PUT', body: values }).catch((e) => {
   console.error('Không lưu được vào DB', kind, e);

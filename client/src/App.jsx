@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { DownOutlined } from '@ant-design/icons';
+import { DownOutlined, EditOutlined, EyeOutlined, FunnelPlotOutlined, LockOutlined, RollbackOutlined, UserOutlined } from '@ant-design/icons';
+import { Button, ConfigProvider, Result, Select, Tag, message } from 'antd';
 import { api, getViewAs, setViewAs } from './api.js';
 import Accounts from './Accounts.jsx';
 import Care from './Care.jsx';
@@ -14,10 +15,14 @@ import PriceTrend from './PriceTrend.jsx';
 import PriceGrid from './PriceGrid.jsx';
 import Products from './Products.jsx';
 import Report from './Report.jsx';
+import PasswordModal from './PasswordModal.jsx';
+import { HIDDEN_PAGES } from './pages.js';
 import Setup from './Setup.jsx';
+import Teams from './Teams.jsx';
+import { THEME } from './theme.js';
 import Users from './Users.jsx';
 
-// [khóa, tên, trang, chỉ chủ web, mô tả]
+// [khóa, tên, trang, vai trò được vào (null: theo quyền "khóa.view"), mô tả]
 const TABS = [
   ['setup', 'Cài đặt', Setup, false, 'Nhập các key một lần để số hiện lên Google Sheet của bạn.'],
   ['report', 'Báo cáo', Report, false, 'Chi tiêu, lead và lợi nhuận theo ngày, theo chiến dịch.'],
@@ -31,7 +36,8 @@ const TABS = [
   ['products', 'Hòa vốn', Products, false, 'Giá hòa vốn mỗi lead của từng mã sản phẩm.'],
   ['campaigns', 'Chiến dịch', Campaigns, false, 'Gán mã sản phẩm cho chiến dịch.'],
   ['telegram', 'Telegram', Telegram, false, 'Nhận thông báo lead mới và tóm tắt cuối ngày về Telegram.'],
-  ['users', 'Người dùng', Users, true, 'Tài khoản đăng nhập vào web.'],
+  ['teams', 'Team', Teams, ['admin', 'leader'], 'Gom nhân viên MKT thành team để leader theo dõi số của họ.'],
+  ['users', 'Người dùng', Users, ['admin'], 'Tài khoản đăng nhập, vai trò và quyền vào từng trang.'],
   ['guide', 'Hướng dẫn', Guide, false, 'Cách lấy key và sử dụng.'],
 ];
 
@@ -64,6 +70,24 @@ function Login({ onDone }) {
   );
 }
 
+const LEAD_SOURCES = [{ value: 'meta', label: 'Lead Meta trả về' }, { value: 'orders', label: 'Lead trang tính' }];
+
+// Danh sách chọn "Xem dữ liệu của", gom theo team; admin có thêm những người chưa vào team.
+function viewOptions({ teams, people }, me) {
+  const option = (p) => ({ value: p.id, label: p.name });
+  const others = (list) => list.filter((p) => p.id !== me.self.id);
+  const groups = teams.map((t) => ({ label: t.name, options: others(t.members).map(option) }));
+  if (me.role === 'admin') groups.push({ label: teams.length ? 'Ngoài team' : 'Người dùng', options: others(people.filter((p) => !p.team)).map(option) });
+  return [{ value: '', label: 'Tôi' }, ...groups.filter((g) => g.options.length)];
+}
+
+// Đổi người đang xem rồi tải lại web để mọi trang lấy đúng dữ liệu.
+function viewAs(id, tab) {
+  setViewAs(id);
+  if (tab) { try { localStorage.setItem('adsTab', tab); } catch {} }
+  window.location.reload();
+}
+
 export default function App() {
   const [me, setMe] = useState(undefined);
   const [tab, setTab] = useState(() => { try { return localStorage.getItem("adsTab") || null; } catch { return null; } });
@@ -78,15 +102,22 @@ export default function App() {
   // Lần đầu vào: chưa nhập đủ key thì mở "Cài đặt", đủ rồi thì mở "Báo cáo"
   const load = () => api('/me').then((m) => {
     setMe(m);
+    setStamp((n) => n + 1);
     setTab((t) => { const k = t ?? (m.hasToken || m.token ? 'report' : 'setup'); try { localStorage.setItem('adsTab', k); } catch {} return k; });
   }, () => setMe(null));
-  const [users, setUsers] = useState([]);
+  const [stamp, setStamp] = useState(0);
+  const [team, setTeam] = useState({ teams: [], people: [] });
+  const [pwOpen, setPwOpen] = useState(false);
   const signOut = () => { setViewAs(''); try { localStorage.removeItem("adsTab"); } catch {} setTab(null); setMe(null); };
   useEffect(() => { load(); }, []);
-  // Admin: danh sách người dùng để chọn xem dữ liệu; đang xem mà người đó không còn thì quay về của mình
-  const isAdmin = me?.role === 'admin';
-  useEffect(() => { if (isAdmin) api('/users').then(setUsers, () => {}); }, [isAdmin]);
-  useEffect(() => { if (me && !me.viewing && getViewAs()) setViewAs(''); }, [me]);
+  // Admin, leader: danh sách người để chọn xem dữ liệu; không còn được xem người đó thì quay về của mình
+  const manager = me?.role === 'admin' || me?.role === 'leader';
+  useEffect(() => { if (manager) api('/teams').then(setTeam, () => {}); }, [manager, stamp]);
+  useEffect(() => {
+    if (!me || me.viewing || !getViewAs()) return;
+    message.warning('Bạn không còn quyền xem dữ liệu của người này. Đang quay về dữ liệu của bạn.');
+    setTimeout(() => viewAs(''), 1500);
+  }, [me]);
   // Token hết hạn/sai: kiểm tra mỗi phút, tự chuyển về Cài đặt (một lần mỗi đợt lỗi)
   const wasBad = useRef(false);
   useEffect(() => {
@@ -94,7 +125,7 @@ export default function App() {
     return () => clearInterval(id);
   }, []);
   useEffect(() => {
-    const bad = Boolean(me?.tokenError);
+    const bad = Boolean(me?.tokenError) && !me.readOnly && (me.role === 'admin' || (me.permissions ?? []).includes('setup.edit'));
     if (bad && !wasBad.current) { try { localStorage.setItem('adsTab', 'setup'); } catch {} setTab('setup'); }
     wasBad.current = bad;
   }, [me]);
@@ -102,20 +133,27 @@ export default function App() {
   if (me === undefined) return null;
   if (!me) return <Login onDone={load} />;
 
-  const tabs = TABS.filter((t) => !t[3] || me.role === 'admin');
+  const perms = me.permissions ?? [];
+  const can = (...keys) => me.role === 'admin' || keys.some((k) => perms.includes(k));
+  const tabs = TABS.filter((t) => (t[3] ? t[3].includes(me.role) : me.role === 'admin' || perms.includes(`${t[0]}.view`)));
+  if (!tabs.length) return (
+    <ConfigProvider theme={THEME}>
+      <Result className="no-access" icon={<LockOutlined />} title="Tài khoản chưa được cấp trang nào" subTitle="Nhờ admin mở quyền ở trang Người dùng, rồi tải lại trang này."
+        extra={[<Button key="r" type="primary" onClick={() => window.location.reload()}>Tải lại</Button>, <Button key="x" onClick={() => api('/logout', { method: 'POST' }).finally(signOut)}>Đăng xuất</Button>]} />
+    </ConfigProvider>
+  );
   const [current, title, Page, , about] = tabs.find((t) => t[0] === tab) ?? tabs[0];
   const open = (key) => { try { localStorage.setItem("adsTab", key); } catch {} setTab(key); setMenu(false); setSub(false); window.scrollTo({ top: 0, behavior: 'instant' }); };
 
-  async function changePassword() {
-    const password = window.prompt('Mật khẩu mới (ít nhất 8 ký tự):');
-    if (!password) return;
-    try {
-      await api('/me/password', { method: 'PUT', body: { password } });
-      signOut();
-    } catch (err) {
-      window.alert(err.message);
-    }
-  }
+  const myName = me.self?.name || me.self?.username || me.name || me.username;
+  const options = manager ? viewOptions(team, me) : [];
+  const showView = options.length > 1 && !['users', 'teams', 'guide'].includes(current);
+  const showLead = LEAD_PAGES.includes(current) && can('orders.settings', 'report.edit');
+  const changeLeadSource = async (leadSource) => {
+    try { await api('/me/lead-source', { method: 'PUT', body: { leadSource } }); await load(); } catch (err) { message.error(err.message); }
+  };
+  // Người đang xem luôn có tên trong ô chọn, kể cả lúc danh sách chưa tải xong.
+  if (me.viewing && !options.some((o) => o.options?.some((p) => p.value === me.viewing.id))) options.push({ value: me.viewing.id, label: me.viewing.name });
 
   return (
     <>
@@ -127,7 +165,7 @@ export default function App() {
           </button>
           <div className={`menu${menu ? ' open' : ''}`}>
             <nav>
-              {tabs.filter((t) => !['pricesheet', 'care', 'trend'].includes(t[0])).map(([key, label]) => key === 'trend' ? (
+              {tabs.filter((t) => !HIDDEN_PAGES.includes(t[0])).map(([key, label]) => key === 'trend' ? (
                 <div key="price" className="nav-group">
                   <button type="button" title="Giá số" className={current === 'trend' || current === 'pricesheet' ? 'active' : ''} aria-haspopup="true" aria-expanded={sub} onClick={() => setSub(!sub)}><Icon name="trend" /><span className="tl">Giá số</span><span className="caret"><DownOutlined /></span></button>
                   {sub && (
@@ -142,37 +180,42 @@ export default function App() {
               ))}
             </nav>
             <div className="me">
-              <span className="avatar">{(me.name || me.username).slice(0, 1)}</span>
-              <span className="who">{me.name || me.username}</span>
-              <button onClick={changePassword} title="Đổi mật khẩu"><Icon name="key" /><span className="label">Đổi mật khẩu</span></button>
+              <span className="avatar">{myName.slice(0, 1)}</span>
+              <span className="who">{myName}</span>
+              <button onClick={() => setPwOpen(true)} title="Đổi mật khẩu"><Icon name="key" /><span className="label">Đổi mật khẩu</span></button>
               <button onClick={() => api('/logout', { method: 'POST' }).finally(signOut)} title="Thoát"><Icon name="exit" /><span className="label">Thoát</span></button>
             </div>
           </div>
         </div>
       </header>
-      {me.viewing && <div className="view-banner">Đang xem dữ liệu của <b>{me.viewing.name}</b> (admin: xem và sửa được như chủ tài khoản). <button type="button" onClick={() => { setViewAs(''); window.location.reload(); }}>Về dữ liệu của tôi</button></div>}
+      {pwOpen && <ConfigProvider theme={THEME}><PasswordModal onClose={() => setPwOpen(false)} onDone={() => { setPwOpen(false); signOut(); }} /></ConfigProvider>}
+      {me.viewing && (
+        <div className="view-banner">
+          <span><EyeOutlined /> Đang xem dữ liệu của <b>{me.viewing.name}</b></span>
+          {me.readOnly ? <Tag icon={<LockOutlined />}>Chỉ xem</Tag> : <Tag color="orange" icon={<EditOutlined />}>Sửa được, thay đổi sẽ lưu vào tài khoản này</Tag>}
+          <Button size="small" icon={<RollbackOutlined />} onClick={() => viewAs('')}>Về dữ liệu của tôi</Button>
+        </div>
+      )}
       <main>
         <div className={`page-head${current === 'setup' || current === 'guide' ? ' narrow' : ''}`}>
-          <h1>{title}</h1>
-          <p>{about}</p>
-          {isAdmin && (
-            <label className="lead-pick">Xem dữ liệu của
-              <select value={me.viewing?.id || ''} title="Chọn người dùng để xem dữ liệu như của chính họ" onChange={(e) => { setViewAs(e.target.value); window.location.reload(); }}>
-                <option value="">Dữ liệu của tôi</option>
-                {users.filter((u) => u.id !== me.id || me.viewing).map((u) => <option key={u.id} value={u.id}>{u.name || u.username}</option>)}
-              </select>
-            </label>
-          )}
-          {LEAD_PAGES.includes(current) && (
-            <label className="lead-pick">Số lead lấy từ
-              <select value={me.leadSource || 'meta'} title="Nguồn tính số lead cho các trang báo cáo" onChange={async (e) => { try { await api('/me/lead-source', { method: 'PUT', body: { leadSource: e.target.value } }); await load(); } catch (err) { alert(err.message); } }}>
-                <option value="meta">Lead Meta trả về</option>
-                <option value="orders">Lead trang tính</option>
-              </select>
-            </label>
+          <div className="page-title">
+            <h1>{title}</h1>
+            <p>{about}</p>
+          </div>
+          {(showView || showLead) && (
+            <ConfigProvider theme={THEME}>
+              <div className="page-picks">
+                {showView && (
+                  <Select className="page-pick" aria-label="Xem dữ liệu của" prefix={<span className="pick-label"><UserOutlined /> Dữ liệu của</span>} value={me.viewing?.id || ''} options={options} onChange={(id) => viewAs(id)} popupMatchSelectWidth={260} placement="bottomRight" showSearch={{ optionFilterProp: 'label' }} notFoundContent="Không tìm thấy ai" />
+                )}
+                {showLead && (
+                  <Select className="page-pick" aria-label="Số lead lấy từ" prefix={<span className="pick-label"><FunnelPlotOutlined /> Số lead từ</span>} value={me.leadSource || 'meta'} options={LEAD_SOURCES} onChange={changeLeadSource} popupMatchSelectWidth={260} placement="bottomRight" />
+                )}
+              </div>
+            </ConfigProvider>
           )}
         </div>
-        <Page key={LEAD_PAGES.includes(current) ? me.leadSource : current} me={me} reload={load} goTo={open} />
+        <Page key={LEAD_PAGES.includes(current) ? me.leadSource : current} me={me} reload={load} goTo={open} can={can} viewAs={(id) => viewAs(id, 'report')} />
       </main>
     </>
   );

@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import Pager, { usePaged } from './Pager.jsx';
+import ViewOnly from './ViewOnly.jsx';
 import { submitForm, useList } from './useList.js';
 
 const DEFAULT_ACTION = 'offsite_conversion.fb_pixel_complete_registration';
 const COMMON = [DEFAULT_ACTION, 'offsite_conversion.fb_pixel_lead', 'offsite_conversion.fb_pixel_purchase', 'lead', 'onsite_conversion.messaging_conversation_started_7d'];
 
-export default function Accounts() {
+export default function Accounts({ can }) {
+  const edit = can('accounts.edit', 'setup.edit');
   const { items, error, send } = useList('/accounts');
   const seen = useList('/action-types').items;
   const actions = [...new Set([...COMMON, ...seen])];
@@ -15,7 +17,7 @@ export default function Accounts() {
   const paged = usePaged(list, 6);
 
   const fields = (a = {}) => (
-    <>
+    <fieldset className="plain-set" disabled={!edit}>
       <label>Tên hiển thị<input name="name" defaultValue={a.name} required /></label>
       <label>Tính là 1 lead
         <select name="leadAction" defaultValue={a.leadAction ?? (a.platform === 'google' ? 'conversions' : DEFAULT_ACTION)} key={actions.length}>
@@ -23,12 +25,13 @@ export default function Accounts() {
         </select>
       </label>
       <label>Hệ số chi tiêu<input name="spendFactor" type="number" step="any" min="0" defaultValue={a.spendFactor ?? 1} /></label>
-    </>
+    </fieldset>
   );
 
   return (
     <>
-      <form className="card filters" onSubmit={(e) => submitForm(e, (b) => send('/accounts', 'POST', b))}>
+      {!edit && <ViewOnly />}
+      {edit && <form className="card filters" onSubmit={(e) => submitForm(e, (b) => send('/accounts', 'POST', b))}>
         <h3 className="card-title">Thêm tài khoản quảng cáo</h3>
         <label>Nền tảng
           <select name="platform"><option value="facebook">Meta (Facebook)</option><option value="google">Google Ads</option></select>
@@ -37,7 +40,7 @@ export default function Accounts() {
         <label>Login customer ID (Google, nếu qua MCC)<input name="loginCustomerId" inputMode="numeric" placeholder="tùy chọn" /></label>
         {fields()}
         <button className="primary">Thêm</button>
-      </form>
+      </form>}
       <p className="hint">Hệ số chi tiêu: 1 = giữ nguyên, 1.1 = cộng 10% thuế/phí. Tài khoản chạy bằng USD thì nhập tỷ giá (ví dụ 26000).</p>
       {error && <p className="notice error">{error}</p>}
       <div className="list-head plain">
@@ -53,10 +56,10 @@ export default function Accounts() {
           </div>
           <label>ID<input value={a.actId} readOnly /></label>
           {fields(a)}
-          <div className="actions">
+          {edit && <div className="actions">
             <button className="primary">Lưu</button>
             <button type="button" className="danger" onClick={() => window.confirm(`Xóa ${a.name} và toàn bộ số đã lấy?`) && send(`/accounts/${a._id}`, 'DELETE')}>Xóa</button>
-          </div>
+          </div>}
           <small className={a.lastError ? 'err-line' : ''}>{a.lastError || (a.lastSyncAt ? `Đồng bộ lúc ${new Date(a.lastSyncAt).toLocaleString('vi-VN')}` : 'Bấm "Lấy số mới" ở mục Báo cáo để đồng bộ.')}</small>
         </form>
       ))}

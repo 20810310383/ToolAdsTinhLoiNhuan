@@ -1,0 +1,166 @@
+import { Adset, AdAccount, AppSetting, Campaign, User } from './models.js';
+import { b, esc, LINE, money, sendTelegram, tokenOf } from './notify.js';
+
+export const DEFAULT_LIMIT = 10_000_000;
+// Telegram nhận tối đa 4096 ký tự một tin, chừa chỗ cho dòng giờ ở cuối.
+const MAX_CHARS = 3600;
+
+/** Ngân sách quy ra đồng. Tài khoản VNĐ giữ nguyên số đã cài (không cộng thuế), ngoại tệ nhân tỷ giá của tài khoản. */
+export const budgetVnd = (budget, account) => {
+  const foreign = account?.currency && String(account.currency).toUpperCase() !== 'VND';
+  return (budget || 0) * (foreign ? account.spendFactor || 1 : 1);
+};
+
+/** Khóa `tài khoản:chiến dịch` của những chiến dịch đặt ngân sách ở nhóm (số ở chiến dịch chỉ là tổng cộng lại). */
+export const campaignsWithAdsetBudget = (adsets) =>
+  new Set(adsets.filter((a) => a.budget > 0).map((a) => `${a.account}:${a.campaignId}`));
+
+/**
+ * Các nhóm QC (hoặc chiến dịch, nếu ngân sách đặt ở chiến dịch) đang chạy có ngân sách lớn hơn hạn mức.
+ * Hai người cùng thêm một tài khoản quảng cáo thì gộp thành một mục, ghi đủ tên cả hai.
+ */
+export function findOver({ adsets, campaigns, accounts, limit }) {
+  if (!(limit > 0)) return [];
+  const accountOf = new Map(accounts.map((a) => [String(a._id), a]));
+  const campaignOf = new Map(campaigns.map((c) => [`${c.account}:${c.campaignId}`, c]));
+  const byAdset = campaignsWithAdsetBudget(adsets);
+  const found = new Map();
+  const add = (level, doc, campaign) => {
+    const account = accountOf.get(String(doc.account));
+    if (!account || !(doc.budget > 0)) return;
+    const vnd = budgetVnd(doc.budget, account);
+    if (vnd <= limit) return;
+    const key = level === 'adset' ? `a_${doc.adsetId}` : `c_${doc.campaignId}`;
+    const same = found.get(key);
+    if (same) {
+      if (!same.owners.some((o) => String(o?._id) === String(account.owner?._id))) same.owners.push(account.owner);
+      return;
+    }
+    found.set(key, {
+      key, level, vnd, budget: doc.budget, budgetType: doc.budgetType, currency: account.currency || 'VND',
+      adset: level === 'adset' ? doc.name || doc.adsetId : '', adsetId: level === 'adset' ? doc.adsetId : '',
+      campaign: campaign?.name || doc.campaignId, campaignId: doc.campaignId,
+      account: account.name, actId: account.actId, platform: account.platform, owners: [account.owner],
+    });
+  };
+  for (const s of adsets) {
+    const campaign = campaignOf.get(`${s.account}:${s.campaignId}`);
+    if (s.status === 'ACTIVE' && (!campaign?.status || campaign.status === 'ACTIVE')) add('adset', s, campaign);
+  }
+  for (const c of campaigns) {
+    if (c.status === 'ACTIVE' && !byAdset.has(`${c.account}:${c.campaignId}`)) add('campaign', c, c);
+  }
+  return [...found.values()].sort((x, y) => y.vnd - x.vnd);
+}
+
+const PLATFORM = { facebook: 'Facebook', google: 'Google Ads', zalo: 'Zalo' };
+const cut = (t, n = 200) => (String(t).length > n ? `${String(t).slice(0, n)}…` : String(t));
+const person = (u) => (!u ? 'Chưa gán người dùng' : u.name && u.name !== u.username ? `${u.name} (${u.username})` : u.username);
+
+/** Một mục trong tin nhắn: nhóm QC, chiến dịch, người chạy, tài khoản, ngân sách, mức vượt. */
+export function itemText(item, limit) {
+  const per = item.budgetType === 'lifetime' ? 'trọn đời' : 'ngày';
+  const ratio = item.vnd / limit;
+  const more = ratio >= 2 ? `gấp ${ratio.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} lần hạn mức` : `hơn ${Math.max(1, Math.round((ratio - 1) * 100))}%`;
+  const origin = item.currency.toUpperCase() !== 'VND' ? ` (${item.budget.toLocaleString('vi-VN')} ${esc(item.currency)})` : '';
+  return [
+    `👤 Người chạy: ${b(item.owners.map(person).join(', '))}`,
+    `📁 Chiến dịch: ${b(cut(item.campaign))}`,
+    item.level === 'adset' ? `📂 Nhóm QC: ${b(cut(item.adset))}` : '📂 Nhóm QC: <i>ngân sách cài ở chiến dịch, dùng chung các nhóm</i>',
+    '',
+    `💰 Đang cài: <b>${money(item.vnd)}/${per}</b>${origin}`,
+    `🚫 Hạn mức: ${money(limit)}`,
+    `🔺 Vượt: <b>${money(item.vnd - limit)}</b> (${more})`,
+    '',
+    `💼 Tài khoản QC: ${esc(cut(item.account))} · ${esc(PLATFORM[item.platform] || item.platform || 'Facebook')}`,
+    `🆔 Tài khoản: <code>${esc(item.actId)}</code>`,
+    `🆔 Chiến dịch: <code>${esc(item.campaignId)}</code>`,
+    ...(item.adsetId ? [`🆔 Nhóm QC: <code>${esc(item.adsetId)}</code>`] : []),
+  ].join('\n');
+}
+
+/** Gom các mục thành tin nhắn không quá dài. Trả về [{ text, items }]. */
+export function budgetMessages(items, limit) {
+  const chunks = [];
+  let size = Infinity;
+  for (const item of items) {
+    const body = itemText(item, limit);
+    if (size + body.length > MAX_CHARS) { chunks.push([]); size = 200; }
+    chunks.at(-1).push({ item, body });
+    size += body.length + 40;
+  }
+  let n = 0;
+  return chunks.map((list) => ({
+    items: list.map((x) => x.item),
+    text: [
+      '🚨 <b>CẢNH BÁO VƯỢT HẠN MỨC NGÂN SÁCH</b>',
+      ...(items.length > 1 ? [`Có <b>${items.length}</b> mục đang cài quá hạn mức`] : []),
+      ...list.map((x) => { n += 1; return `${LINE}\n${items.length > 1 ? `<b>Mục ${n}/${items.length}</b>\n` : ''}${x.body}`; }),
+      LINE,
+      '👉 Kiểm tra lại ngay, nếu cài nhầm thì sửa ngân sách trong trình quản lý quảng cáo.',
+    ].join('\n'),
+  }));
+}
+
+/** Tách mục cần báo (mới vượt, hoặc ngân sách đã đổi so với lần báo trước) và phần đã báo còn giữ lại. */
+export function splitSent(items, sent = {}) {
+  const keep = {};
+  const fresh = [];
+  for (const it of items) {
+    if (sent?.[it.key] === it.budget) keep[it.key] = it.budget;
+    else fresh.push(it);
+  }
+  return { fresh, keep };
+}
+
+export async function budgetSetting() {
+  const s = await AppSetting.findOne({ key: 'budget' }).lean();
+  return { enabled: Boolean(s?.enabled), limit: s?.limit ?? DEFAULT_LIMIT, sent: s?.sent || {} };
+}
+
+/** Hạn mức đang áp dụng, hoặc null nếu chưa bật. */
+export async function activeLimit() {
+  const s = await budgetSetting();
+  return s.enabled && s.limit > 0 ? s.limit : null;
+}
+
+export const alertAdmins = () => User.find({ role: 'admin' }).sort('username');
+export const canReceive = (u) => Boolean(u.tgToken && u.tgChatId);
+
+let running = false;
+/** Gọi sau mỗi lần đồng bộ và ngay khi admin lưu hạn mức. Báo cả trong giờ im lặng vì liên quan tới tiền. */
+export async function runBudgetAlerts() {
+  if (running) return;
+  running = true;
+  try {
+    const { enabled, limit, sent } = await budgetSetting();
+    if (!enabled || !(limit > 0)) return;
+    const admins = (await alertAdmins()).filter(canReceive);
+    if (!admins.length) return;
+    const accounts = await AdAccount.find({}, 'name actId platform currency spendFactor owner').populate('owner', 'name username').lean();
+    const [adsets, campaigns] = await Promise.all([
+      Adset.find({ budget: { $gt: 0 } }).lean(),
+      Campaign.find({}, 'campaignId account name status budget budgetType').lean(),
+    ]);
+    const items = findOver({ adsets, campaigns, accounts, limit });
+    for (const u of admins) {
+      const before = sent[u._id] || {};
+      const { fresh, keep } = splitSent(items, before);
+      try {
+        const token = tokenOf(u);
+        if (!token) continue;
+        for (const m of budgetMessages(fresh, limit)) {
+          await sendTelegram(token, u.tgChatId, m.text);
+          for (const it of m.items) keep[it.key] = it.budget;
+        }
+      } catch (err) {
+        // Tin chưa gửi được thì không ghi là đã báo, lần đồng bộ sau gửi lại.
+        console.warn(`Cảnh báo ngân sách ${u.username}: ${String(err.message).replace(/bot\d+:[\w-]+/g, 'bot***')}`);
+      } finally {
+        if (JSON.stringify(keep) !== JSON.stringify(before)) await AppSetting.updateOne({ key: 'budget' }, { $set: { [`sent.${u._id}`]: keep } });
+      }
+    }
+  } finally {
+    running = false;
+  }
+}

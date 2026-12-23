@@ -1,8 +1,8 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, DownOutlined, EditOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined } from '@ant-design/icons';
+import { CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, DownOutlined, EditOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined, WarningFilled } from '@ant-design/icons';
 import { Button, Checkbox, Drawer, Popover, Tooltip } from 'antd';
-import { api, copyText, day, loadOverride, money, saveOverride } from './api.js';
+import { api, copyText, day, getViewAs, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
 import { FLAGS, Settings, VERDICTS } from './Advisor.jsx';
 
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
@@ -11,6 +11,24 @@ const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], [
 const VCARDS = [['kill', 'Nên tắt', <StopOutlined key="i" />], ['scale', 'Nên nuôi', <RiseOutlined key="i" />], ['keep', 'Giữ', <CheckCircleOutlined key="i" />], ['warn', 'Có cảnh báo', <WarningOutlined key="i" />]];
 // Các cột có thể ẩn/hiện bằng nút "Cột hiển thị" (chiến dịch, nhóm quảng cáo, ngày luôn hiện). Lưu trên trình duyệt.
 const COLS = [['product', 'Mã SP'], ['verdict', 'Đề xuất'], ['spend', 'Chi tiêu'], ['leads', 'Số lead'], ['costPerLead', 'Giá số'], ['breakeven', 'Hòa vốn'], ['profitPerLead', 'Lãi/lead'], ['profit', 'Tổng lợi nhuận'], ['impressions', 'Lượt hiển thị'], ['clicks', 'Lượt click vào liên kết'], ['cpm', 'CPM'], ['cpc', 'CPC'], ['ctr', 'CTR'], ['frequency', 'Tần suất']];
+// Độ rộng cột người dùng tự kéo: { tên cột: số px }, cột không có trong này thì tự co giãn.
+const WIDTH_KEY = 'reportColWidths';
+const MAX_WIDTH = 800;
+const minWidth = (key) => (['campaign', 'adset'].includes(key) ? 120 : 60);
+const loadWidths = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(WIDTH_KEY)) ?? {};
+    return Object.fromEntries(Object.entries(v).filter(([k, w]) => w >= minWidth(k) && w <= MAX_WIDTH));
+  } catch { return {}; }
+};
+// Đếm cột từ phải sang vì mọi dòng (kể cả dòng gộp, dòng tổng) đều đủ ô ở phía bên phải. `active` là cột đang kéo.
+const widthCss = (cols, widths, active) => {
+  const cell = (i) => `.rp-table tr > :nth-last-child(${cols.length - i}):not([colspan])`;
+  const rules = cols.map((k, i) => (widths[k] ? `${cell(i)}{width:${widths[k]}px!important;min-width:${widths[k]}px!important;max-width:${widths[k]}px!important;overflow:hidden;text-overflow:ellipsis}` : '')).join('');
+  const i = cols.indexOf(active);
+  const mark = i < 0 ? '' : `${cell(i)}{box-shadow:inset -2px 0 0 var(--brand)!important}.rp-table thead tr > :nth-last-child(${cols.length - i}){background:var(--brand-soft)!important;color:var(--brand)}`;
+  return `@media (min-width:761px){${rules}${mark}}`;
+};
 const HIDDEN_KEY = 'reportHiddenCols';
 const loadHidden = () => {
   try {
@@ -77,22 +95,23 @@ function NoGroup({ list }) {
   );
 }
 
-export default function Report({ me, reload, goTo }) {
+export default function Report({ me, reload, goTo, can }) {
+  const edit = can('report.edit');
   const [filter, setFilter] = useState({ from: day(), to: day(), group: 'adset', accountId: '', product: '', campaign: '', adset: '' });
   const [showSettings, setShowSettings] = useState(false);
   const [accounts, setAccounts] = useState([]);
   const pickedAcc = filter.accountId ? filter.accountId.split(',') : [];
   const [raw, setData] = useState(null);
   // Hệ số lợi nhuận (%) theo từng nhóm QC / chiến dịch (không đặt thì 100%), lưu trên trình duyệt.
-  const [pcts, setPcts] = useState(() => { try { return JSON.parse(localStorage.getItem('profitPcts3')) || {}; } catch { return {}; } });
+  const [pcts, setPcts] = useState(() => (edit ? readLocal('profitPcts3') : {}));
   // % cộng thêm vào chi tiêu theo từng dòng (chỉ dòng đó ăn theo), lưu trên trình duyệt.
-  const [sadj, setSadj] = useState(() => { try { return JSON.parse(localStorage.getItem('spendAdj3')) || {}; } catch { return {}; } });
+  const [sadj, setSadj] = useState(() => (edit ? readLocal('spendAdj3') : {}));
   // Giữ cache trình duyệt, đồng thời lưu DB mỗi lần người dùng sửa; khi mở trang thì lấy bản DB (nếu có).
-  const savePcts = (next) => { setPcts(next); try { localStorage.setItem('profitPcts3', JSON.stringify(next)); } catch {} saveOverride('profitPcts3', next); };
-  const saveSadj = (next) => { setSadj(next); try { localStorage.setItem('spendAdj3', JSON.stringify(next)); } catch {} saveOverride('spendAdj3', next); };
+  const savePcts = (next) => { setPcts(next); writeLocal('profitPcts3', next); saveOverride('profitPcts3', next); };
+  const saveSadj = (next) => { setSadj(next); writeLocal('spendAdj3', next); saveOverride('spendAdj3', next); };
   useEffect(() => {
-    loadOverride('profitPcts3').then((v) => { if (v && Object.keys(v).length) { setPcts(v); try { localStorage.setItem('profitPcts3', JSON.stringify(v)); } catch {} } });
-    loadOverride('spendAdj3').then((v) => { if (v && Object.keys(v).length) { setSadj(v); try { localStorage.setItem('spendAdj3', JSON.stringify(v)); } catch {} } });
+    loadOverride('profitPcts3').then((v) => { if (v && Object.keys(v).length) { setPcts(v); writeLocal('profitPcts3', v); } });
+    loadOverride('spendAdj3').then((v) => { if (v && Object.keys(v).length) { setSadj(v); writeLocal('spendAdj3', v); } });
   }, []);
   const ek = (r) => `${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
   const kOf = (r) => { const v = Number(pcts[ek(r)]); return v > 0 ? v / 100 : 1; };
@@ -147,6 +166,52 @@ export default function Report({ me, reload, goTo }) {
     const next = order.filter((k) => k !== key);
     next.splice(next.indexOf(over) + (after ? 1 : 0), 0, key);
     saveOrder(next);
+  };
+  const [widths, setWidths] = useState(loadWidths);
+  const widthStyle = useRef(null);
+  const saveWidths = (next) => {
+    setWidths(next);
+    try { localStorage.setItem(WIDTH_KEY, JSON.stringify(next)); } catch { /* như trên */ }
+  };
+  const resetWidth = (key) => { const { [key]: _, ...rest } = widths; saveWidths(rest); };
+  // Kéo mép phải tiêu đề để đổi độ rộng. Lúc kéo chỉ ghi thẳng vào thẻ <style> cho mượt, thả tay mới lưu.
+  const startResize = (e, key, cols) => {
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const x0 = e.clientX;
+    const w0 = e.currentTarget.closest('th').getBoundingClientRect().width;
+    const style = widthStyle.current;
+    const tip = document.createElement('div');
+    tip.className = 'col-tip';
+    let width = 0;
+    const move = (ev) => {
+      if (!width && Math.abs(ev.clientX - x0) < 3) return;
+      if (!width) { document.body.classList.add('col-resizing'); document.body.append(tip); }
+      width = Math.round(Math.min(MAX_WIDTH, Math.max(minWidth(key), w0 + ev.clientX - x0)));
+      style.textContent = widthCss(cols, { ...widths, [key]: width }, key);
+      tip.textContent = `${width}px`;
+      tip.style.transform = `translate(${ev.clientX + 14}px, ${ev.clientY + 16}px)`;
+    };
+    const stop = (save) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('keydown', esc, true);
+      document.body.classList.remove('col-resizing');
+      tip.remove();
+      if (!width) return;
+      const next = save ? { ...widths, [key]: width } : widths;
+      style.textContent = widthCss(cols, next);
+      if (save) saveWidths(next);
+    };
+    const up = () => stop(true);
+    const cancel = () => stop(false);
+    const esc = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); stop(false); } };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('keydown', esc, true);
   };
   // Kéo cột: axis 'x' = kéo tiêu đề trong bảng, 'y' = kéo trong danh sách "Cột hiển thị".
   // Cả cột nhấc lên đi theo chuột, các cột khác trượt sang nhường chỗ. Chỉ dịch hình bằng transform, thả tay mới đổi thứ tự thật.
@@ -286,10 +351,10 @@ export default function Report({ me, reload, goTo }) {
   });
 
   const [mktOpen, setMktOpen] = useState(false);
-  const [mktUrl, setMktUrl] = useState(() => localStorage.getItem('mktSheetUrl') || '');
+  const [mktUrl, setMktUrl] = useState(() => (getViewAs() ? '' : localStorage.getItem('mktSheetUrl') || ''));
   const pushMatrix = () => run('matrix', async () => {
     const r = await api('/sheet/matrix', { method: 'POST', body: { from: filter.from, to: filter.to } });
-    if (r?.url) { setMktUrl(r.url); localStorage.setItem('mktSheetUrl', r.url); }
+    if (r?.url) { setMktUrl(r.url); if (!getViewAs()) localStorage.setItem('mktSheetUrl', r.url); }
     return `Đã ghi tab "Thống kê ngày" (${filter.from} → ${filter.to}) vào Google Sheet.`;
   });
 
@@ -490,19 +555,30 @@ export default function Report({ me, reload, goTo }) {
             {dateCol && <td data-label="Ngày">{viDate(r.date)}</td>}
             {show.campaign && <td className="name">{campCell}</td>}
           </>}
-        {show.adset && <td className={`name ${child ? 'grp-adset' : ''}`} data-label="Nhóm QC">{r.adset ? <Clamp text={r.adset} /> : <em>chưa rõ</em>}{r.adsetStatus && (r.adsetStatus === 'ACTIVE' ? <span className="on-tag" title="Trạng thái: ACTIVE">Bật</span> : <span className="off-tag" title={`Trạng thái: ${r.adsetStatus}`}>Tắt</span>)}{multiProd && r.product && <span className="grp-sp sm">{r.product}</span>}{r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</small>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
+        {show.adset && <td className={`name ${child ? 'grp-adset' : ''}`} data-label="Nhóm QC">{r.adset ? <Clamp text={r.adset} /> : <em>chưa rõ</em>}{r.adsetStatus && (r.adsetStatus === 'ACTIVE' ? <span className="on-tag" title="Trạng thái: ACTIVE">Bật</span> : <span className="off-tag" title={`Trạng thái: ${r.adsetStatus}`}>Tắt</span>)}{multiProd && r.product && <span className="grp-sp sm">{r.product}</span>}{overBudget(r) && !(child && r.budgetLevel === 'campaign') ? budgetWarn(r) : r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</small>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
         {cells({
           product: <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>,
           verdict: advCell(r),
-          spend: <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && <button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend([r])}><EditOutlined /></button>}{r.account && <small className="pc" title="% cộng thêm vào chi tiêu">{sadj[ek(r)] ? adjText(1 + sadj[ek(r)] / 100) : '0%'}</small>}</td>,
+          spend: <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && edit && <button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend([r])}><EditOutlined /></button>}{r.account && <small className="pc" title="% cộng thêm vào chi tiêu">{sadj[ek(r)] ? adjText(1 + sadj[ek(r)] / 100) : '0%'}</small>}</td>,
           leads: <td data-label="Số lead" className="num">{money(r.leads)}</td>,
           costPerLead: <td data-label="Giá số" className="num">{money(r.costPerLead)}</td>,
-          breakeven: <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}><EditOutlined /></button>}</td>,
+          breakeven: <td data-label="Hòa vốn" className="num">{money(r.breakeven)}{r.product && edit && <button className="edit-be" title={`Sửa giá hòa vốn của ${r.product}`} onClick={() => editBreakeven([r.product])}><EditOutlined /></button>}</td>,
           profitPerLead: <td data-label="Lãi/lead" className={`num ${tone(r.profitPerLead)}`}>{signed(r.profitPerLead)}</td>,
-          profit: <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}<button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}><EditOutlined /></button><small className="pc" title="Chỉ lấy % này của tổng lợi nhuận (cả lãi lẫn lỗ)">{Math.round(r.profitPct * 100) / 100 + '%'}</small></td>,
+          profit: <td data-label="Tổng lợi nhuận" className={`num ${tone(r.profit)}`}>{signed(r.profit)}{r.profit !== null && !r.complete && ' *'}{edit && <button className="edit-be" title="Sửa % nhân tổng lợi nhuận" onClick={() => editProfitPct([r])}><EditOutlined /></button>}<small className="pc" title="Chỉ lấy % này của tổng lợi nhuận (cả lãi lẫn lỗ)">{Math.round(r.profitPct * 100) / 100 + '%'}</small></td>,
           ...metricMap(r),
         })}
       </tr>
+    );
+  };
+  // Ngân sách vượt hạn mức admin đặt (trang Cài đặt): báo đỏ để người chạy sửa lại. Nhóm đã tắt thì thôi.
+  const overBudget = (r) => data.budgetLimit > 0 && r.budgetVnd > data.budgetLimit && (!r.adsetStatus || r.adsetStatus === 'ACTIVE');
+  const budgetWarn = (r) => {
+    const camp = r.budgetLevel === 'campaign';
+    return (
+      <span className="bud-over">
+        <b><WarningFilled /> Ngân sách{camp && ' chiến dịch'}: {money(camp ? r.budgetVnd : r.adsetBudget)}/{r.budgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</b>
+        <small>Vượt hạn mức {money(data.budgetLimit)}đ, kiểm tra lại</small>
+      </span>
     );
   };
   const colButton = (
@@ -525,18 +601,21 @@ export default function Report({ me, reload, goTo }) {
         <div className="col-acts">
           <Button size="small" disabled={!hidden.length} onClick={() => saveHidden([])}>Hiện tất cả</Button>
           <Button size="small" disabled={order.join() === DEFAULT_ORDER.join()} onClick={() => saveOrder(DEFAULT_ORDER)}>Thứ tự mặc định</Button>
+          <Button size="small" className="col-wreset" disabled={!Object.keys(widths).length} onClick={() => saveWidths({})}>Độ rộng mặc định</Button>
         </div>
       </div>
     )}>
       <button type="button" className="col-btn" aria-label="Cài đặt cột hiển thị" title="Chọn cột hiển thị, đổi vị trí cột"><SettingOutlined /></button>
     </Popover>
   );
+  const widthCols = [dateCol && 'date', show.campaign && 'campaign', show.adset && 'adset', ...vis].filter(Boolean);
   // Hàm thường (không phải component) để ô tiêu đề giữ nguyên khi vẽ lại lúc đang kéo.
   const th = (k, text, label) => (
     <th key={k} data-col={DEFAULT_ORDER.includes(k) ? k : undefined} className={`sortable ${k === 'leads' ? 'col-lead' : k === 'clicks' ? 'col-clicks' : ''} ${text ? '' : 'num'} ${sort.key === k ? 'sorted' : ''}`} aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button type="button" onClick={() => sortBy(k, text)} onPointerDown={DEFAULT_ORDER.includes(k) ? (e) => startDrag(e, k, 'x') : undefined} title={DEFAULT_ORDER.includes(k) ? 'Bấm để sắp xếp, giữ và kéo để đổi vị trí cột' : 'Bấm để sắp xếp'}>
         {label}<i className="arrow">{sort.key === k ? (sort.dir === 'asc' ? <CaretUpOutlined /> : <CaretDownOutlined />) : <SwapOutlined rotate={90} />}</i>
       </button>
+      <span className="col-size" aria-hidden="true" title="Kéo để chỉnh độ rộng cột, bấm đúp để về mặc định" onPointerDown={(e) => startResize(e, k, widthCols)} onDoubleClick={() => resetWidth(k)} />
     </th>
   );
 
@@ -595,9 +674,9 @@ export default function Report({ me, reload, goTo }) {
           </details>
         </div>
         <div className="actions">
-          <button className={showSettings ? 'active' : ''} title="Chỉnh ngưỡng để cột Đề xuất đánh giá" onClick={() => setShowSettings((v) => !v)}><SettingOutlined /> Cài đặt ngưỡng</button>
-          <button className="primary" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Đang lấy…' : 'Lấy số mới'}</button>
-          {me.sheet && (
+          {edit && <button className={showSettings ? 'active' : ''} title="Chỉnh ngưỡng để cột Đề xuất đánh giá" onClick={() => setShowSettings((v) => !v)}><SettingOutlined /> Cài đặt ngưỡng</button>}
+          {can('report.sync', 'setup.edit') && <button className="primary" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Đang lấy…' : 'Lấy số mới'}</button>}
+          {me.sheet && can('daily.view', 'daily.sync') && (
             <>
               {false && <select value={me.sheetMode} title="Cách tính trên Google Sheet" onChange={async (e) => { await api('/me/sheet-mode', { method: 'PUT', body: { mode: e.target.value } }); reload?.(); }}>
                 <option value="server">Sheet: số cố định (máy chủ tính)</option>
@@ -609,10 +688,10 @@ export default function Report({ me, reload, goTo }) {
                 {mktOpen && (
                   <div className="mkt-pop">
                     <p>Bảng mỗi ngày một dòng, mỗi mã sản phẩm có chi tiêu, lead, giá số, hòa vốn. Tự cập nhật lúc 00:15 hằng ngày.</p>
-                    {goTo && <button className="primary" onClick={() => goTo('daily')}>Xem trên web</button>}
+                    {goTo && can('daily.view') && <button className="primary" onClick={() => goTo('daily')}>Xem trên web</button>}
                     {mktUrl && <a className="button primary" href={mktUrl} target="_blank" rel="noreferrer">Mở Google Sheet</a>}
-                    <button disabled={!!busy} title="Ghi đè các ngày trong khoảng Từ ngày – Đến ngày, giữ nguyên các ngày khác" onClick={pushMatrix}>{busy === 'matrix' ? 'Đang ghi…' : `Cập nhật bảng (${filter.from} → ${filter.to})`}</button>
-                    {!mktUrl && <small>Bấm “Cập nhật bảng” một lần để hiện nút mở Google Sheet.</small>}
+                    {can('daily.sync') && <button disabled={!!busy} title="Ghi đè các ngày trong khoảng Từ ngày – Đến ngày, giữ nguyên các ngày khác" onClick={pushMatrix}>{busy === 'matrix' ? 'Đang ghi…' : `Cập nhật bảng (${filter.from} → ${filter.to})`}</button>}
+                    {!mktUrl && can('daily.sync') && <small>Bấm “Cập nhật bảng” một lần để hiện nút mở Google Sheet.</small>}
                   </div>
                 )}
               </span>
@@ -620,7 +699,7 @@ export default function Report({ me, reload, goTo }) {
           )}
         </div>
       </section>
-      {showSettings && data?.settings && <Settings initial={data.settings} onSaved={() => load(true)} onClose={() => setShowSettings(false)} />}
+      {edit && showSettings && data?.settings && <Settings initial={data.settings} onSaved={() => load(true)} onClose={() => setShowSettings(false)} />}
 
       {message && <p className="notice">{message}</p>}
       {errors.map((a) => <p className="notice error" key={a._id}>{a.name}: {a.lastError}</p>)}
@@ -678,6 +757,7 @@ export default function Report({ me, reload, goTo }) {
                   const open = !folded.has(gk);
                   const a = agg(rs);
                   const allOn = rs.every((r) => picked.has(keyOf(r)));
+                  const overs = rs.filter(overBudget);
                   const someOn = rs.some((r) => picked.has(keyOf(r)));
                   const foldBtn = <button type="button" className="grp-fold" aria-expanded={open} title={open ? 'Thu gọn các nhóm' : 'Mở các nhóm'} onClick={() => toggleFold(gk)}>{open ? <DownOutlined /> : <RightOutlined />}</button>;
                   return [
@@ -690,16 +770,17 @@ export default function Report({ me, reload, goTo }) {
                         <span className="grp-badge">{rs.length} nhóm quảng cáo</span>
                         <small className="grp-meta">{a.active < rs.length ? `${a.active} đang chạy · ${rs.length - a.active} tắt` : 'Tất cả đang chạy'}</small>
                         {a.daily > 0 && <small className="grp-meta">Tổng ngân sách: {money(a.daily)}/ngày</small>}
+                        {overs.length > 0 && (overs[0].budgetLevel === 'campaign' ? budgetWarn(overs[0]) : <span className="bud-over"><b><WarningFilled /> {overs.length} nhóm vượt hạn mức ngân sách</b></span>)}
                       </td>
                       {cells({
                         product: <td data-label="Mã SP">{prods.join(', ') || <em>chưa rõ</em>}</td>,
                         verdict: <td data-label="Đề xuất" />,
-                        spend: <td data-label="Chi tiêu" className="num"><b>{money(a.spend)}</b><button className="edit-be" title="Sửa % chi tiêu cho cả chiến dịch này" onClick={() => editSpend(rs)}><EditOutlined /></button></td>,
+                        spend: <td data-label="Chi tiêu" className="num"><b>{money(a.spend)}</b>{edit && <button className="edit-be" title="Sửa % chi tiêu cho cả chiến dịch này" onClick={() => editSpend(rs)}><EditOutlined /></button>}</td>,
                         leads: <td data-label="Số lead" className="num"><b>{money(a.leads)}</b></td>,
                         costPerLead: <td data-label="Giá số" className="num"><b>{money(a.costPerLead)}</b></td>,
-                        breakeven: <td data-label="Hòa vốn" className="num">{a.bes.length === 1 ? money(a.bes[0]) : a.bes.length ? <small className="pc">nhiều mức</small> : '—'}{a.products.length > 0 && <button className="edit-be" title={`Sửa giá hòa vốn của ${a.products.join(', ')}`} onClick={() => editBreakeven(a.products)}><EditOutlined /></button>}</td>,
+                        breakeven: <td data-label="Hòa vốn" className="num">{a.bes.length === 1 ? money(a.bes[0]) : a.bes.length ? <small className="pc">nhiều mức</small> : '—'}{a.products.length > 0 && edit && <button className="edit-be" title={`Sửa giá hòa vốn của ${a.products.join(', ')}`} onClick={() => editBreakeven(a.products)}><EditOutlined /></button>}</td>,
                         profitPerLead: <td data-label="Lãi/lead" className={`num ${tone(a.profitPerLead)}`}><b>{signed(a.profitPerLead)}</b></td>,
-                        profit: <td data-label="Tổng lợi nhuận" className={`num ${tone(a.profit)}`}><b>{signed(a.profit)}</b>{a.profit !== null && !a.complete && ' *'}<button className="edit-be" title="Sửa % lợi nhuận cho cả chiến dịch này" onClick={() => editProfitPct(rs)}><EditOutlined /></button></td>,
+                        profit: <td data-label="Tổng lợi nhuận" className={`num ${tone(a.profit)}`}><b>{signed(a.profit)}</b>{a.profit !== null && !a.complete && ' *'}{edit && <button className="edit-be" title="Sửa % lợi nhuận cho cả chiến dịch này" onClick={() => editProfitPct(rs)}><EditOutlined /></button>}</td>,
                         ...metricMap(a),
                       })}
                     </tr>,
@@ -728,7 +809,8 @@ export default function Report({ me, reload, goTo }) {
                     </div>
                   )}
                   {!dateBar && di === 0 && <div className="col-bar">{colButton}</div>}
-          <section className="card table stack">
+          <section className="card table stack rp-table">
+            <style ref={widthStyle}>{widthCss(widthCols, widths)}</style>
             <table>
               {head}
               <tbody>
@@ -780,9 +862,9 @@ export default function Report({ me, reload, goTo }) {
               <span className={sel.known ? tone(sel.profit) : ''}>Lợi nhuận <b>{sel.known ? signed(sel.profit) : '—'}</b></span>
               <div className="pick-actions">
                 {chosen.length < sorted.length && <button onClick={() => setPicked(new Set(sorted.map(keyOf)))}>Chọn cả {sorted.length} dòng</button>}
-                <button onClick={() => editProfitPct(chosen)}>Sửa % lợi nhuận</button>
-                <button onClick={() => editSpend(chosen)}>Sửa % chi tiêu</button>
-                <button onClick={() => editBreakeven(chosen.map((r) => r.product))}>Sửa hòa vốn</button>
+                {edit && <button onClick={() => editProfitPct(chosen)}>Sửa % lợi nhuận</button>}
+                {edit && <button onClick={() => editSpend(chosen)}>Sửa % chi tiêu</button>}
+                {edit && <button onClick={() => editBreakeven(chosen.map((r) => r.product))}>Sửa hòa vốn</button>}
                 <button onClick={copyPicked}>Sao chép</button>
                 <button onClick={csvPicked}>Tải CSV</button>
                 <button onClick={() => setPicked(new Set())}>Bỏ chọn</button>
