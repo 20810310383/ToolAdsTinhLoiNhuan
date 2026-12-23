@@ -697,8 +697,8 @@ router.put('/budget-alert', async (req, res) => {
   if (req.body?.chatId !== undefined) me.tgChatId = readChatId(req.body.chatId);
   if (!canReceive(me)) me.tgEnabled = false;
   await me.save();
-  // Vừa bật lại thì quên những gì đã báo để nhắc lại các nhóm đang vượt.
-  await AppSetting.updateOne({ key: 'budget' }, { $set: { enabled, limit, ...(enabled && !old.enabled ? { sent: {} } : {}) } }, { upsert: true });
+  // Vừa bật lại thì đổi epoch để nhắc lại các nhóm đang vượt (đổi hạn mức, bot, Chat ID cũng báo lại, xem sentMark).
+  await AppSetting.updateOne({ key: 'budget' }, { $set: { enabled, limit, ...(enabled && !old.enabled ? { epoch: Date.now() } : {}) } }, { upsert: true });
   if (enabled) runBudgetAlerts().catch((err) => console.warn('Cảnh báo ngân sách lỗi:', err.message));
   res.json(await budgetView(me));
 });

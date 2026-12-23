@@ -213,7 +213,9 @@ const appSetting = new Schema({
   key: { type: String, required: true, unique: true },
   enabled: { type: Boolean, default: false },
   limit: { type: Number, default: 10000000, min: 0 },
-  // Đã báo những gì cho từng admin: { <id admin>: { <khóa nhóm>: ngân sách lúc báo } }.
+  // Đổi mỗi lần bật lại cảnh báo, để các mục đang vượt được báo lại từ đầu.
+  epoch: { type: Number, default: 0 },
+  // Đã báo những gì cho từng admin: { <id admin>: { for: dấu nhận biết (sentMark), items: { <khóa nhóm>: ngân sách lúc báo } } }.
   sent: { type: Schema.Types.Mixed, default: {} },
 }, { timestamps: true, minimize: false });
 export const AppSetting = model('AppSetting', appSetting);

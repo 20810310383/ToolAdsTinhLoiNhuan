@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { coalesce, budgetMessages, budgetVnd, findOver, overToSave, splitSent, statusFields } from '../src/budgetAlert.js';
+import { coalesce, budgetMessages, budgetVnd, findOver, overToSave, sentItems, sentMark, splitSent, statusFields } from '../src/budgetAlert.js';
 import { fetchStatuses } from '../src/meta.js';
 
 const an = { _id: 'u1', name: 'Trần An', username: 'an' };
@@ -61,6 +61,18 @@ test('đã báo rồi thì thôi, đổi ngân sách thì báo lại, về dư�
   const { fresh, keep } = splitSent(items, { a_1: 2e7, a_2: 25e6, a_9: 9e7 });
   assert.deepEqual(fresh.map((x) => x.key), ['a_2', 'a_3']);
   assert.deepEqual(keep, { a_1: 2e7 });
+});
+
+test('đổi hạn mức, bot, Chat ID hoặc bật lại thì báo lại từ đầu; giữ nguyên thì im', () => {
+  const now = { limit, epoch: 5, chatId: '99', token: '123:bi-mat' };
+  const saved = { for: sentMark(now), items: { a_1: 2e7 } };
+  const fresh = (more) => splitSent([{ key: 'a_1', budget: 2e7 }], sentItems(saved, sentMark({ ...now, ...more }))).fresh.length;
+  assert.equal(fresh({}), 0);
+  assert.equal(fresh({ token: '123:cap-lai' }), 0);
+  for (const more of [{ limit: 5e6 }, { epoch: 6 }, { chatId: '100' }, { token: '456:bi-mat' }]) assert.equal(fresh(more), 1, JSON.stringify(more));
+  assert.deepEqual(sentItems({ a_1: 2e7 }, sentMark(now)), {});
+  assert.deepEqual(sentItems(undefined, sentMark(now)), {});
+  assert.ok(!sentMark(now).includes('bi-mat'));
 });
 
 test('nhóm vừa tạo chưa tiêu tiền: chỉ lưu mục đang chạy vượt hạn mức, kèm chiến dịch của nó', () => {

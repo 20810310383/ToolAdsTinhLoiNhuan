@@ -133,9 +133,18 @@ export function splitSent(items, sent = {}) {
   return { fresh, keep };
 }
 
+/**
+ * Dấu nhận biết "đã báo cho ai, ở đâu, theo mức nào". Đổi hạn mức, đổi bot, đổi Chat ID hoặc tắt rồi bật lại
+ * thì dấu đổi theo, mọi mục đang vượt được báo lại. Chỉ dùng số id của bot, không chứa phần bí mật của token.
+ */
+export const sentMark = ({ limit, epoch, chatId, token }) => [limit, epoch || 0, chatId, String(token).split(':')[0]].join('|');
+
+/** Các mục đã báo còn hiệu lực với dấu hiện tại. */
+export const sentItems = (saved, mark) => (saved?.for === mark ? saved.items || {} : {});
+
 export async function budgetSetting() {
   const s = await AppSetting.findOne({ key: 'budget' }).lean();
-  return { enabled: Boolean(s?.enabled), limit: s?.limit ?? DEFAULT_LIMIT, sent: s?.sent || {} };
+  return { enabled: Boolean(s?.enabled), limit: s?.limit ?? DEFAULT_LIMIT, epoch: s?.epoch || 0, sent: s?.sent || {} };
 }
 
 /** Hạn mức đang áp dụng, hoặc null nếu chưa bật. */
@@ -166,7 +175,7 @@ export function coalesce(fn) {
 export const runBudgetAlerts = coalesce(sendBudgetAlerts);
 
 async function sendBudgetAlerts() {
-  const { enabled, limit, sent } = await budgetSetting();
+  const { enabled, limit, epoch, sent } = await budgetSetting();
   if (!enabled || !(limit > 0)) return;
   const admins = (await alertAdmins()).filter(canReceive);
   if (!admins.length) return;
@@ -177,20 +186,25 @@ async function sendBudgetAlerts() {
   ]);
   const items = findOver({ adsets, campaigns, accounts, limit });
   for (const u of admins) {
-    const before = sent[u._id] || {};
-    const { fresh, keep } = splitSent(items, before);
+    const token = tokenOf(u);
+    if (!token) {
+      console.warn(`Cảnh báo ngân sách ${u.username}: không đọc được token bot, hãy nhập lại token`);
+      continue;
+    }
+    const mark = sentMark({ limit, epoch, chatId: u.tgChatId, token });
+    const { fresh, keep } = splitSent(items, sentItems(sent[u._id], mark));
     try {
-      const token = tokenOf(u);
-      if (!token) continue;
       for (const m of budgetMessages(fresh, limit)) {
         await sendTelegram(token, u.tgChatId, m.text);
         for (const it of m.items) keep[it.key] = it.budget;
+        console.log(`Cảnh báo ngân sách: đã gửi ${m.items.length} mục cho ${u.username}`);
       }
     } catch (err) {
       // Tin chưa gửi được thì không ghi là đã báo, lần dò sau gửi lại.
       console.warn(`Cảnh báo ngân sách ${u.username}: ${String(err.message).replace(/bot\d+:[\w-]+/g, 'bot***')}`);
     } finally {
-      if (JSON.stringify(keep) !== JSON.stringify(before)) await AppSetting.updateOne({ key: 'budget' }, { $set: { [`sent.${u._id}`]: keep } });
+      const next = { for: mark, items: keep };
+      if (JSON.stringify(next) !== JSON.stringify(sent[u._id])) await AppSetting.updateOne({ key: 'budget' }, { $set: { [`sent.${u._id}`]: next } });
     }
   }
 }

@@ -342,7 +342,11 @@ export function startScheduler() {
   };
   tick();
   setInterval(tick, step * 60000);
-  if (config.budgetMinutes) setInterval(watchBudgets, config.budgetMinutes * 60000);
+  if (config.budgetMinutes) {
+    watchBudgets();
+    setInterval(watchBudgets, config.budgetMinutes * 60000);
+    console.log(`Dò hạn mức ngân sách mỗi ${config.budgetMinutes} phút`);
+  }
 }
 
 // Vừa dán token mới: xóa cảnh báo cũ, bỏ chế độ tạm nghỉ và lấy số ngay (chạy nền).

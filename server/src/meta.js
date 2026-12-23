@@ -80,10 +80,11 @@ export async function fetchCurrency({ actId, token, version, base, fetchImpl = f
   }
 }
 
-/** Trạng thái chạy (ACTIVE, PAUSED...) và ngân sách (đơn vị nhỏ nhất của tiền tệ) của chiến dịch hoặc nhóm quảng cáo; lỗi thì trả rỗng, không làm hỏng đồng bộ. */
+/** Trạng thái chạy (ACTIVE, PAUSED...) và ngân sách (đơn vị nhỏ nhất của tiền tệ) của chiến dịch hoặc nhóm quảng cáo; lỗi thì ghi log và trả phần đã lấy được, không làm hỏng đồng bộ. */
 export async function fetchStatuses({ actId, level, token, version, base, fetchImpl = fetch }) {
   const edge = level === 'adset' ? 'adsets' : 'campaigns';
   const map = new Map();
+  const warn = (reason) => console.warn(`Không lấy được ngân sách ${edge} của act_${actId}: ${String(reason).replaceAll(token, '***')}`);
   let next = `${base}/${version}/act_${actId}/${edge}?fields=id,name,${level === 'adset' ? 'campaign_id,' : ''}effective_status,daily_budget,lifetime_budget&limit=500`;
   try {
     for (let page = 0; next && page < 20; page += 1) {
@@ -91,7 +92,10 @@ export async function fetchStatuses({ actId, level, token, version, base, fetchI
       link.searchParams.delete('access_token');
       const res = await fetchImpl(link.toString(), { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(60000) });
       const body = await res.json().catch(() => null);
-      if (!res.ok || !body || body.error) return map;
+      if (!res.ok || !body || body.error) {
+        warn(body?.error?.message || `HTTP ${res.status}`);
+        return map;
+      }
       for (const r of body.data ?? []) {
         map.set(r.id, {
           name: r.name || '', campaignId: r.campaign_id || '', status: r.effective_status || '',
@@ -100,7 +104,8 @@ export async function fetchStatuses({ actId, level, token, version, base, fetchI
       }
       next = body.paging?.next;
     }
-  } catch {
+  } catch (err) {
+    warn(err.message);
     return map;
   }
   return map;
