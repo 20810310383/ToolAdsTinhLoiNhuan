@@ -69,3 +69,25 @@ export function splitLeads({ leads, stats, byAdset, adsets, campaigns, viewed, c
   const inCampaign = byAdset ? [] : pick(leads.filter((l) => inRow(l) && !l.adsetId));
   return { list, inCampaign, products: [...products] };
 }
+
+/**
+ * Dòng "Khách tự nhiên" của bảng báo cáo: lead không nằm ở nhóm nào, chia theo sản phẩm (và theo ngày nếu daily).
+ * Không có chi tiêu nên lợi nhuận = hòa vốn × số lead; chưa khai hòa vốn thì để trống, không tính.
+ */
+export function organicRows(list, breakeven, daily = true) {
+  const groups = new Map();
+  for (const o of list) {
+    const date = daily ? o.date : '';
+    const key = `${date}|${o.sku}`;
+    if (!groups.has(key)) groups.set(key, { date, sku: o.sku, leads: 0 });
+    groups.get(key).leads += 1;
+  }
+  return [...groups.values()].sort((a, b) => b.leads - a.leads || a.sku.localeCompare(b.sku)).map(({ date, sku, leads }) => {
+    const be = breakeven.get(sku) ?? null;
+    return {
+      organic: true, date, campaign: 'Khách tự nhiên', campaignId: 'organic', adsetId: `organic:${sku}`, adset: sku || 'Chưa rõ mã', product: sku,
+      account: '', spend: 0, leads, impressions: 0, clicks: 0, frequency: 0, costPerLead: 0,
+      breakeven: be, profitPerLead: be, profit: be === null ? null : be * leads, complete: be !== null,
+    };
+  });
+}

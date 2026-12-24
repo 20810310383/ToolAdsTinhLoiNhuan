@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orderProduct, splitLeads } from '../src/leftover.js';
+import { orderProduct, organicRows, splitLeads } from '../src/leftover.js';
 import { skuFromUrl } from '../src/orders.js';
 
 const D = '2026-12-23';
@@ -80,4 +80,17 @@ test('tab Facebook/Google: đơn không rõ tài khoản chỉ tính cho một b
   assert.deepEqual(who(run(leads, { ...none, platform: 'google' }).list), ['gg']);
   assert.deepEqual(who(run(leads, { ...none, platform: 'facebook', viewed: new Set(['A']) }).list).sort(), ['fb', 'ro', 'trong']);
   assert.equal(run(leads).list.length, 4);
+});
+
+test('khách tự nhiên: chia theo ngày + SKU, chưa có hòa vốn thì không tính lợi nhuận', () => {
+  const list = [{ date: '2026-01-01', sku: 'K1' }, { date: '2026-01-02', sku: 'K1' }, { date: '2026-01-01', sku: '' }];
+  const be = new Map([['K1', 1000]]);
+  const daily = organicRows(list, be);
+  assert.equal(daily.length, 3);
+  assert.ok(daily.every((r) => r.organic && r.spend === 0));
+  assert.equal(daily.find((r) => !r.product).profit, null);
+  const merged = organicRows(list, be, false);
+  const k1 = merged.find((r) => r.adsetId === 'organic:K1');
+  assert.equal(k1.leads, 2);
+  assert.equal(k1.profit, 2000);
 });

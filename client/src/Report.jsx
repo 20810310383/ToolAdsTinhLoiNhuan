@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { AppstoreOutlined, FacebookFilled, GoogleOutlined, CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, ClockCircleOutlined, DownOutlined, EditOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined, WarningFilled } from '@ant-design/icons';
+import { AppstoreOutlined, FacebookFilled, GoogleOutlined, CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, ClockCircleOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined, WarningFilled } from '@ant-design/icons';
 import StickyScrollX from './StickyScrollX';
 import { Button, Checkbox, Drawer, Popover, Tooltip } from 'antd';
 import { api, copyText, day, getViewAs, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
@@ -32,6 +32,10 @@ const widthCss = (cols, widths, active) => {
   return `@media (min-width:761px){${rules}${mark}}`;
 };
 const HIDDEN_KEY = 'reportHiddenCols';
+const ORGANIC_KEY = 'reportShowOrganic';
+const loadShowOrganic = () => {
+  try { return localStorage.getItem(ORGANIC_KEY) !== '0'; } catch { return true; }
+};
 const loadHidden = () => {
   try {
     const v = JSON.parse(localStorage.getItem(HIDDEN_KEY));
@@ -141,12 +145,21 @@ export default function Report({ me, reload, goTo, can }) {
   }, []);
   const ek = (r) => `${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
   const kOf = (r) => { const v = Number(pcts[ek(r)]); return v > 0 ? v / 100 : 1; };
+  // Dòng "Khách tự nhiên": lead không thuộc nhóm quảng cáo nào, ẩn/hiện được (nhớ trên máy).
+  const [showOrganic, setShowOrganic] = useState(loadShowOrganic);
+  const toggleOrganic = () => {
+    try { localStorage.setItem(ORGANIC_KEY, showOrganic ? '0' : '1'); } catch { /* bỏ qua */ }
+    setShowOrganic(!showOrganic);
+  };
   const data = useMemo(() => {
     if (!raw) return raw;
+    const organic = (showOrganic && raw.organic) || [];
+    const source = organic.length ? [...organic, ...raw.rows] : raw.rows; // khách tự nhiên đứng đầu
+    const merged = raw.merged && organic.length ? [...(raw.organicMerged || []), ...raw.merged] : raw.merged;
     // Nhân % cho cả lãi lẫn lỗ.
     const sc = (o, k) => { const g = k; return { ...o, profitPct: k * 100, profit: o.profit === null ? null : o.profit * g, profitPerLead: o.profitPerLead == null ? o.profitPerLead : o.profitPerLead * g }; };
     // Bước 1: cộng thêm % chi tiêu của riêng dòng; lợi nhuận trừ phần chi tiêu tăng thêm.
-    const withSpend = raw.rows.map((r) => {
+    const withSpend = source.map((r) => {
       const p = Number(sadj[ek(r)]);
       if (!p) return r;
       const spend = r.spend * (1 + p / 100), d = spend - r.spend;
@@ -157,15 +170,22 @@ export default function Report({ me, reload, goTo, can }) {
     const rows = withSpend.map((r) => sc(r, kOf(r)));
     let total = raw.total;
     if (total) {
-      const dSpend = withSpend.reduce((a, r, n) => a + r.spend - raw.rows[n].spend, 0);
-      const dProfit1 = withSpend.reduce((a, r, n) => a + (r.profit === null ? 0 : r.profit - raw.rows[n].profit), 0);
+      // Lead tự nhiên đã nằm trong tổng lead sẵn, ở đây chỉ cộng thêm lợi nhuận của chúng.
+      const known = organic.filter((r) => r.profit !== null);
+      if (known.length) {
+        const profit = (total.profit || 0) + known.reduce((a, r) => a + r.profit, 0);
+        const ratio = total.profit ? profit / total.profit : 1;
+        total = { ...total, profit, profitPerLead: total.profitPerLead == null ? total.profitPerLead : total.profitPerLead * ratio };
+      }
+      const dSpend = withSpend.reduce((a, r, n) => a + r.spend - source[n].spend, 0);
+      const dProfit1 = withSpend.reduce((a, r, n) => a + (r.profit === null ? 0 : r.profit - source[n].profit), 0);
       if (dSpend) total = { ...total, spend: total.spend + dSpend, costPerLead: total.costPerLead == null || !total.spend ? total.costPerLead : total.costPerLead * (total.spend + dSpend) / total.spend, profit: total.profit === null ? null : total.profit + dProfit1, profitPerLead: total.profitPerLead == null || !total.profit ? total.profitPerLead : total.profitPerLead * (total.profit + dProfit1) / total.profit };
       const profit = total.profit === null ? null : total.profit + rows.reduce((a, r, n) => a + (r.profit === null ? 0 : r.profit - withSpend[n].profit), 0);
       const ratio = total.profit ? profit / total.profit : 1;
       total = { ...total, profit, profitPerLead: total.profitPerLead == null ? total.profitPerLead : total.profitPerLead * ratio };
     }
-    return { ...raw, rows: raw.merged ? mergeDays(rows, raw.merged) : rows, total };
-  }, [raw, pcts, sadj]); // eslint-disable-line react-hooks/exhaustive-deps
+    return { ...raw, rows: merged ? mergeDays(rows, merged) : rows, total };
+  }, [raw, pcts, sadj, showOrganic]); // eslint-disable-line react-hooks/exhaustive-deps
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState('');
   const [page, setPage] = useState(1);
@@ -419,6 +439,7 @@ export default function Report({ me, reload, goTo, can }) {
     const val = (r) => (sort.key === 'budgetHistory' ? r.budgetHistory?.items?.[0]?.at : r[sort.key]);
     const k = sort.dir === 'asc' ? 1 : -1;
     return [...rows].sort((a, b) => {
+      if (!a.organic !== !b.organic) return a.organic ? -1 : 1; // khách tự nhiên luôn ở đầu
       const x = val(a), y = val(b);
       if (x === null || x === undefined || x === '') return (y === null || y === undefined || y === '') ? 0 : 1; // ô trống luôn xuống cuối
       if (y === null || y === undefined || y === '') return -1;
@@ -459,7 +480,7 @@ export default function Report({ me, reload, goTo, can }) {
   // Lead chỉ có ID chiến dịch (không xác định được nhóm): cộng vào dòng chiến dịch và dòng TỔNG.
   const lostKey = (o) => `${show.date ? o.date : ''}|${o.campaignId}`;
   const lost = new Map();
-  if (nested) lostList.forEach((o) => { if (o.campaignId && o.google) lost.set(lostKey(o), (lost.get(lostKey(o)) || 0) + 1); });
+  if (nested && !(showOrganic && raw?.organic?.length)) lostList.forEach((o) => { if (o.campaignId && o.google) lost.set(lostKey(o), (lost.get(lostKey(o)) || 0) + 1); });
   // Chỉ tính khi rs chứa đủ mọi nhóm đang hiện của chiến dịch đó.
   const lostIn = (rs) => {
     const inRs = new Set(rs);
@@ -612,7 +633,7 @@ export default function Report({ me, reload, goTo, can }) {
   const renderRow = (r, kind, campCell, multiProd, extra = 0) => {
     const child = kind.startsWith('child');
     return (
-      <tr key={keyOf(r)} className={`${child ? 'grp-child ' + kind : ''} ${isPicked(r) ? 'picked' : ''}`}>
+      <tr key={keyOf(r)} className={`${child ? 'grp-child ' + kind : ''} ${isPicked(r) ? 'picked' : ''} ${r.organic ? 'organic' : ''}`}>
         <td className="pick" data-label="Chọn"><input type="checkbox" aria-label="Chọn dòng" checked={isPicked(r)} onChange={() => toggle(r)} /></td>
         {child
           ? (dateCol || show.campaign) && <td className="grp-rail" colSpan={dateCol + show.campaign} />
@@ -620,7 +641,7 @@ export default function Report({ me, reload, goTo, can }) {
             {dateCol && <td data-label="Ngày">{viDate(r.date)}</td>}
             {show.campaign && <td className="name">{campCell}</td>}
           </>}
-        {show.adset && <td className={`name ${child ? 'grp-adset' : ''}`} data-label="Nhóm QC">{r.adset ? <Clamp text={r.adset} /> : <em>chưa rõ</em>}{r.adsetStatus && (r.adsetStatus === 'ACTIVE' ? <span className="on-tag" title="Trạng thái: ACTIVE">Bật</span> : <span className="off-tag" title={`Trạng thái: ${r.adsetStatus}`}>Tắt</span>)}{multiProd && r.product && <span className="grp-sp sm">{r.product}</span>}{overBudget(r) && !(show.campaign && r.budgetLevel === 'campaign') ? budgetWarn(r) : r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</small>}{r.adsetId && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
+        {show.adset && <td className={`name ${child ? 'grp-adset' : ''}`} data-label="Nhóm QC">{r.adset ? <Clamp text={r.adset} /> : <em>chưa rõ</em>}{r.adsetStatus && (r.adsetStatus === 'ACTIVE' ? <span className="on-tag" title="Trạng thái: ACTIVE">Bật</span> : <span className="off-tag" title={`Trạng thái: ${r.adsetStatus}`}>Tắt</span>)}{multiProd && r.product && <span className="grp-sp sm">{r.product}</span>}{overBudget(r) && !(show.campaign && r.budgetLevel === 'campaign') ? budgetWarn(r) : r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</small>}{r.adsetId && !r.organic && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
         {cells({
           product: <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>,
           verdict: advCell(r),
@@ -681,6 +702,17 @@ export default function Report({ me, reload, goTo, can }) {
     )}>
       <button type="button" className="col-btn" aria-label="Cài đặt cột hiển thị" title="Chọn cột hiển thị, đổi vị trí cột"><SettingOutlined /></button>
     </Popover>
+  );
+  const organicCount = raw?.organic?.length || 0;
+  const colTools = (
+    <span className="col-tools">
+      {organicCount > 0 && (
+        <button type="button" className="col-btn org-btn" aria-pressed={showOrganic} onClick={toggleOrganic} title={showOrganic ? 'Ẩn dòng Khách tự nhiên (lợi nhuận không tính phần này)' : 'Hiện dòng Khách tự nhiên và tính vào lợi nhuận'}>
+          {showOrganic ? <EyeOutlined /> : <EyeInvisibleOutlined />} Khách tự nhiên
+        </button>
+      )}
+      {colButton}
+    </span>
   );
   const widthCols = [dateCol && 'date', show.campaign && 'campaign', show.adset && 'adset', ...vis].filter(Boolean);
   // Hàm thường (không phải component) để ô tiêu đề giữ nguyên khi vẽ lại lúc đang kéo.
@@ -878,7 +910,7 @@ export default function Report({ me, reload, goTo, can }) {
                   const body = (() => {
                   const prods = [...new Set(rs.map((r) => r.product).filter(Boolean))];
                   const campCell = (
-                    <><Clamp text={r0.campaign} />{show.product && !prodAvail && (prods.length ? prods.map((p) => <span key={p} className="grp-sp">{p}</span>) : <span className="grp-sp none">chưa rõ mã SP</span>)}{r0.account && <small className="ids">{platOf(r0.account)} · TK: {r0.account}</small>}{r0.campaignId && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r0.campaignId, 'ID chiến dịch')}>ID: {r0.campaignId}</small>}{campBudget(rs)}</>
+                    <><Clamp text={r0.campaign} />{show.product && !prodAvail && (prods.length ? prods.map((p) => <span key={p} className="grp-sp">{p}</span>) : <span className="grp-sp none">chưa rõ mã SP</span>)}{r0.account && <small className="ids">{platOf(r0.account)} · TK: {r0.account}</small>}{r0.campaignId && !r0.organic && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r0.campaignId, 'ID chiến dịch')}>ID: {r0.campaignId}</small>}{campBudget(rs)}</>
                   );
                   if (solo) return renderRow(r0, 'solo', campCell, false, lostIn(rs));
                   const gk = `${show.date ? r0.date : ''}|${r0.campaignId || r0.campaign}|${r0.account}`;
@@ -890,14 +922,14 @@ export default function Report({ me, reload, goTo, can }) {
                   const someOn = rs.some(isPicked);
                   const foldBtn = <button type="button" className="grp-fold" aria-expanded={open} title={open ? 'Thu gọn các nhóm' : 'Mở các nhóm'} onClick={() => toggleFold(gk)}>{open ? <DownOutlined /> : <RightOutlined />}</button>;
                   return [
-                    <tr key={'g' + gk} className={`grp-head ${open ? 'open' : ''} ${allOn ? 'picked' : ''}`}>
+                    <tr key={'g' + gk} className={`grp-head ${open ? 'open' : ''} ${allOn ? 'picked' : ''} ${r0.organic ? 'organic' : ''}`}>
                       <td className="pick" data-label="Chọn"><input type="checkbox" aria-label="Chọn cả chiến dịch" checked={allOn} ref={(el) => { if (el) el.indeterminate = someOn && !allOn; }} onChange={() => toggleMany(rs)} /></td>
                       {dateCol && <td data-label="Ngày"><span className="grp-date">{viDate(r0.date)}</span></td>}
                       {show.campaign && <td className="name grp-camp">{foldBtn}<div className="grp-camp-body">{campCell}</div></td>}
                       <td className="name grp-sum">
                         {!show.campaign && foldBtn}
-                        <span className="grp-badge">{rs.length} nhóm quảng cáo</span>
-                        <small className="grp-meta">{a.active < rs.length ? `${a.active} đang chạy · ${rs.length - a.active} tắt` : 'Tất cả đang chạy'}</small>
+                        <span className="grp-badge">{rs.length} {r0.organic ? 'sản phẩm' : 'nhóm quảng cáo'}</span>
+                        {!r0.organic && <small className="grp-meta">{a.active < rs.length ? `${a.active} đang chạy · ${rs.length - a.active} tắt` : 'Tất cả đang chạy'}</small>}
                         {a.daily > 0 && <small className="grp-meta">Tổng ngân sách: {money(a.daily)}/ngày</small>}
                         {overs.length > 0 && (overs[0].budgetLevel === 'campaign' ? !show.campaign && budgetWarn(overs[0]) : <span className="bud-over"><b><WarningFilled /> {overs.length} nhóm vượt hạn mức ngân sách</b></span>)}
                       </td>
@@ -923,7 +955,7 @@ export default function Report({ me, reload, goTo, can }) {
               const last = di === days.length - 1;
               const dayRows = dateBar ? sorted.filter((r) => r.date === day.date) : [];
               const d = dateBar && agg(dayRows);
-              const camps = dateBar && new Set(dayRows.map((r) => `${r.campaignId || r.campaign}|${r.account}`)).size;
+              const camps = dateBar && new Set(dayRows.filter((r) => !r.organic).map((r) => `${r.campaignId || r.campaign}|${r.account}`)).size;
               return (
                 <div key={'day' + day.date} className={`day-sec ${dateBar ? 'has-bar' : ''}`}>
                   {dateBar && day.blocks.length > 0 && (
@@ -935,10 +967,10 @@ export default function Report({ me, reload, goTo, can }) {
                         <span>Lead <b>{money(d.leads)}</b></span>
                         <span>Lợi nhuận <b className={tone(d.profit)}>{signed(d.profit)}</b></span>
                       </span>
-                      {colButton}
+                      {colTools}
                     </div>
                   )}
-                  {!dateBar && di === 0 && <div className="col-bar">{colButton}</div>}
+                  {!dateBar && di === 0 && <div className="col-bar">{colTools}</div>}
           <section className="card table stack rp-table">
             <style ref={widthStyle}>{widthCss(widthCols, widths)}</style>
             <table>

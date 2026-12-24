@@ -1093,6 +1093,9 @@ tbody tr:has(.off-tag) td.grp-adset { color: #7a8396; }
 .date-bar-in .col-btn { background: rgba(255,255,255,.16); border-color: rgba(255,255,255,.35); color: #fff; }
 .date-bar-in .col-btn:hover { background: rgba(255,255,255,.3); color: #fff; }
 .col-bar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.col-tools { display: inline-flex; align-items: center; gap: 8px; }
+.col-btn.org-btn { width: auto; gap: 6px; padding: 0 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.col-btn.org-btn[aria-pressed="false"] { opacity: .65; }
 .col-pick { display: grid; gap: 0; max-height: 65vh; overflow-y: auto; }
 .col-pick > small { margin-bottom: 4px; color: var(--muted); }
 .col-row { position: relative; display: flex; align-items: center; gap: 6px; min-height: 32px; border-radius: 6px; }
@@ -1110,7 +1113,7 @@ th.col-lift, th.col-lift button { color: var(--brand); }
 .col-row.col-lift { box-shadow: 0 0 0 1px var(--brand), 0 6px 18px rgba(30, 50, 120, .28) !important; clip-path: none; }
 @media (prefers-reduced-motion: reduce) { .col-slide { transition: none; } }
 body.col-dragging, body.col-dragging * { cursor: grabbing !important; user-select: none !important; }
-@media (max-width: 720px) { .date-bar-in .col-btn { order: 1; margin-left: auto; } .date-bar-in .date-bar-stats { order: 2; } }
+@media (max-width: 720px) { .date-bar-in .col-tools { order: 1; margin-left: auto; } .date-bar-in .date-bar-stats { order: 2; } }
 /* Cột "Lượt click vào liên kết": tiêu đề 2 dòng, cột co vừa đủ */
 .card.table th.col-clicks { width: 1%; }
 .card.table th.col-clicks button { line-height: 1.25; text-align: right; }
@@ -1346,3 +1349,6 @@ button.gads-icon { flex: none; width: 34px; min-height: 34px; padding: 0; displa
 .bh-list li{display:flex;flex-direction:column;padding:5px 0;border-bottom:1px solid #f0f0f0}.bh-list li:last-child{border-bottom:0}
 .bh-none{color:#9ca3af;font-size:11px}
 .lost-note{display:block;white-space:nowrap;color:#b45309;font-size:11px}
+
+/* Dòng khách tự nhiên (lead không thuộc nhóm quảng cáo nào) */
+.rp-table tbody tr.organic:not(.picked) > td { background: #f1faf4; }

@@ -6,7 +6,7 @@ import { buildTrend, fillHours, lastHourOf } from './trend.js';
 import { buildPriceRow } from './priceSheet.js';
 import { addDays } from './dates.js';
 import { loadOrderLeadHours, loadOrderLeads } from './orders.js';
-import { splitLeads } from './leftover.js';
+import { organicRows, splitLeads } from './leftover.js';
 import { loadBudgetHistory } from './budgetLog.js';
 
 /** Lấy số trong database rồi tính báo cáo. Mỗi người chỉ thấy số của chính mình (`ownerId`). */
@@ -202,7 +202,10 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
   built.rows = built.rows.map(judge);
   // Xem nhóm QC nhiều ngày: kèm dòng gộp cả khoảng (đánh giá tính trên cả khoảng); trình duyệt cộng số từ các dòng ngày.
   if (group === 'adset' && from !== to) built.merged = buildReport(facts, 'adsetAll').rows.map(judge);
-  return { ...built, settings, options, unattributed: left?.list.length ?? null, unattributedList: left?.list ?? [] };
+  // Trả riêng, không trộn vào rows: trình duyệt quyết định ẩn/hiện.
+  const organic = organicRows(left?.list ?? [], breakeven, !['campaign', 'product', 'adsetAll'].includes(group));
+  const organicMerged = built.merged ? organicRows(left?.list ?? [], breakeven, false) : [];
+  return { ...built, settings, options, organic, organicMerged, unattributed: left?.list.length ?? null, unattributedList: left?.list ?? [] };
 }
 
 export async function loadAdvisorSettings(ownerId) {
