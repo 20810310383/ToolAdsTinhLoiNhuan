@@ -2,7 +2,8 @@ import { config } from './config.js';
 import { addDays, chunks, today } from './dates.js';
 import { accessToken, fetchGoogleInsights, fetchGoogleStatuses } from './google.js';
 import { countOp, due, googleMinutes } from './googleQuota.js';
-import { fetchCurrency, fetchInsights as fetchMetaInsights, fetchStatuses as fetchMetaStatuses } from './meta.js';
+import { fetchCurrency, fetchInsights as fetchMetaInsights, fetchStatuses as fetchMetaStatuses, fetchBudgetActivities } from './meta.js';
+import { recordBudgetChanges, syncMetaBudgetLog } from './budgetLog.js';
 import { AdAccount, Adset, AdsetStat, Campaign, DailyStat, PriceSnapshot, AdsetSnapshot, User } from './models.js';
 import { activeLimit, alertAdmins, campaignFields, canReceive, fetchedAt, overToSave, remindBudgets, runBudgetAlerts, statusFields } from './budgetAlert.js';
 import { runNotifications } from './notify.js';
@@ -148,9 +149,12 @@ async function syncStatuses(account, token, levels = ['campaign', 'adset'], read
     const statuses = ready ? ready[level] : await fetchStatuses({ ...opts, level });
     if (!statuses || (!statuses.size && !statuses.complete)) continue;
     got[level] = statuses;
-    if (statuses.size) await Model.bulkWrite([...statuses].map(([id, s]) => ({
-      updateOne: { filter: { [key]: id, account: account._id }, update: { $set: level === 'campaign' ? campaignFields(s, unit) : statusFields(s, unit) } },
-    })));
+    if (statuses.size) {
+      const fields = new Map([...statuses].map(([id, s]) => [id, level === 'campaign' ? campaignFields(s, unit) : statusFields(s, unit)]));
+      // Ghi lịch sử trước khi ghi đè; lỗi ở đây không được làm hỏng việc đồng bộ.
+      await recordBudgetChanges(account, level, Model, key, fields).catch((err) => console.warn('Không ghi được lịch sử ngân sách:', err.message));
+      await Model.bulkWrite([...fields].map(([id, $set]) => ({ updateOne: { filter: { [key]: id, account: account._id }, update: { $set } } })));
+    }
     // Mục đã xóa/lưu trữ không còn được trả về, không đánh dấu thì giữ trạng thái cũ và bị cảnh báo mãi.
     if (statuses.complete) await Model.updateMany({ account: account._id, [key]: { $nin: [...statuses.keys()] }, budget: { $gt: 0 } }, { $set: { status: 'DELETED' } });
   }
@@ -161,6 +165,10 @@ async function syncStatuses(account, token, levels = ['campaign', 'adset'], read
     await saveNew(Adset, 'adsetId', over.adsets, account);
   }
   await rollUpAdsetBudgets(account);
+  if (!ready && !isGoogle(account)) {
+    await syncMetaBudgetLog(account, { unit, fetchActivities: (since) => fetchBudgetActivities({ ...opts, since }) })
+      .catch((err) => console.warn('Không đọc được lịch sử ngân sách:', err.message));
+  }
   if (!got.campaign && !got.adset) return false;
   fetchedAt.set(String(account._id), Date.now());
   // Vừa lấy về là xét ngay, không đợi các tài khoản khác; chạy nền để không làm chậm báo cáo.

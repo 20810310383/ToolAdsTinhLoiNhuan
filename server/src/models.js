@@ -57,7 +57,7 @@ const order = new Schema({
   qty: Number, unitPrice: Number, bundle: String,
   subtotal: Number, ship: Number, bundleAmount: Number, total: Number,
   campaignId: { type: String, default: '' }, campaignName: String,
-  adsetId: { type: String, default: '' }, adId: String,
+  adsetId: { type: String, default: '' }, adsetName: String, adId: String,
   source: String, type: String, landingUrl: String,
   ip: String, systemId: String,
   orderCode: { type: String, default: '' },
@@ -137,6 +137,20 @@ const adset = new Schema({
 });
 adset.index({ account: 1, adsetId: 1 }, { unique: true });
 export const Adset = model('Adset', adset);
+
+/** Lịch sử đổi ngân sách ngày/trọn đời của nhóm hoặc chiến dịch. Số tiền đã quy về đơn vị tiền của tài khoản. */
+const budgetLog = new Schema({
+  account: { type: Schema.Types.ObjectId, ref: 'AdAccount', required: true },
+  level: { type: String, enum: ['adset', 'campaign'], required: true },
+  objectId: { type: String, required: true },
+  at: { type: Date, required: true },
+  from: { type: Number, required: true },
+  to: { type: Number, required: true },
+  by: { type: String, default: '' }, // người đổi, chỉ có khi đọc từ nhật ký của Meta
+  source: { type: String, enum: ['sync', 'meta'], required: true },
+});
+budgetLog.index({ account: 1, level: 1, objectId: 1, at: 1, source: 1 }, { unique: true });
+export const BudgetLog = model('BudgetLog', budgetLog);
 
 const dailyStat = new Schema({
   account: { type: Schema.Types.ObjectId, ref: 'AdAccount', required: true },

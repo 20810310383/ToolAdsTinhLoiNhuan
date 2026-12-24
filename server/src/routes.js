@@ -7,8 +7,8 @@ import { config } from './config.js';
 import { normalizeSettings } from './advisor.js';
 import { loadAdvisor, loadAdvisorSettings, loadReport, loadTrend, loadTrendGrid, loadCare, loadPriceSheet } from './data.js';
 import { addDays, isDate, today } from './dates.js';
-import { AdAccount, Adset, AdsetStat, AdvisorSetting, AppSetting, Campaign, DailyStat, Order, Product, ReportOverride, Team, User } from './models.js';
-import { countSkus, DEDUPE_DAYS, DEDUPE_LOOKBACK, filterSku, findDuplicates, NO_SKU, newOrderKey, normalizeOrder, withCode } from './orders.js';
+import { AdAccount, Adset, AdsetStat, AdvisorSetting, AppSetting, BudgetLog, Campaign, DailyStat, Order, Product, ReportOverride, Team, User } from './models.js';
+import { countSkus, DEDUPE_DAYS, DEDUPE_LOOKBACK, filterSku, fillAdNames, findDuplicates, NO_SKU, newOrderKey, normalizeOrder, withCode } from './orders.js';
 import { detectProduct, isGroup } from './report.js';
 import { decrypt, encrypt } from './secret.js';
 import { accessToken, authUrl, cleanCustomerId, exchangeCode, fetchGoogleAccounts, isCustomerId } from './google.js';
@@ -59,6 +59,8 @@ router.post('/orders/ingest/:key', async (req, res) => {
   const data = normalizeOrder(req.body, { ip: req.ip });
   if (!data) throw fail(400, 'Thiếu tên hoặc số điện thoại');
   const fields = withCode(data);
+  // Lưu luôn tên chiến dịch/nhóm; lỗi tra cứu thì vẫn nhận đơn. Không trả tên về vì khóa nằm công khai trên trang bán hàng.
+  await fillAdNames(user._id, [fields]).catch((err) => console.warn('Không điền được tên quảng cáo:', err.message));
   try {
     const order = await Order.create({ ...fields, owner: user._id });
     res.json({ ok: true, id: String(order._id), code: order.orderCode });
@@ -490,6 +492,7 @@ function accountFields(body = {}) {
 const myAccountIds = async (user) => (await AdAccount.find({ owner: user._id }, '_id').lean()).map((a) => a._id);
 const forgetStats = (account) => Promise.all([
   Campaign.deleteMany({ account }),
+  BudgetLog.deleteMany({ account }),
   DailyStat.deleteMany({ account }),
   Adset.deleteMany({ account }),
   AdsetStat.deleteMany({ account }),
@@ -634,7 +637,7 @@ router.get('/orders', can('orders.view'), async (req, res) => {
   const search = text(req.query.search).slice(0, 100);
   if (search) {
     const re = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    q.$or = ['name', 'phone', 'address', 'product', 'sku', 'orderCode', 'campaignName', 'adsetId', 'campaignId'].map((f) => ({ [f]: re }));
+    q.$or = ['name', 'phone', 'address', 'product', 'sku', 'orderCode', 'campaignName', 'adsetName', 'adsetId', 'campaignId'].map((f) => ({ [f]: re }));
   }
   // Lọc theo SKU: SKU có thể nằm trong link nên phải tính cho từng đơn rồi lọc theo _id.
   const light = await Order.find(q, 'sku product landingUrl').lean();
@@ -657,6 +660,8 @@ router.get('/orders', can('orders.view'), async (req, res) => {
     const dup = new Map(findDuplicates(pool).flatMap((g) => g.dups.map((o) => [String(o._id), g.kept.time])));
     for (const o of items) if (dup.has(String(o._id))) { o.dup = true; o.dupOf = dup.get(String(o._id)); }
   }
+  // Đơn chỉ có ID chiến dịch (hoặc utm_campaign là số ID): lấy tên từ chiến dịch đã đồng bộ, không ghi vào database.
+  await fillAdNames(req.user._id, items);
   res.json({ items, total, page, size, skus, cod: sum[0]?.cod ?? 0, qty: sum[0]?.qty ?? 0 });
 });
 

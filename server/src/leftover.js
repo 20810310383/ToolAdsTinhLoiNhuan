@@ -61,7 +61,7 @@ export function splitLeads({ leads, stats, byAdset, adsets, campaigns, viewed, c
       const key = `${l.date}|${l.who}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ phone: l.phone, name: l.name, date: l.date, sku: code || filterSku(l).toUpperCase(), landingUrl: l.landingUrl || '', why: why(l) });
+      out.push({ phone: l.phone, name: l.name, date: l.date, sku: code || filterSku(l).toUpperCase(), campaignId: l.campaignId || '', landingUrl: l.landingUrl || '', why: why(l) });
     }
     return out;
   };

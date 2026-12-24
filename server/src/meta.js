@@ -81,6 +81,30 @@ export async function fetchCurrency({ actId, token, version, base, fetchImpl = f
 }
 
 /** Trạng thái chạy (ACTIVE, PAUSED...) và ngân sách (đơn vị nhỏ nhất của tiền tệ) của chiến dịch hoặc nhóm quảng cáo; lỗi thì ghi log và trả phần đã lấy được, không làm hỏng đồng bộ. */
+/** Các lần đổi ngân sách trong nhật ký hoạt động của tài khoản, từ mốc since (giây). Lỗi thì trả phần đã lấy được. */
+export async function fetchBudgetActivities({ actId, since, token, version, base, fetchImpl = fetch }) {
+  const out = [];
+  const warn = (reason) => console.warn(`Không lấy được lịch sử ngân sách của act_${actId}: ${String(reason).replaceAll(token, '***')}`);
+  let next = `${base}/${version}/act_${actId}/activities?fields=event_type,event_time,object_id,actor_name,extra_data&category=BUDGET&since=${since}&limit=500`;
+  try {
+    for (let page = 0; next && page < 10; page += 1) {
+      const link = new URL(next);
+      link.searchParams.delete('access_token');
+      const res = await fetchImpl(link.toString(), { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body || body.error) {
+        warn(body?.error?.message || `HTTP ${res.status}`);
+        break;
+      }
+      out.push(...(body.data ?? []));
+      next = body.paging?.next;
+    }
+  } catch (err) {
+    warn(err.message);
+  }
+  return out;
+}
+
 export async function fetchStatuses({ actId, level, token, version, base, fetchImpl = fetch }) {
   const edge = level === 'adset' ? 'adsets' : 'campaigns';
   const map = new Map();

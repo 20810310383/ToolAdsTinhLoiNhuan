@@ -19,7 +19,7 @@ const GROUPS = [
   ['KHÁCH HÀNG', [['Họ tên', (o) => o.name], ['Số điện thoại', (o) => o.phone], ['Địa chỉ', (o) => o.address], ['Ghi chú của khách', (o) => o.note]]],
   ['SẢN PHẨM ĐẶT', [['Sản phẩm', (o) => o.product], ['Mã SKU', (o) => o.sku], ['Màu', (o) => o.color], ['Size', (o) => o.size], ['Số lượng', (o) => o.qty], ['Đơn giá', (o) => vnd(o.unitPrice)], ['Mua kèm', (o) => o.bundle]]],
   ['THANH TOÁN', [['Tạm tính', (o) => vnd(o.subtotal)], ['Phí ship', (o) => vnd(o.ship)], ['Tiền mua kèm', (o) => vnd(o.bundleAmount)], ['TỔNG THU (COD)', (o) => vnd(o.total)]]],
-  ['QUẢNG CÁO', [['ID chiến dịch', (o) => o.campaignId], ['Tên chiến dịch', (o) => o.campaignName], ['ID nhóm quảng cáo', (o) => o.adsetId], ['ID quảng cáo', (o) => o.adId], ['Nguồn', (o) => o.source], ['Loại', (o) => o.type], ['Link khách vào', (o) => o.landingUrl]]],
+  ['QUẢNG CÁO', [['ID chiến dịch', (o) => o.campaignId], ['Tên chiến dịch', (o) => o.campaignName], ['ID nhóm quảng cáo', (o) => o.adsetId], ['Tên nhóm quảng cáo', (o) => o.adsetName], ['ID quảng cáo', (o) => o.adId], ['Nguồn', (o) => o.source], ['Loại', (o) => o.type], ['Link khách vào', (o) => o.landingUrl]]],
   ['KHÁC', [['IP', (o) => o.ip], ['ID hệ thống', (o) => o.systemId], ['Mã đơn', (o) => o.orderCode]]],
 ];
 
@@ -157,7 +157,7 @@ export default function Orders({ can }) {
   }
 
   const pages = Math.max(1, Math.ceil(data.total / data.size));
-  const sample = info ? `curl -X POST "${info.url}" -H "Content-Type: application/json" -d '{"name":"Nguyễn Văn A","phone":"0900000000","address":"...","product":"Dép K255","sku":"K255","qty":1,"unitPrice":159000,"ship":0,"utm_id":"<ID chiến dịch>","utm_term":"<ID nhóm quảng cáo>"}'` : '';
+  const sample = info ? `curl -X POST "${info.url}" -H "Content-Type: application/json" -d '{"name":"Nguyễn Văn A","phone":"0900000000","address":"...","product":"Dép K255","sku":"K255","qty":1,"unitPrice":159000,"ship":0,"campaign_id":"<ID chiến dịch>","campaignName":"<tên chiến dịch>","adset_id":"<ID nhóm quảng cáo>","adsetName":"<tên nhóm quảng cáo>","ad_id":"<ID quảng cáo>"}'` : '';
 
   return (
     <>
@@ -195,7 +195,7 @@ export default function Orders({ can }) {
           <summary>Các trường dữ liệu gửi lên</summary>
           <p className="hint">Bắt buộc có tên hoặc số điện thoại. Mọi trường khác tùy chọn; tracking có thể gửi phẳng hoặc trong object <code>tracking</code>.</p>
           <p>{FIELDS.map(([k, l]) => <code key={k} title={l}>{k}</code>)}</p>
-          <p className="hint">Tracking quảng cáo: <code>campaign_id</code> / <code>utm_id</code> → ID chiến dịch · <code>utm_campaign</code> → tên chiến dịch · <code>adset_id</code> / <code>utm_term</code> → ID nhóm quảng cáo · <code>ad_id</code> / <code>utm_content</code> → ID quảng cáo · <code>utm_source</code> → Nguồn · <code>utm_medium</code> → Loại. Thiếu trường nào thì đọc từ <code>landingUrl</code>; link có <code>gclid</code> / <code>gad_campaignid</code> (Google Ads tự gắn) được tính là Nguồn <code>google</code>, Loại <code>cpc</code>.</p>
+          <p className="hint">Tracking quảng cáo: <code>campaign_id</code> / <code>utm_id</code> → ID chiến dịch · <code>utm_campaign</code> → tên chiến dịch · <code>adset_id</code> / <code>utm_term</code> → ID nhóm quảng cáo · <code>adsetName</code> / <code>adset_name</code> → tên nhóm quảng cáo · <code>ad_id</code> / <code>utm_content</code> → ID quảng cáo · <code>utm_source</code> → Nguồn · <code>utm_medium</code> → Loại. Thiếu trường nào thì đọc từ <code>landingUrl</code>; link có <code>gclid</code> / <code>gad_campaignid</code> (Google Ads tự gắn) được tính là Nguồn <code>google</code>, Loại <code>cpc</code>. Tên chiến dịch, tên nhóm còn thiếu được điền theo ID từ dữ liệu đã đồng bộ.</p>
           <pre className="ord-code">{sample}</pre>
         </details>}
       </section>

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { Order, User } from './models.js';
+import { AdAccount, Adset, Campaign, Order, User } from './models.js';
 import { addDays } from './dates.js';
 
 const VN_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -68,6 +68,7 @@ export function adFields(data = {}, landingUrl = '') {
     campaignId: pick(100, 'campaignId', 'campaign_id', 'utm_id') || (google ? pick(100, 'gad_campaignid') : ''),
     campaignName: pick(300, 'campaignName', 'campaign_name', 'utm_campaign'),
     adsetId,
+    adsetName: pick(300, 'adsetName', 'adset_name'),
     adId: pick(100, 'adId', 'ad_id') || (isNumId(content) ? content : ''),
     source,
     type: pick(100, 'type', 'utm_medium') || (clicked && google ? 'cpc' : ''),
@@ -136,7 +137,7 @@ export function normalizeOrder(body = {}, { ip = '', now = new Date() } = {}) {
 export async function backfillTracking() {
   const orders = await Order.find(
     { landingUrl: /[?&](utm_|gclid=|gbraid=|wbraid=|gad_|campaign_id=|adset_id=|ad_id=)/, $or: [{ source: '' }, { type: '' }, { campaignId: '' }] },
-    'campaignId campaignName adsetId adId source type landingUrl',
+    'campaignId campaignName adsetId adsetName adId source type landingUrl',
   ).lean();
   const ops = [];
   for (const o of orders) {
@@ -146,6 +147,32 @@ export async function backfillTracking() {
   }
   if (ops.length) await Order.bulkWrite(ops);
   return ops.length;
+}
+
+/**
+ * Điền tên chiến dịch, tên nhóm (và ID chiến dịch nếu thiếu) cho đơn, lấy từ dữ liệu quảng cáo đã đồng bộ của chính user.
+ * Tên web gửi sang được giữ nguyên, trừ khi trống hoặc chỉ là ID. Sửa trực tiếp trên các phần tử của list.
+ */
+export async function fillAdNames(ownerId, list) {
+  const lacks = (name, id) => id && (!name || name === id);
+  const need = list.filter((o) => lacks(o.campaignName, o.campaignId) || lacks(o.adsetName, o.adsetId) || (o.adsetId && !o.campaignId));
+  if (!need.length) return list;
+  const accounts = await AdAccount.find({ owner: ownerId }, '_id').lean();
+  const account = { $in: accounts.map((a) => a._id) };
+  const adsetIds = need.map((o) => o.adsetId).filter(Boolean);
+  const adsets = adsetIds.length ? await Adset.find({ account, adsetId: { $in: adsetIds } }, 'adsetId campaignId name').lean() : [];
+  const byAdset = new Map(adsets.map((a) => [a.adsetId, a]));
+  for (const o of need) {
+    const a = byAdset.get(o.adsetId);
+    if (!a) continue;
+    if (!o.campaignId) o.campaignId = a.campaignId;
+    if (lacks(o.adsetName, o.adsetId)) o.adsetName = a.name || o.adsetName;
+  }
+  const campaignIds = need.map((o) => o.campaignId).filter(Boolean);
+  const campaigns = campaignIds.length ? await Campaign.find({ account, campaignId: { $in: campaignIds } }, 'campaignId name').lean() : [];
+  const names = new Map(campaigns.map((c) => [c.campaignId, c.name]));
+  for (const o of need) if (lacks(o.campaignName, o.campaignId)) o.campaignName = names.get(o.campaignId) || o.campaignName;
+  return list;
 }
 
 /** Mã đơn: lấy mã khách gửi, không có thì 6 ký tự cuối của ID hệ thống (như DB19F3). */
@@ -249,7 +276,7 @@ export async function duplicateIds(ownerIds, from, to) {
  * Lead lũy kế theo giờ (giờ VN) từ đơn hàng, để tính giá số theo giờ: đếm SĐT khác nhau có đơn từ 0h đến hết giờ `hour`.
  * ownerIds: danh sách _id (ObjectId) của những người tính lead theo đơn.
  */
-export async function loadOrderLeadHours(ownerIds, from, to, campaignOfAdset = () => '') {
+export async function loadOrderLeadHours(ownerIds, from, to, campaignOfAdset = () => '', soleAdset = () => '') {
   const skip = await duplicateIds(ownerIds, from, to);
   const rows = await Order.aggregate([
     { $match: { owner: { $in: ownerIds }, date: { $gte: from, $lte: to }, ...(skip.length ? { _id: { $nin: skip } } : {}) } },
@@ -266,7 +293,8 @@ export async function loadOrderLeadHours(ownerIds, from, to, campaignOfAdset = (
     if (!m.has(who) || h < m.get(who)) m.set(who, h);
   };
   for (const r of rows) {
-    const { owner, date, adsetId, campaignId, phone, sku, product, landingUrl, id } = r._id;
+    const { owner, date, campaignId, phone, sku, product, landingUrl, id } = r._id;
+    const adsetId = r._id.adsetId || (campaignId ? soleAdset(campaignId, date) : '');
     const who = phoneKey(phone) ? leadKey(phone, sku, product, landingUrl) : String(id);
     if (adsetId) add(byAdset, `${owner}|${date}|${adsetId}`, who, r.h);
     const camp = campaignId || (adsetId ? campaignOfAdset(adsetId) : '');
@@ -284,7 +312,7 @@ export async function loadOrderLeadHours(ownerIds, from, to, campaignOfAdset = (
 }
 
 /** Lead = số SĐT khác nhau theo ngày + nhóm quảng cáo (đơn không có SĐT thì mỗi đơn tính 1). */
-export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => '', force = '') {
+export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => '', force = '', soleAdset = () => '') {
   // force: 'meta' = bỏ qua đơn hàng; 'orders' = luôn tính theo đơn; rỗng = theo cài đặt của từng người.
   if (force === 'meta') return null;
   const byUser = force === 'orders' ? {} : { leadSource: 'orders' };
@@ -305,7 +333,9 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
   const leads = [];
   const add = (map, key, who) => { if (!map.has(key)) map.set(key, new Set()); map.get(key).add(who); };
   for (const r of rows) {
-    const { owner, date, adsetId, campaignId, phone, sku, product, landingUrl, id } = r._id;
+    const { owner, date, campaignId, phone, sku, product, landingUrl, id } = r._id;
+    // Đơn chỉ có ID chiến dịch (Google tự gắn thẻ): chiến dịch có đúng 1 nhóm chạy trong ngày thì tính cho nhóm đó.
+    const adsetId = r._id.adsetId || (campaignId ? soleAdset(campaignId, date) : '');
     const who = phoneKey(phone) ? leadKey(phone, sku, product, landingUrl) : String(id);
     if (adsetId) add(byAdset, `${owner}|${date}|${adsetId}`, who);
     const camp = campaignId || (adsetId ? campaignOfAdset(adsetId) : '');

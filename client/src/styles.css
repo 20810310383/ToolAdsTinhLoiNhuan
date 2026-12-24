@@ -1331,3 +1331,13 @@ button.gads-icon { flex: none; width: 34px; min-height: 34px; padding: 0; displa
 .hbar { position: sticky; bottom: 0; z-index: 4; height: 0; }
 .hbar > div { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; overflow-x: scroll; overflow-y: hidden; background: #fff; border-top: 1px solid var(--line); visibility: hidden; }
 .hbar > div > div { height: 1px; }
+
+/* Lịch sử ngân sách + lead chưa rõ nhóm */
+.bh-cell{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;padding:2px 6px;border:1px solid transparent;border-radius:6px;background:none;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.bh-cell:hover{border-color:#91caff;background:#e6f4ff}
+.bh-cell small,.bh-list small{color:#6b7280;font-size:11px}
+.bh-step{white-space:nowrap}.bh-step .up{color:#15803d}.bh-step .down{color:#dc2626}
+.bh-list{list-style:none;margin:0;padding:0;max-height:260px;overflow:auto}
+.bh-list li{display:flex;flex-direction:column;padding:5px 0;border-bottom:1px solid #f0f0f0}.bh-list li:last-child{border-bottom:0}
+.bh-none{color:#9ca3af;font-size:11px}
+.lost-note{display:block;white-space:nowrap;color:#b45309;font-size:11px}
