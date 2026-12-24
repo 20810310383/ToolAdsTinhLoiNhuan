@@ -4,7 +4,7 @@ import { BudgetLog } from './models.js';
 // và nhật ký hoạt động của Meta (có cả các lần đổi trước đó và người đổi).
 
 const DAY = 24 * 3600 * 1000;
-const KEEP_DAYS = 90; // chỉ hiển thị chừng này ngày
+const KEEP_DAYS = 2; // chỉ hiển thị chừng này ngày
 const META_DAYS = 30; // đọc nhật ký Meta lùi về chừng này ngày
 const META_EVERY = 10 * 60 * 1000;
 const EVENTS = { update_ad_set_budget: 'adset', update_campaign_budget: 'campaign' };

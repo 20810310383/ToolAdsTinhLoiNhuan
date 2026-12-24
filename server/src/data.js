@@ -23,15 +23,22 @@ export function soleAdsetOf(stats) {
   return (campaignId, date) => map.get(`${campaignId}|${date}`) || '';
 }
 
+/** Chỉ Google Ads mới gán đơn chỉ có ID chiến dịch cho nhóm duy nhất; Facebook giữ cách đếm cũ. */
+async function googleSoleAdset(accountIds, stats) {
+  const docs = await AdAccount.find({ _id: { $in: accountIds }, platform: 'google' }, '_id').lean();
+  const google = new Set(docs.map((a) => String(a._id)));
+  return soleAdsetOf(stats.filter((s) => google.has(String(s.account))));
+}
+
 /** Lead từ đơn; đơn chỉ có ID nhóm (không có ID chiến dịch) thì suy ra chiến dịch từ dữ liệu nhóm của Meta. */
 async function orderLeadsFor(ownerId, from, to, accountIds, force = '') {
   const [a, b] = await Promise.all([
     Adset.find({ account: { $in: accountIds } }, 'adsetId campaignId').lean(),
-    AdsetStat.find({ account: { $in: accountIds } }, 'adsetId campaignId date').lean(),
+    AdsetStat.find({ account: { $in: accountIds } }, 'account adsetId campaignId date').lean(),
   ]);
   const map = new Map();
   for (const x of [...b, ...a]) if (x.campaignId) map.set(x.adsetId, x.campaignId);
-  return loadOrderLeads(ownerId, from, to, (id) => map.get(id) || '', force, soleAdsetOf(b));
+  return loadOrderLeads(ownerId, from, to, (id) => map.get(id) || '', force, await googleSoleAdset(accountIds, b));
 }
 
 /** Tra cứu nhóm và chiến dịch theo ID: { account, campaignId, name } / { account, name, product }. */
@@ -71,11 +78,11 @@ async function trendOrderLeads(scope, from, to, force) {
   const ids = scope.accounts.map((a) => a._id);
   const [a, b] = await Promise.all([
     Adset.find({ account: { $in: ids } }, 'adsetId campaignId').lean(),
-    AdsetStat.find({ account: { $in: ids } }, 'adsetId campaignId date').lean(),
+    AdsetStat.find({ account: { $in: ids } }, 'account adsetId campaignId date').lean(),
   ]);
   const map = new Map();
   for (const x of [...b, ...a]) if (x.campaignId) map.set(x.adsetId, x.campaignId);
-  const ol = await loadOrderLeadHours([...owners.values()], from, to, (id) => map.get(id) || '', soleAdsetOf(b));
+  const ol = await loadOrderLeadHours([...owners.values()], from, to, (id) => map.get(id) || '', await googleSoleAdset(ids, b));
   return { owns: (account) => owners.has(String(account.owner)), adset: ol.adset, campaign: ol.campaign };
 }
 
@@ -168,6 +175,8 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
     codes: [...new Set([...codes, ...[...campaignIndex.values()].map((c) => c.product).filter(Boolean)])],
     wantProducts, wantCampaigns, wantAdsets, platform,
   });
+  // Đánh dấu đơn của chiến dịch Google: chỉ chúng mới được cộng vào dòng chiến dịch.
+  left?.list.forEach((o) => { o.google = byId.get(String(campaignIndex.get(o.campaignId)?.account))?.platform === 'google'; });
   if (left) {
     // Tổng = lead trong các dòng + lead không nằm ở dòng nào.
     const leads = built.total.leads + left.list.length;

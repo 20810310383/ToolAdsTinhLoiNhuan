@@ -83,7 +83,7 @@ const budgetStep = (i) => (
 function BudgetHistory({ items }) {
   if (!items?.length) return <span className="bh-none">—</span>;
   return (
-    <Popover trigger="click" placement="bottom" title="Lịch sử thay đổi ngân sách (90 ngày)" content={(
+    <Popover trigger="click" placement="bottom" title="Lịch sử thay đổi ngân sách (2 ngày qua)" content={(
       <ul className="bh-list">
         {items.map((i, n) => (
           <li key={n}><small>{bhStamp(i.at)}{i.by ? ` · ${i.by}` : ''}</small>{budgetStep(i)}</li>
@@ -459,7 +459,7 @@ export default function Report({ me, reload, goTo, can }) {
   // Lead chỉ có ID chiến dịch (không xác định được nhóm): cộng vào dòng chiến dịch và dòng TỔNG.
   const lostKey = (o) => `${show.date ? o.date : ''}|${o.campaignId}`;
   const lost = new Map();
-  if (nested) lostList.forEach((o) => { if (o.campaignId) lost.set(lostKey(o), (lost.get(lostKey(o)) || 0) + 1); });
+  if (nested) lostList.forEach((o) => { if (o.campaignId && o.google) lost.set(lostKey(o), (lost.get(lostKey(o)) || 0) + 1); });
   // Chỉ tính khi rs chứa đủ mọi nhóm đang hiện của chiến dịch đó.
   const lostIn = (rs) => {
     const inRs = new Set(rs);
