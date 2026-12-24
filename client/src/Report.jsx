@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { AppstoreOutlined, FacebookFilled, GoogleOutlined, CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, ClockCircleOutlined, DownOutlined, EditOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined, WarningFilled } from '@ant-design/icons';
+import StickyScrollX from './StickyScrollX';
 import { Button, Checkbox, Drawer, Popover, Tooltip } from 'antd';
 import { api, copyText, day, getViewAs, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
 import { mergeDays } from './mergeDays.js';
@@ -929,6 +930,7 @@ export default function Report({ me, reload, goTo, can }) {
               )}
             </table>
           </section>
+          <StickyScrollX />
                 </div>
               );
             });

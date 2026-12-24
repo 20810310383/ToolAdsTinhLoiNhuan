@@ -1326,3 +1326,8 @@ button.gads-icon { flex: none; width: 34px; min-height: 34px; padding: 0; displa
 .gads-code { width: 100%; margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); color: var(--ink); font: 12px/1.5 Consolas, monospace; white-space: pre; resize: vertical; }
 .gads-steps { margin: 14px 0 10px; padding: 12px 12px 12px 32px; background: var(--soft); border: 1px solid var(--line); border-radius: 12px; line-height: 1.8; }
 @media (max-width: 560px) { .gads-numbers { gap: 16px; } .gads-badge { display: none; } .gads-list li { flex-wrap: wrap; } .gads-list li > div { flex-basis: 100%; } .gads-factor { flex: 1; } .gads-factor input { width: 100%; } }
+
+/* Thanh kéo ngang phụ của bảng báo cáo, dính mép dưới màn hình */
+.hbar { position: sticky; bottom: 0; z-index: 4; height: 0; }
+.hbar > div { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; overflow-x: scroll; overflow-y: hidden; background: #fff; border-top: 1px solid var(--line); visibility: hidden; }
+.hbar > div > div { height: 1px; }
