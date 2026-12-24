@@ -2,7 +2,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { can, hashPassword, login, logout, publicUser, requireAdmin, requireUser } from './auth.js';
-import { PAGES, PRESETS, ROLES, roleOf, sanitize } from './permissions.js';
+import { canViewUser, PAGES, PRESETS, ROLES, roleOf, sanitize } from './permissions.js';
+import { combineReports, sharedAccounts } from './combine.js';
 import { config } from './config.js';
 import { normalizeSettings } from './advisor.js';
 import { loadAdvisor, loadAdvisorSettings, loadReport, loadTrend, loadTrendGrid, loadCare, loadPriceSheet } from './data.js';
@@ -314,10 +315,51 @@ router.put('/me/password', async (req, res) => {
 });
 
 // ---- Mỗi người (kể cả chủ web) tự cài và chỉ thấy dữ liệu của mình ----
+// Xem gộp nhiều người: owners = "all" (chỉ admin) hoặc "id,id". Người nào không được xem thì từ chối cả yêu cầu.
+async function reportOwners(req) {
+  const wanted = text(req.query.owners);
+  if (!wanted) return null;
+  const actor = req.actor ?? req.user;
+  const find = (q) => User.find(q).select('username name role team').sort('name').lean();
+  let users;
+  if (wanted === 'all') {
+    if (roleOf(actor) !== 'admin') throw fail(403, 'Chỉ admin xem được tổng của tất cả mọi người');
+    users = await find({});
+  } else {
+    const ids = [...new Set(wanted.split(',').filter(Boolean))];
+    if (!ids.length || !ids.every(isId)) throw fail(400, 'Người dùng không hợp lệ');
+    users = await find({ _id: { $in: ids } });
+    const teams = await Team.find({ _id: { $in: users.map((u) => u.team).filter(Boolean) } }).lean();
+    const teamOf = (u) => teams.find((t) => String(t._id) === String(u.team));
+    if (users.length !== ids.length || !users.every((u) => canViewUser(actor, u, teamOf(u)))) throw fail(403, 'Bạn không có quyền xem dữ liệu của một trong những người đã chọn');
+  }
+  return users.map((u) => ({ id: String(u._id), name: u.name || u.username }));
+}
+
+async function combinedReport(params, owners) {
+  const ids = owners.map((o) => o.id);
+  const [accounts, saved] = await Promise.all([
+    AdAccount.find({ owner: { $in: ids } }).select('actId name owner').lean(),
+    ReportOverride.find({ owner: { $in: ids }, kind: { $in: ['profitPcts3', 'spendAdj3'] } }).lean(),
+  ]);
+  // Đang lọc theo tài khoản: bỏ qua người không sở hữu tài khoản nào trong số đó.
+  const picked = params.accountId ? String(params.accountId).split(',') : [];
+  const scope = picked.length ? owners.filter((o) => accounts.some((a) => String(a.owner) === o.id && picked.includes(String(a._id)))) : owners;
+  const parts = await Promise.all((scope.length ? scope : owners.slice(0, 1)).map(async (owner) => ({
+    owner, report: await loadReport({ ...params, ownerId: owner.id, leadSource: '' }),
+  })));
+  // % lợi nhuận / % chi tiêu mỗi người tự đặt, để trình duyệt áp đúng vào dòng của người đó.
+  const overrides = {};
+  for (const o of saved) (overrides[String(o.owner)] ||= {})[o.kind] = o.values;
+  return { ...combineReports(parts), overrides, people: owners.length, shared: sharedAccounts(accounts) };
+}
+
 router.get('/report', can('report.view'), async (req, res) => {
   const live = config.liveMinutes || config.syncMinutes;
+  const owners = await reportOwners(req);
+  const params = reportParams(req.query);
   const [report, budgetLimit] = await Promise.all([
-    loadReport({ ...reportParams(req.query), ownerId: req.user._id, leadSource: leadSourceOf(req) }),
+    owners ? combinedReport(params, owners) : loadReport({ ...params, ownerId: req.user._id, leadSource: leadSourceOf(req) }),
     activeLimit(),
   ]);
   res.json({ ...report, budgetLimit, refreshMinutes: live });
@@ -502,7 +544,12 @@ const forgetStats = (account) => Promise.all([
 ]);
 
 router.get('/accounts', async (req, res) => {
-  res.json(await AdAccount.find({ owner: req.user._id }).sort('name').lean());
+  const owners = await reportOwners(req);
+  if (!owners) return res.json(await AdAccount.find({ owner: req.user._id }).sort('name').lean());
+  // Xem gộp: chỉ trả các trường cần để lọc và báo lỗi.
+  const names = new Map(owners.map((o) => [o.id, o.name]));
+  const list = await AdAccount.find({ owner: { $in: [...names.keys()] } }).select('name platform currency spendFactor lastSyncAt lastError owner').sort('name').lean();
+  res.json(list.map((a) => ({ ...a, ownerName: names.get(String(a.owner)) })));
 });
 
 router.post('/accounts', can('accounts.edit', 'setup.edit'), async (req, res) => {

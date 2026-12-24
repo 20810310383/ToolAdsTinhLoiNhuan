@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DownOutlined, EditOutlined, EyeOutlined, FunnelPlotOutlined, LockOutlined, RollbackOutlined, UserOutlined } from '@ant-design/icons';
 import { Button, ConfigProvider, Result, Select, Tag, message } from 'antd';
-import { api, getViewAs, setViewAs } from './api.js';
+import { api, getViewAs, getViewSel, setViewAs, setViewSel } from './api.js';
 import Accounts from './Accounts.jsx';
 import Care from './Care.jsx';
 import Daily from './Daily.jsx';
@@ -78,12 +78,40 @@ function viewOptions({ teams, people }, me) {
   const others = (list) => list.filter((p) => p.id !== me.self.id);
   const groups = teams.map((t) => ({ label: t.name, options: others(t.members).map(option) }));
   if (me.role === 'admin') groups.push({ label: teams.length ? 'Ngoài team' : 'Người dùng', options: others(people.filter((p) => !p.team)).map(option) });
-  return [{ value: '', label: 'Tôi' }, ...groups.filter((g) => g.options.length)];
+  const whole = teams.filter((t) => t.members.length).map((t) => ({ value: `team:${t.id}`, label: `Cả team ${t.name}` }));
+  if (whole.length) groups.unshift({ label: 'Theo team', options: whole });
+  return [{ value: 'me', label: 'Tôi' }, ...groups.filter((g) => g.options.length)];
+}
+
+const isPerson = (v) => v !== 'me' && !v.startsWith('team:');
+
+// Mục đang chọn khi mở web: đang xem 1 người thì là người đó, không thì lấy lựa chọn đã nhớ.
+function readSel() {
+  const one = getViewAs();
+  if (one) return [one];
+  const saved = getViewSel();
+  return !saved || (saved.length === 1 && isPerson(saved[0])) ? ['me'] : saved;
+}
+
+// Quy lựa chọn ra tham số gộp báo cáo: '' = không gộp, 'all' = tất cả, 'id,id' = các người được chọn.
+function ownersOf(sel, options, teams, me) {
+  if (!sel.length) return me.role === 'admin' && options.length > 1 ? 'all' : '';
+  const known = new Set(options.flatMap((o) => (o.options ?? [o]).map((p) => p.value)));
+  const valid = sel.filter((v) => known.has(v));
+  if (valid.length < 2 && !valid[0]?.startsWith('team:')) return '';
+  const ids = valid.flatMap((v) => {
+    if (v === 'me') return [me.self.id];
+    if (isPerson(v)) return [v];
+    const t = teams.find((x) => `team:${x.id}` === v);
+    return [...t.members.map((p) => p.id), ...(t.leader ? [t.leader.id] : [])];
+  });
+  return [...new Set(ids)].join(',');
 }
 
 // Đổi người đang xem rồi tải lại web để mọi trang lấy đúng dữ liệu.
 function viewAs(id, tab) {
   setViewAs(id);
+  setViewSel([id || 'me']);
   if (tab) { try { localStorage.setItem('adsTab', tab); } catch {} }
   window.location.reload();
 }
@@ -108,11 +136,15 @@ export default function App() {
   const [stamp, setStamp] = useState(0);
   const [team, setTeam] = useState({ teams: [], people: [] });
   const [pwOpen, setPwOpen] = useState(false);
-  const signOut = () => { setViewAs(''); try { localStorage.removeItem("adsTab"); } catch {} setTab(null); setMe(null); };
+  const [teamReady, setTeamReady] = useState(false);
+  const [sel, setSel] = useState(readSel);
+  const [draft, setDraft] = useState(null); // đang chọn dở trong danh sách, đóng lại mới áp dụng
+  const picking = useRef(false);
+  const signOut = () => { setViewAs(''); setViewSel(null); setSel(['me']); setTeamReady(false); try { localStorage.removeItem("adsTab"); } catch {} setTab(null); setMe(null); };
   useEffect(() => { load(); }, []);
   // Admin, leader: danh sách người để chọn xem dữ liệu; không còn được xem người đó thì quay về của mình
   const manager = me?.role === 'admin' || me?.role === 'leader';
-  useEffect(() => { if (manager) api('/teams').then(setTeam, () => {}); }, [manager, stamp]);
+  useEffect(() => { if (manager) api('/teams').then(setTeam, () => {}).finally(() => setTeamReady(true)); }, [manager, stamp]);
   useEffect(() => {
     if (!me || me.viewing || !getViewAs()) return;
     message.warning('Bạn không còn quyền xem dữ liệu của người này. Đang quay về dữ liệu của bạn.');
@@ -148,7 +180,16 @@ export default function App() {
   const myName = me.self?.name || me.self?.username || me.name || me.username;
   const options = manager ? viewOptions(team, me) : [];
   const showView = options.length > 1 && !['users', 'teams', 'guide'].includes(current);
-  const showLead = LEAD_PAGES.includes(current) && can('orders.settings', 'report.edit');
+  const owners = manager && teamReady ? ownersOf(sel, options, team.teams, me) : '';
+  const waiting = manager && !teamReady && current === 'report' && (getViewSel()?.length ?? 1) !== 1;
+  const showLead = LEAD_PAGES.includes(current) && can('orders.settings', 'report.edit') && !(owners && current === 'report');
+  // Chọn đúng 1 người khác thì xem như người đó (tải lại web); còn lại gộp ngay trên trang Báo cáo.
+  const applySel = (next) => {
+    setViewSel(next);
+    const one = next.length === 1 && isPerson(next[0]) ? next[0] : '';
+    if (one !== getViewAs()) { setViewAs(one); window.location.reload(); return; }
+    setSel(next);
+  };
   const changeLeadSource = async (leadSource) => {
     try { await api('/me/lead-source', { method: 'PUT', body: { leadSource } }); await load(); } catch (err) { message.error(err.message); }
   };
@@ -197,6 +238,7 @@ export default function App() {
         </div>
       )}
       <main>
+        {owners && current !== 'report' && <p className="notice">Xem gộp nhiều người chỉ áp dụng cho trang Báo cáo, trang này đang hiện dữ liệu của bạn.</p>}
         <div className={`page-head${current === 'setup' || current === 'guide' ? ' narrow' : ''}`}>
           <div className="page-title">
             <h1>{title}</h1>
@@ -206,7 +248,10 @@ export default function App() {
             <ConfigProvider theme={THEME}>
               <div className="page-picks">
                 {showView && (
-                  <Select className="page-pick" aria-label="Xem dữ liệu của" prefix={<span className="pick-label"><UserOutlined /> Dữ liệu của</span>} value={me.viewing?.id || ''} options={options} onChange={(id) => viewAs(id)} popupMatchSelectWidth={260} placement="bottomRight" showSearch={{ optionFilterProp: 'label' }} notFoundContent="Không tìm thấy ai" />
+                  <Select className="page-pick" aria-label="Xem dữ liệu của" prefix={<span className="pick-label"><UserOutlined /> Dữ liệu của</span>} mode="multiple" maxTagCount="responsive" allowClear placeholder={me.role === 'admin' ? 'Tất cả mọi người' : 'Tôi'} value={draft ?? sel} options={options}
+                    onChange={(v) => (picking.current ? setDraft(v) : applySel(v))}
+                    onOpenChange={(o) => { picking.current = o; if (!o && draft) { setDraft(null); applySel(draft); } }}
+                    popupMatchSelectWidth={260} placement="bottomRight" showSearch={{ optionFilterProp: 'label' }} notFoundContent="Không tìm thấy ai" />
                 )}
                 {showLead && (
                   <Select className="page-pick" aria-label="Số lead lấy từ" prefix={<span className="pick-label"><FunnelPlotOutlined /> Số lead từ</span>} value={me.leadSource || 'meta'} options={LEAD_SOURCES} onChange={changeLeadSource} popupMatchSelectWidth={260} placement="bottomRight" />
@@ -215,7 +260,7 @@ export default function App() {
             </ConfigProvider>
           )}
         </div>
-        <Page key={LEAD_PAGES.includes(current) ? me.leadSource : current} me={me} reload={load} goTo={open} can={can} viewAs={(id) => viewAs(id, 'report')} />
+        {!waiting && <Page key={LEAD_PAGES.includes(current) ? `${me.leadSource}|${current === 'report' ? owners : ''}` : current} owners={owners} me={me} reload={load} goTo={open} can={can} viewAs={(id) => viewAs(id, 'report')} />}
       </main>
     </>
   );

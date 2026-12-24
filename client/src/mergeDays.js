@@ -6,11 +6,12 @@
 export function mergeDays(days, merged) {
   const byAdset = new Map();
   for (const r of days) {
-    if (!byAdset.has(r.adsetId)) byAdset.set(r.adsetId, []);
-    byAdset.get(r.adsetId).push(r);
+    const k = `${r.owner || ''}|${r.adsetId}`; // xem gộp: tách theo người
+    if (!byAdset.has(k)) byAdset.set(k, []);
+    byAdset.get(k).push(r);
   }
   return merged.map((m) => {
-    const parts = byAdset.get(m.adsetId) || [];
+    const parts = byAdset.get(`${m.owner || ''}|${m.adsetId}`) || [];
     const sum = (rows, k) => rows.reduce((a, r) => a + r[k], 0);
     const spend = sum(parts, 'spend');
     const leads = sum(parts, 'leads');

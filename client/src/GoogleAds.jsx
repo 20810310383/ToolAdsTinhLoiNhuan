@@ -1,9 +1,9 @@
-import { ApiOutlined, CopyOutlined, DeleteOutlined, GoogleOutlined, KeyOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Segmented } from 'antd';
+import { ApiOutlined, CopyOutlined, DeleteOutlined, GoogleOutlined, KeyOutlined, PlusOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons';
+import { message, Segmented } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 
-const MINUTES = [10, 15, 20, 30, 60];
+const MINUTES = [5, 10, 15, 20, 30, 60];
 const OPS_PER_PULL = 6; // số lượt gọi cho một tài khoản mỗi lần kéo
 const num = (n) => Number(n || 0).toLocaleString('vi-VN');
 const dashed = (id) => String(id).replace(/^(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3');
@@ -26,6 +26,8 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
   const [method, setMethod] = useState(me.hasGoogle ? 'connect' : 'script');
   const [script, setScript] = useState(null); // null: đang tải, '': không được lấy
   const [showCode, setShowCode] = useState(false);
+  const [draft, setDraft] = useState(null); // nhịp đang chọn mà chưa lưu
+  const [toast, holder] = message.useMessage();
 
   const mine = accounts.items.filter((a) => a.platform === 'google');
   const added = new Set(accounts.items.map((a) => String(a.actId)));
@@ -146,10 +148,17 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
       await accounts.reload();
     });
   };
-  const changeMinutes = (e) => {
-    const minutes = Number(e.target.value);
-    run('minutes', async () => setUsage(await api('/google/settings', { method: 'PUT', body: { minutes } })));
-  };
+  const chosenMinutes = draft ?? usage?.minutes;
+  const unsaved = draft !== null && draft !== usage?.minutes;
+  const saveMinutes = () => run('minutes', async () => {
+    try {
+      setUsage(await api('/google/settings', { method: 'PUT', body: { minutes: draft } }));
+      setDraft(null);
+      toast.success(`Đã lưu: web tự đọc số Google Ads mỗi ${draft} phút`);
+    } catch (err) {
+      toast.error(`Chưa lưu được: ${err.message}`);
+    }
+  });
 
   const allAccounts = usage?.users.reduce((sum, u) => sum + u.accounts, 0) || 0;
   const perDay = (minutes) => allAccounts * OPS_PER_PULL * Math.ceil(1440 / minutes);
@@ -158,6 +167,7 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
 
   return (
     <section className="card gads" id="google-ads">
+      {holder}
       <header className="gads-head">
         <span className="gads-logo"><GoogleOutlined /></span>
         <div>
@@ -247,15 +257,18 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
           )}
           <div className="gads-interval">
             <label htmlFor="gads-minutes">Tự đọc số mỗi</label>
-            <select id="gads-minutes" value={usage.minutes} disabled={!usage.canEdit || !!busy} onChange={changeMinutes}>
+            <select id="gads-minutes" value={chosenMinutes} disabled={!usage.canEdit || !!busy} onChange={(e) => setDraft(Number(e.target.value))}>
               {MINUTES.map((m) => <option key={m} value={m}>{m} phút{m === 15 ? ' (khuyên dùng)' : ''}</option>)}
             </select>
+            {usage.canEdit && (
+              <button type="button" className="primary" disabled={!unsaved || !!busy} onClick={saveMinutes}><SaveOutlined /> {busy === 'minutes' ? 'Đang lưu…' : 'Lưu'}</button>
+            )}
             <span className="hint">
-              {allAccounts ? `Tối đa khoảng ${num(perDay(usage.minutes))} lượt/ngày với ${allAccounts} tài khoản.` : 'Chưa có tài khoản Google Ads nào.'}
+              {allAccounts ? `Tối đa khoảng ${num(perDay(chosenMinutes))} lượt/ngày với ${allAccounts} tài khoản.` : 'Chưa có tài khoản Google Ads nào.'}
               {!usage.canEdit && ' Chỉ admin đổi được.'}
             </span>
           </div>
-          {perDay(usage.minutes) > usage.limit && <p className="notice error">Nhịp này có thể dùng hết hạn mức trước khi hết ngày. Hãy chọn nhịp thưa hơn.</p>}
+          {perDay(chosenMinutes) > usage.limit && <p className="notice error">Nhịp này có thể dùng hết hạn mức trước khi hết ngày. Hãy chọn nhịp thưa hơn.</p>}
         </div>
       )}
 

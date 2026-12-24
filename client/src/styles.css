@@ -918,8 +918,10 @@ tbody tr:has(.off-tag) td.grp-adset { color: #7a8396; }
 .page-title { flex: 1 1 320px; min-width: 0; }
 .page-picks { display: flex; flex-wrap: wrap; gap: 10px; align-self: center; }
 .page-picks .page-pick { width: 270px; height: 40px; border-radius: 10px; font-weight: 700; }
+.page-picks .page-pick.ant-select-multiple { width: 340px; height: auto; min-height: 40px; }
+.own-tag { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: rgba(99, 102, 241, .12); color: #4f46e5; font-size: 11px; font-weight: 700; line-height: 18px; white-space: nowrap; vertical-align: middle; }
 .pick-label { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13.5px; font-weight: 600; white-space: nowrap; margin-right: 3px; } .pick-label .anticon { color: var(--brand); font-size: 15px; }
-@media (max-width: 640px) { .page-picks { flex: 1 1 100%; } .page-picks .page-pick { width: 100%; } }
+@media (max-width: 640px) { .page-picks { flex: 1 1 100%; } .page-picks .page-pick, .page-picks .page-pick.ant-select-multiple { width: 100%; } }
 
 /* Bảng báo cáo: cố định hàng tiêu đề khi cuộn dọc */
 @media (min-width: 761px) {

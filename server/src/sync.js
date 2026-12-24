@@ -271,6 +271,8 @@ export async function syncAll({ since, until, ownerId, auto = false } = {}) {
   const owners = await User.find({ _id: { $in: accounts.map((a) => a.owner).filter(Boolean) } }, 'metaToken googleToken role');
   const byId = new Map(owners.map((u) => [String(u._id), u]));
   const results = [];
+  // Tính nhịp từ lúc vòng bắt đầu: tài khoản đứng sau phải chờ tài khoản trước, ghi giờ lúc đến lượt thì nhịp 5 phút bị lỡ một vòng.
+  const startedAt = Date.now();
   // Google có hạn mức lượt gọi mỗi ngày nên tự kéo số hôm nay theo nhịp riêng (mục Cài đặt), Meta giữ nhịp cũ.
   const minutes = auto && until >= today() && accounts.some(isGoogle) ? await googleMinutes() : 0;
   for (const account of accounts) {
@@ -293,7 +295,7 @@ export async function syncAll({ since, until, ownerId, auto = false } = {}) {
     let from = since;
     if (minutes && isGoogle(account)) {
       if (!due(googleTried.get(id) ?? account.lastSyncAt?.getTime(), minutes)) continue;
-      googleTried.set(id, Date.now());
+      googleTried.set(id, startedAt);
       // Đã đến lượt thì lấy đủ mấy ngày gần nhất, để đợt kéo 3 ngày không bị đợt "chỉ hôm nay" chen mất.
       from = addDays(until, 1 - config.syncDays) < since ? addDays(until, 1 - config.syncDays) : since;
     }

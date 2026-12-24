@@ -3,7 +3,7 @@ import { today } from './dates.js';
 import { AdAccount, AppSetting, GoogleUsage, User } from './models.js';
 
 export const DAILY_LIMIT = Number(process.env.GOOGLE_ADS_DAILY_LIMIT) || 15000;
-export const MINUTE_CHOICES = [10, 15, 20, 30, 60];
+export const MINUTE_CHOICES = [5, 10, 15, 20, 30, 60];
 export const DEFAULT_MINUTES = 15;
 
 /** Đã đủ `minutes` phút kể từ lần đọc trước chưa (chừa 30 giây vì nhịp hẹn giờ không đều tuyệt đối). */

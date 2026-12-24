@@ -125,7 +125,12 @@ function NoGroup({ list }) {
   );
 }
 
-export default function Report({ me, reload, goTo, can }) {
+export default function Report({ me, reload, goTo, can: canAll, owners }) {
+  // Xem gộp nhiều người (owners = 'all' hoặc 'id,id'): chỉ xem, không sửa / đồng bộ.
+  const can = owners ? (...keys) => {
+    const k = keys.filter((x) => !/^(report\.edit|report\.sync|setup\.|daily\.)/.test(x));
+    return k.length > 0 && canAll(...k);
+  } : canAll;
   const edit = can('report.edit');
   const [filter, setFilter] = useState({ from: day(), to: day(), group: 'adset', platform: '', accountId: '', product: '', campaign: '', adset: '' });
   const [showSettings, setShowSettings] = useState(false);
@@ -140,11 +145,16 @@ export default function Report({ me, reload, goTo, can }) {
   const savePcts = (next) => { setPcts(next); writeLocal('profitPcts3', next); saveOverride('profitPcts3', next); };
   const saveSadj = (next) => { setSadj(next); writeLocal('spendAdj3', next); saveOverride('spendAdj3', next); };
   useEffect(() => {
+    if (owners) return;
     loadOverride('profitPcts3').then((v) => { if (v && Object.keys(v).length) { setPcts(v); writeLocal('profitPcts3', v); } });
     loadOverride('spendAdj3').then((v) => { if (v && Object.keys(v).length) { setSadj(v); writeLocal('spendAdj3', v); } });
-  }, []);
+  }, [owners]);
   const ek = (r) => `${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
-  const kOf = (r) => { const v = Number(pcts[ek(r)]); return v > 0 ? v / 100 : 1; };
+  // Xem gộp thì mỗi dòng ăn theo % đã đặt của chính người phụ trách dòng đó.
+  const pctOf = (r) => (owners ? raw?.overrides?.[r.owner]?.profitPcts3 : pcts)?.[ek(r)];
+  const adjOf = (r) => Number((owners ? raw?.overrides?.[r.owner]?.spendAdj3 : sadj)?.[ek(r)]) || 0;
+  const who = (r) => r.ownerName && <small className="own-tag">{r.ownerName}</small>;
+  const kOf = (r) => { const v = Number(pctOf(r)); return v > 0 ? v / 100 : 1; };
   // Dòng "Khách tự nhiên": lead không thuộc nhóm quảng cáo nào, ẩn/hiện được (nhớ trên máy).
   const [showOrganic, setShowOrganic] = useState(loadShowOrganic);
   const toggleOrganic = () => {
@@ -154,13 +164,13 @@ export default function Report({ me, reload, goTo, can }) {
   const data = useMemo(() => {
     if (!raw) return raw;
     const organic = (showOrganic && raw.organic) || [];
-    const source = organic.length ? [...organic, ...raw.rows] : raw.rows; // khách tự nhiên đứng đầu
-    const merged = raw.merged && organic.length ? [...(raw.organicMerged || []), ...raw.merged] : raw.merged;
+    const source = organic.length ? [...raw.rows, ...organic] : raw.rows; // khách tự nhiên đứng cuối
+    const merged = raw.merged && organic.length ? [...raw.merged, ...(raw.organicMerged || [])] : raw.merged;
     // Nhân % cho cả lãi lẫn lỗ.
     const sc = (o, k) => { const g = k; return { ...o, profitPct: k * 100, profit: o.profit === null ? null : o.profit * g, profitPerLead: o.profitPerLead == null ? o.profitPerLead : o.profitPerLead * g }; };
     // Bước 1: cộng thêm % chi tiêu của riêng dòng; lợi nhuận trừ phần chi tiêu tăng thêm.
     const withSpend = source.map((r) => {
-      const p = Number(sadj[ek(r)]);
+      const p = adjOf(r);
       if (!p) return r;
       const spend = r.spend * (1 + p / 100), d = spend - r.spend;
       const kl = r.profit !== null && r.profitPerLead ? r.profit / r.profitPerLead : null;
@@ -355,7 +365,10 @@ export default function Report({ me, reload, goTo, can }) {
 
   const load = useCallback(async (quiet) => {
     try {
-      const [report, list] = await Promise.all([api(`/report?${new URLSearchParams(filter)}`), api('/accounts')]);
+      const [report, list] = await Promise.all([
+        api(`/report?${new URLSearchParams(owners ? { ...filter, owners } : filter)}`),
+        api(owners ? `/accounts?${new URLSearchParams({ owners })}` : '/accounts'),
+      ]);
       setData(report);
       setAccounts(list);
       if (!quiet) setMessage('');
@@ -363,7 +376,7 @@ export default function Report({ me, reload, goTo, can }) {
       setData(null);
       setMessage(err.message);
     }
-  }, [filter]);
+  }, [filter, owners]);
 
   // Bấm ra ngoài thì đóng các ô chọn nhiều (details.multi).
   useEffect(() => {
@@ -439,7 +452,7 @@ export default function Report({ me, reload, goTo, can }) {
     const val = (r) => (sort.key === 'budgetHistory' ? r.budgetHistory?.items?.[0]?.at : r[sort.key]);
     const k = sort.dir === 'asc' ? 1 : -1;
     return [...rows].sort((a, b) => {
-      if (!a.organic !== !b.organic) return a.organic ? -1 : 1; // khách tự nhiên luôn ở đầu
+      if (!a.organic !== !b.organic) return a.organic ? 1 : -1; // khách tự nhiên luôn ở cuối
       const x = val(a), y = val(b);
       if (x === null || x === undefined || x === '') return (y === null || y === undefined || y === '') ? 0 : 1; // ô trống luôn xuống cuối
       if (y === null || y === undefined || y === '') return -1;
@@ -453,9 +466,9 @@ export default function Report({ me, reload, goTo, can }) {
   const parseAdj = (v) => { if (String(v).trim() === '') return 0; const n = Number(String(v).replace(',', '.').replace(/[%\s]/g, '')); return Number.isFinite(n) && n > -100 ? n : null; };
   const spendPct = (r) => [...new Set(String(r.account || '').split(', ').map((n) => { const a = accounts.find((x) => x.name === n); return a ? (a.currency && a.currency !== 'VND' ? 'tỷ giá ' + (a.spendFactor ?? 1) : adjText(a.spendFactor ?? 1)) : null; }).filter((v) => v !== null))].join(' / ');
   const platOf = (name) => { const a = accounts.find((x) => x.name === name); return PLATFORMS[a?.platform || 'facebook'] || a?.platform; };
-  const keyOf = (r) => `${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
+  const keyOf = (r) => `${r.owner || ''}|${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
   // Khóa không kèm ngày ("*..."): dấu tích giữ lại khi chuyển ngày, khớp cùng nhóm/chiến dịch ở mọi ngày đang xem.
-  const baseOf = (r) => { const id = filter.group === 'day' ? '' : r.adsetId || r.campaignId || r.product || r.campaign; return id ? `*${id}` : ''; };
+  const baseOf = (r) => { const id = filter.group === 'day' ? '' : r.adsetId || r.campaignId || r.product || r.campaign; return id ? `*${r.owner || ''}|${id}` : ''; };
   const isPicked = (r) => picked.has(keyOf(r)) || picked.has(baseOf(r));
   const pick = (n, r, yes) => {
     if (yes) { n.add(keyOf(r)); return; }
@@ -495,7 +508,7 @@ export default function Report({ me, reload, goTo, can }) {
     if (!nested) return sorted.map((r) => [r]);
     const m = new Map();
     for (const r of sorted) {
-      const k = `${show.date ? r.date : ''}|${r.campaignId || r.campaign}|${r.account}`;
+      const k = `${r.owner || ''}|${show.date ? r.date : ''}|${r.campaignId || r.campaign}|${r.account}`;
       if (!m.has(k)) m.set(k, []);
       m.get(k).push(r);
     }
@@ -546,7 +559,7 @@ export default function Report({ me, reload, goTo, can }) {
   const togglePage = () => setPicked((p) => { const n = new Set(p); sorted.forEach((r) => pick(n, r, !pageAll)); return n; });
   const sel = chosen.reduce((s, r) => ({ spend: s.spend + (r.spend || 0), leads: s.leads + (r.leads || 0), profit: s.profit + (r.profit || 0), known: s.known + (r.profit === null ? 0 : 1) }), { spend: 0, leads: 0, profit: 0, known: 0 });
   const cols = [
-    show.date && ['Ngày', (r) => viDate(r.date)], show.campaign && ['Chiến dịch', (r) => r.campaign], show.campaign && ['Tk ads', (r) => r.account], show.adset && ['Nhóm quảng cáo', (r) => r.adset], show.adset && ['Ngân sách nhóm', (r) => r.adsetBudget || ''], show.adset && ['ID nhóm', (r) => r.adsetId || ''], show.campaign && ['ID chiến dịch', (r) => r.campaignId || ''], ['Đề xuất', (r) => (r.verdict ? VERDICTS[r.verdict].label + (r.reasons?.length ? ': ' + r.reasons.join('; ') : '') : '')],
+    owners && ['Người phụ trách', (r) => r.ownerName || ''], show.date && ['Ngày', (r) => viDate(r.date)], show.campaign && ['Chiến dịch', (r) => r.campaign], show.campaign && ['Tk ads', (r) => r.account], show.adset && ['Nhóm quảng cáo', (r) => r.adset], show.adset && ['Ngân sách nhóm', (r) => r.adsetBudget || ''], show.adset && ['ID nhóm', (r) => r.adsetId || ''], show.campaign && ['ID chiến dịch', (r) => r.campaignId || ''], ['Đề xuất', (r) => (r.verdict ? VERDICTS[r.verdict].label + (r.reasons?.length ? ': ' + r.reasons.join('; ') : '') : '')],
     show.product && ['Mã SP', (r) => r.product || ''], ['Chi tiêu', (r) => r.spend], ['Số lead', (r) => r.leads], ['Giá số', (r) => r.costPerLead],
     ['Hòa vốn', (r) => r.breakeven], ['Lãi/lead', (r) => r.profitPerLead], ['Tổng lợi nhuận', (r) => r.profit], ['Lượt hiển thị', (r) => r.impressions ?? ''], [clickLabel, (r) => r.clicks ?? ''], ['CPM', (r) => r.cpm ?? ''], ['CPC', (r) => r.cpc ?? ''], ['CTR (%)', (r) => (r.ctr == null ? '' : r.ctr.toFixed(2))], ['Tần suất', (r) => (r.frequency ? r.frequency.toFixed(2) : '')],
   ].filter(Boolean);
@@ -567,7 +580,7 @@ export default function Report({ me, reload, goTo, can }) {
   // Chi tiêu: cộng thêm % cho đúng những dòng được chọn (không đụng tới các dòng khác).
   // Dòng gộp nhiều ngày: % vẫn lưu cho từng ngày bên trong.
   const dayRowsOf = (r) => r.parts || [r];
-  const spendAdjText = (r) => { const s = new Set(dayRowsOf(r).map((x) => Number(sadj[ek(x)]) || 0)); return s.size > 1 ? 'nhiều mức' : adjText(1 + [...s][0] / 100); };
+  const spendAdjText = (r) => { const s = new Set(dayRowsOf(r).map(adjOf)); return s.size > 1 ? 'nhiều mức' : adjText(1 + [...s][0] / 100); };
   function editSpend(picks) {
     const rows = picks.flatMap(dayRowsOf);
     const keys = [...new Set(rows.map(ek))];
@@ -638,12 +651,12 @@ export default function Report({ me, reload, goTo, can }) {
         {child
           ? (dateCol || show.campaign) && <td className="grp-rail" colSpan={dateCol + show.campaign} />
           : <>
-            {dateCol && <td data-label="Ngày">{viDate(r.date)}</td>}
-            {show.campaign && <td className="name">{campCell}</td>}
+            {dateCol && <td data-label="Ngày">{viDate(r.date)}{!show.campaign && !show.product && who(r)}</td>}
+            {show.campaign && <td className="name">{campCell}{campCell && who(r)}</td>}
           </>}
-        {show.adset && <td className={`name ${child ? 'grp-adset' : ''}`} data-label="Nhóm QC">{r.adset ? <Clamp text={r.adset} /> : <em>chưa rõ</em>}{r.adsetStatus && (r.adsetStatus === 'ACTIVE' ? <span className="on-tag" title="Trạng thái: ACTIVE">Bật</span> : <span className="off-tag" title={`Trạng thái: ${r.adsetStatus}`}>Tắt</span>)}{multiProd && r.product && <span className="grp-sp sm">{r.product}</span>}{overBudget(r) && !(show.campaign && r.budgetLevel === 'campaign') ? budgetWarn(r) : r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</small>}{r.adsetId && !r.organic && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
+        {show.adset && <td className={`name ${child ? 'grp-adset' : ''}`} data-label="Nhóm QC">{r.adset ? <Clamp text={r.adset} /> : <em>chưa rõ</em>}{!show.campaign && who(r)}{r.adsetStatus && (r.adsetStatus === 'ACTIVE' ? <span className="on-tag" title="Trạng thái: ACTIVE">Bật</span> : <span className="off-tag" title={`Trạng thái: ${r.adsetStatus}`}>Tắt</span>)}{multiProd && r.product && <span className="grp-sp sm">{r.product}</span>}{overBudget(r) && !(show.campaign && r.budgetLevel === 'campaign') ? budgetWarn(r) : r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</small>}{r.adsetId && !r.organic && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
         {cells({
-          product: <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}</td>,
+          product: <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}{!show.campaign && who(r)}</td>,
           verdict: advCell(r),
           spend: <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && edit && <button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend([r])}><EditOutlined /></button>}{r.account && <small className="pc" title="% cộng thêm vào chi tiêu">{spendAdjText(r)}</small>}</td>,
           budgetHistory: <td data-label="Lịch sử ngân sách" className="bh">{r.budgetHistory?.level === 'campaign' && (kind === 'child' || kind === 'child last') ? <span className="bh-none">theo chiến dịch</span> : <BudgetHistory items={r.budgetHistory?.items} />}</td>,
@@ -769,7 +782,7 @@ export default function Report({ me, reload, goTo, can }) {
             <div className="multi-list">
               <label><input type="checkbox" checked={pickedAcc.length === 0} onChange={() => set({ accountId: '' })} /> Tất cả</label>
               {tabAccounts.map((a) => (
-                <label key={a._id}><input type="checkbox" checked={pickedAcc.includes(a._id)} onChange={() => set({ accountId: (pickedAcc.includes(a._id) ? pickedAcc.filter((x) => x !== a._id) : [...pickedAcc, a._id]).join(',') })} /> {a.name}</label>
+                <label key={a._id}><input type="checkbox" checked={pickedAcc.includes(a._id)} onChange={() => set({ accountId: (pickedAcc.includes(a._id) ? pickedAcc.filter((x) => x !== a._id) : [...pickedAcc, a._id]).join(',') })} /> {a.name}{a.ownerName ? ` · ${a.ownerName}` : ''}</label>
               ))}
             </div>
           </details>
@@ -836,7 +849,9 @@ export default function Report({ me, reload, goTo, can }) {
       {edit && showSettings && data?.settings && <Settings initial={data.settings} onSaved={() => load(true)} onClose={() => setShowSettings(false)} />}
 
       {message && <p className="notice">{message}</p>}
-      {errors.map((a) => <p className="notice error" key={a._id}>{a.name}: {a.lastError}</p>)}
+      {owners && data && <p className="notice">Đang xem gộp dữ liệu của {data.people?.length || 0} người (chỉ xem). Muốn sửa % hoặc đồng bộ, hãy chọn một người.</p>}
+      {owners && data?.shared?.length > 0 && <p className="notice error">Tài khoản quảng cáo được nhiều người cùng kết nối, chi tiêu có thể bị cộng trùng: {data.shared.join(', ')}</p>}
+      {errors.map((a) => <p className="notice error" key={a._id}>{a.name}{a.ownerName ? ` (${a.ownerName})` : ''}: {a.lastError}</p>)}
 
       {t && (
         <>
@@ -913,7 +928,7 @@ export default function Report({ me, reload, goTo, can }) {
                     <><Clamp text={r0.campaign} />{show.product && !prodAvail && (prods.length ? prods.map((p) => <span key={p} className="grp-sp">{p}</span>) : <span className="grp-sp none">chưa rõ mã SP</span>)}{r0.account && <small className="ids">{platOf(r0.account)} · TK: {r0.account}</small>}{r0.campaignId && !r0.organic && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r0.campaignId, 'ID chiến dịch')}>ID: {r0.campaignId}</small>}{campBudget(rs)}</>
                   );
                   if (solo) return renderRow(r0, 'solo', campCell, false, lostIn(rs));
-                  const gk = `${show.date ? r0.date : ''}|${r0.campaignId || r0.campaign}|${r0.account}`;
+                  const gk = `${r0.owner || ''}|${show.date ? r0.date : ''}|${r0.campaignId || r0.campaign}|${r0.account}`;
                   const open = !folded.has(gk);
                   const extra = lostIn(rs);
                   const a = withLost(agg(rs), extra);
@@ -925,7 +940,7 @@ export default function Report({ me, reload, goTo, can }) {
                     <tr key={'g' + gk} className={`grp-head ${open ? 'open' : ''} ${allOn ? 'picked' : ''} ${r0.organic ? 'organic' : ''}`}>
                       <td className="pick" data-label="Chọn"><input type="checkbox" aria-label="Chọn cả chiến dịch" checked={allOn} ref={(el) => { if (el) el.indeterminate = someOn && !allOn; }} onChange={() => toggleMany(rs)} /></td>
                       {dateCol && <td data-label="Ngày"><span className="grp-date">{viDate(r0.date)}</span></td>}
-                      {show.campaign && <td className="name grp-camp">{foldBtn}<div className="grp-camp-body">{campCell}</div></td>}
+                      {show.campaign && <td className="name grp-camp">{foldBtn}<div className="grp-camp-body">{campCell}{who(r0)}</div></td>}
                       <td className="name grp-sum">
                         {!show.campaign && foldBtn}
                         <span className="grp-badge">{rs.length} {r0.organic ? 'sản phẩm' : 'nhóm quảng cáo'}</span>
@@ -955,7 +970,7 @@ export default function Report({ me, reload, goTo, can }) {
               const last = di === days.length - 1;
               const dayRows = dateBar ? sorted.filter((r) => r.date === day.date) : [];
               const d = dateBar && agg(dayRows);
-              const camps = dateBar && new Set(dayRows.filter((r) => !r.organic).map((r) => `${r.campaignId || r.campaign}|${r.account}`)).size;
+              const camps = dateBar && new Set(dayRows.filter((r) => !r.organic).map((r) => `${r.owner || ''}|${r.campaignId || r.campaign}|${r.account}`)).size;
               return (
                 <div key={'day' + day.date} className={`day-sec ${dateBar ? 'has-bar' : ''}`}>
                   {dateBar && day.blocks.length > 0 && (
