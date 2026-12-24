@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DownOutlined, EditOutlined, EyeOutlined, FunnelPlotOutlined, LockOutlined, RollbackOutlined, UserOutlined } from '@ant-design/icons';
 import { Button, ConfigProvider, Result, Select, Tag, message } from 'antd';
+import ViewPicker from './ViewPicker.jsx';
 import { api, getViewAs, getViewSel, setViewAs, setViewSel } from './api.js';
 import Accounts from './Accounts.jsx';
 import Care from './Care.jsx';
@@ -75,12 +76,13 @@ const LEAD_SOURCES = [{ value: 'meta', label: 'Lead Meta trả về' }, { value:
 // Danh sách chọn "Xem dữ liệu của", gom theo team; admin có thêm những người chưa vào team.
 function viewOptions({ teams, people }, me) {
   const option = (p) => ({ value: p.id, label: p.name });
+  const size = (t) => new Set([...t.members, ...(t.leader ? [t.leader] : [])].map((p) => p.id)).size;
   const others = (list) => list.filter((p) => p.id !== me.self.id);
   const groups = teams.map((t) => ({ label: t.name, options: others(t.members).map(option) }));
   if (me.role === 'admin') groups.push({ label: teams.length ? 'Ngoài team' : 'Người dùng', options: others(people.filter((p) => !p.team)).map(option) });
-  const whole = teams.filter((t) => t.members.length).map((t) => ({ value: `team:${t.id}`, label: `Cả team ${t.name}` }));
+  const whole = teams.filter((t) => t.members.length).map((t) => ({ value: `team:${t.id}`, label: t.name, kind: 'team', sub: `Cả team · ${size(t)} người` }));
   if (whole.length) groups.unshift({ label: 'Theo team', options: whole });
-  return [{ value: 'me', label: 'Tôi' }, ...groups.filter((g) => g.options.length)];
+  return [{ value: 'me', label: 'Tôi', kind: 'me', sub: me.self.name }, ...groups.filter((g) => g.options.length)];
 }
 
 const isPerson = (v) => v !== 'me' && !v.startsWith('team:');
@@ -248,10 +250,9 @@ export default function App() {
             <ConfigProvider theme={THEME}>
               <div className="page-picks">
                 {showView && (
-                  <Select className="page-pick" aria-label="Xem dữ liệu của" prefix={<span className="pick-label"><UserOutlined /> Dữ liệu của</span>} mode="multiple" maxTagCount="responsive" allowClear placeholder={me.role === 'admin' ? 'Tất cả mọi người' : 'Tôi'} value={draft ?? sel} options={options}
+                  <ViewPicker placeholder={me.role === 'admin' ? 'Tất cả mọi người' : 'Tôi'} value={draft ?? sel} options={options}
                     onChange={(v) => (picking.current ? setDraft(v) : applySel(v))}
-                    onOpenChange={(o) => { picking.current = o; if (!o && draft) { setDraft(null); applySel(draft); } }}
-                    popupMatchSelectWidth={260} placement="bottomRight" showSearch={{ optionFilterProp: 'label' }} notFoundContent="Không tìm thấy ai" />
+                    onOpenChange={(o) => { picking.current = o; if (!o && draft) { setDraft(null); applySel(draft); } }} />
                 )}
                 {showLead && (
                   <Select className="page-pick" aria-label="Số lead lấy từ" prefix={<span className="pick-label"><FunnelPlotOutlined /> Số lead từ</span>} value={me.leadSource || 'meta'} options={LEAD_SOURCES} onChange={changeLeadSource} popupMatchSelectWidth={260} placement="bottomRight" />
