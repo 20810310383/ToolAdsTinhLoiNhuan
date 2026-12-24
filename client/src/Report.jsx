@@ -31,6 +31,7 @@ const widthCss = (cols, widths, active) => {
   const mark = i < 0 ? '' : `${cell(i)}{box-shadow:inset -2px 0 0 var(--brand)!important}.rp-table thead tr > :nth-last-child(${cols.length - i}){background:var(--brand-soft)!important;color:var(--brand)}`;
   return `@media (min-width:761px){${rules}${mark}}`;
 };
+const PAGE_SIZES = [50, 100, 150];
 const HIDDEN_KEY = 'reportHiddenCols';
 const ORGANIC_KEY = 'reportShowOrganic';
 const loadShowOrganic = () => {
@@ -39,7 +40,7 @@ const loadShowOrganic = () => {
 const loadHidden = () => {
   try {
     const v = JSON.parse(localStorage.getItem(HIDDEN_KEY));
-    return Array.isArray(v) ? v.filter((k) => COLS.some(([c]) => c === k)) : [];
+    return Array.isArray(v) ? v.filter((k) => k === 'stt' || COLS.some(([c]) => c === k)) : [];
   } catch { return []; }
 };
 // Thứ tự cột do người dùng kéo. Cột chưa có trong bản đã lưu (thêm sau này) được chèn ngay sau cột đứng trước nó theo mặc định.
@@ -199,7 +200,9 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState('');
   const [page, setPage] = useState(1);
-  const [size, setSize] = useState(20);
+  // Số dòng/trang được nhớ trên máy.
+  const [size, setSize] = useState(() => { try { const n = Number(localStorage.getItem('reportPageSize')); return PAGE_SIZES.includes(n) ? n : PAGE_SIZES[0]; } catch { return PAGE_SIZES[0]; } });
+  const changeSize = (n) => { setSize(n); setPage(1); try { localStorage.setItem('reportPageSize', String(n)); } catch {} };
   const [sort, setSort] = useState({ key: '', dir: 'desc' });
   // Bấm lần 1: giảm dần (số) / A→Z (chữ); lần 2: đảo chiều; lần 3: về thứ tự mặc định.
   const sortBy = (key, text) => {
@@ -485,7 +488,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
   const dateBar = nested && show.date;
   const dateCol = show.date && !dateBar;
   // Cột cố định bên trái: ô chọn, ngày, chiến dịch, nhóm QC. Các cột còn lại (vis) hiện theo thứ tự người dùng kéo.
-  const fixedCols = 1 + dateCol + show.campaign + show.adset;
+  const fixedCols = 1 + on('stt') + dateCol + show.campaign + show.adset;
   const colOptions = order.filter((k) => k !== 'product' || prodAvail).map((k) => COLS.find(([c]) => c === k));
   const vis = colOptions.map(([k]) => k).filter(on);
   const nCols = fixedCols + vis.length;
@@ -643,11 +646,12 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
     frequency: <td data-label="Tần suất" className="num">{decTxt(r.frequency)}</td>,
   });
   // Một dòng số liệu: 'solo' = dòng thường, 'child' = nhóm QC nằm dưới dòng chiến dịch.
-  const renderRow = (r, kind, campCell, multiProd, extra = 0) => {
+  const renderRow = (r, kind, campCell, multiProd, extra = 0, no) => {
     const child = kind.startsWith('child');
     return (
       <tr key={keyOf(r)} className={`${child ? 'grp-child ' + kind : ''} ${isPicked(r) ? 'picked' : ''} ${r.organic ? 'organic' : ''}`}>
         <td className="pick" data-label="Chọn"><input type="checkbox" aria-label="Chọn dòng" checked={isPicked(r)} onChange={() => toggle(r)} /></td>
+        {on('stt') && <td className="stt" data-label="STT">{no}</td>}
         {child
           ? (dateCol || show.campaign) && <td className="grp-rail" colSpan={dateCol + show.campaign} />
           : <>
@@ -693,6 +697,10 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
     <Popover trigger="click" placement="bottomRight" title="Cột hiển thị" content={(
       <div className="col-pick" data-cols>
         <small>Kéo <HolderOutlined /> để đổi vị trí cột</small>
+        <div className="col-row">
+          <span className="col-grip" aria-hidden="true" style={{ visibility: 'hidden' }}><HolderOutlined /></span>
+          <Checkbox checked={on('stt')} onChange={(e) => saveHidden(e.target.checked ? hidden.filter((x) => x !== 'stt') : [...hidden, 'stt'])}>STT</Checkbox>
+        </div>
         {colOptions.map(([k, label], i) => (
           <div key={k} data-col={k} className="col-row">
             <button type="button" className="col-grip" aria-label={`Đổi vị trí cột ${label}: kéo hoặc bấm phím mũi tên lên, xuống`} onPointerDown={(e) => startDrag(e, k, 'y')} onKeyDown={(e) => {
@@ -876,6 +884,9 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
           {(() => {
             // Chia các khối của trang hiện tại theo ngày: mỗi ngày một thanh tiêu đề (nằm ngoài bảng) + một bảng.
             const days = [];
+            // STT đánh theo chiến dịch, nối tiếp qua các trang; dòng khách tự nhiên không phải chiến dịch nên bỏ trống.
+            const sttOf = new Map();
+            for (const rs of blocks) if (!rs[0].organic) sttOf.set(rs, sttOf.size + 1);
             for (const rs of pageBlocks) {
               const d = dateBar ? rs[0].date : '';
               if (!days.length || days[days.length - 1].date !== d) days.push({ date: d, blocks: [] });
@@ -886,6 +897,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
               <thead>
                 <tr data-cols>
                   <th className="pick"><input type="checkbox" aria-label="Chọn tất cả các trang" checked={pageAll} ref={(el) => { if (el) el.indeterminate = pageSome && !pageAll; }} onChange={togglePage} /></th>
+                  {on('stt') && <th className="stt">STT</th>}
                   {dateCol && th('date', true, 'Ngày')}
                   {show.campaign && th('campaign', true, 'Chiến dịch')}
                   {show.adset && th('adset', true, 'Nhóm quảng cáo')}
@@ -927,7 +939,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
                   const campCell = (
                     <><Clamp text={r0.campaign} />{show.product && !prodAvail && (prods.length ? prods.map((p) => <span key={p} className="grp-sp">{p}</span>) : <span className="grp-sp none">chưa rõ mã SP</span>)}{r0.account && <small className="ids">{platOf(r0.account)} · TK: {r0.account}</small>}{r0.campaignId && !r0.organic && <small className="ids" title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(r0.campaignId, 'ID chiến dịch')}>ID: {r0.campaignId}</small>}{campBudget(rs)}</>
                   );
-                  if (solo) return renderRow(r0, 'solo', campCell, false, lostIn(rs));
+                  if (solo) return renderRow(r0, 'solo', campCell, false, lostIn(rs), sttOf.get(rs));
                   const gk = `${r0.owner || ''}|${show.date ? r0.date : ''}|${r0.campaignId || r0.campaign}|${r0.account}`;
                   const open = !folded.has(gk);
                   const extra = lostIn(rs);
@@ -939,6 +951,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
                   return [
                     <tr key={'g' + gk} className={`grp-head ${open ? 'open' : ''} ${allOn ? 'picked' : ''} ${r0.organic ? 'organic' : ''}`}>
                       <td className="pick" data-label="Chọn"><input type="checkbox" aria-label="Chọn cả chiến dịch" checked={allOn} ref={(el) => { if (el) el.indeterminate = someOn && !allOn; }} onChange={() => toggleMany(rs)} /></td>
+                      {on('stt') && <td className="stt" data-label="STT">{sttOf.get(rs)}</td>}
                       {dateCol && <td data-label="Ngày"><span className="grp-date">{viDate(r0.date)}</span></td>}
                       {show.campaign && <td className="name grp-camp">{foldBtn}<div className="grp-camp-body">{campCell}{who(r0)}</div></td>}
                       <td className="name grp-sum">
@@ -1022,14 +1035,14 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
               );
             });
           })()}
-          {blocks.length > 10 && (
+          {blocks.length > 0 && (
             <div className="pager">
               <span>{(curPage - 1) * size + 1}–{Math.min(curPage * size, blocks.length)} / {blocks.length} {nested ? 'chiến dịch' : 'dòng'}</span>
               <button disabled={curPage <= 1} onClick={() => setPage(curPage - 1)}>‹ Trước</button>
               <b>Trang {curPage}/{pages}</b>
               <button disabled={curPage >= pages} onClick={() => setPage(curPage + 1)}>Sau ›</button>
-              <select value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }}>
-                {[20, 50, 100].map((n) => <option key={n} value={n}>{n} {nested ? 'chiến dịch' : 'dòng'}/trang</option>)}
+              <select aria-label="Số dòng mỗi trang" value={size} onChange={(e) => changeSize(Number(e.target.value))}>
+                {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} {nested ? 'chiến dịch' : 'dòng'}/trang</option>)}
               </select>
             </div>
           )}
