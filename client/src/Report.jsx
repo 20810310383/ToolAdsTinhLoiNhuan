@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { AppstoreOutlined, FacebookFilled, GoogleOutlined, CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, DownOutlined, EditOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined, WarningFilled } from '@ant-design/icons';
+import { AppstoreOutlined, FacebookFilled, GoogleOutlined, CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, ClockCircleOutlined, DownOutlined, EditOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined, WarningFilled } from '@ant-design/icons';
 import { Button, Checkbox, Drawer, Popover, Tooltip } from 'antd';
 import { api, copyText, day, getViewAs, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
 import { mergeDays } from './mergeDays.js';
@@ -9,7 +9,7 @@ import { FLAGS, Settings, VERDICTS } from './Advisor.jsx';
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['3 ngày', -2, 0], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
 
 // Thẻ đề xuất phía trên bảng: bấm để lọc, bấm lại để bỏ lọc. "Có cảnh báo" độc lập với đề xuất nên có thể trùng dòng với thẻ khác.
-const VCARDS = [['kill', 'Nên tắt', <StopOutlined key="i" />], ['scale', 'Nên nuôi', <RiseOutlined key="i" />], ['keep', 'Giữ', <CheckCircleOutlined key="i" />], ['warn', 'Có cảnh báo', <WarningOutlined key="i" />]];
+const VCARDS = [['kill', 'Nên tắt', <StopOutlined key="i" />], ['scale', 'Nên nuôi', <RiseOutlined key="i" />], ['keep', 'Giữ', <CheckCircleOutlined key="i" />], ['warn', 'Có cảnh báo', <WarningOutlined key="i" />], ['watch', 'Chưa đủ dữ liệu', <ClockCircleOutlined key="i" />]];
 // Các cột có thể ẩn/hiện bằng nút "Cột hiển thị" (chiến dịch, nhóm quảng cáo, ngày luôn hiện). Lưu trên trình duyệt.
 const COLS = [['product', 'Mã SP'], ['verdict', 'Đề xuất'], ['spend', 'Chi tiêu'], ['leads', 'Số lead'], ['costPerLead', 'Giá số'], ['breakeven', 'Hòa vốn'], ['profitPerLead', 'Lãi/lead'], ['profit', 'Tổng lợi nhuận'], ['impressions', 'Lượt hiển thị'], ['clicks', 'Lượt click vào liên kết'], ['cpm', 'CPM'], ['cpc', 'CPC'], ['ctr', 'CTR'], ['frequency', 'Tần suất']];
 // Độ rộng cột người dùng tự kéo: { tên cột: số px }, cột không có trong này thì tự co giãn.

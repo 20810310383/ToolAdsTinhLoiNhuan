@@ -314,7 +314,7 @@ main { padding-left: 14px; padding-right: 14px; }
 .tiles.verdicts .card.on{border-color:var(--c);box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 25%,transparent)}
 .tiles.verdicts .card span{font-weight:600;color:var(--muted);font-size:13px}
 .tiles.verdicts .card b{font-size:32px;line-height:1.1;color:var(--c)}
-.tiles.verdicts .kill{--c:var(--loss)}.tiles.verdicts .scale{--c:var(--gain)}.tiles.verdicts .keep{--c:var(--brand)}.tiles.verdicts .warn{--c:#d99a00}
+.tiles.verdicts .kill{--c:var(--loss)}.tiles.verdicts .scale{--c:var(--gain)}.tiles.verdicts .keep{--c:var(--brand)}.tiles.verdicts .warn{--c:#d99a00}.tiles.verdicts .watch{--c:#7a869a}
 .tiles.verdicts .kill,.tiles.verdicts .scale,.tiles.verdicts .keep,.tiles.verdicts .warn{border-left-width:1px}
 .filter-chips{padding:6px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
 .filter-chips button{border:0;background:transparent;border-radius:8px;padding:7px 12px;font-weight:600;color:var(--muted)}
@@ -1071,14 +1071,16 @@ tbody tr:has(.off-tag) td.grp-adset { color: #7a8396; }
 .sub-ico { transform: scaleX(-1); font-size: 11px; opacity: .55; }
 .tiles.verdicts .card .anticon { color: var(--c); font-size: 15px; }
 
-/* Báo cáo: 4 thẻ số liệu + 4 thẻ đề xuất chia đều một hàng; màn hẹp thì thành 2 hàng 4 thẻ */
-.report-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+/* Báo cáo: 4 thẻ số liệu + 5 thẻ đề xuất chung một hàng; màn hẹp thì thành 2 hàng */
+.report-tiles { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); gap: 10px; margin-bottom: 14px; }
 .report-tiles .tiles, .report-tiles .tiles.verdicts { gap: 10px; margin: 0; min-width: 0; }
 .report-tiles .tiles .card, .report-tiles .tiles.verdicts .card { padding: 14px; min-width: 0; justify-content: flex-start; align-items: flex-start; }
 .report-tiles .tiles .card > span { white-space: nowrap; }
 .report-tiles .tiles .card b, .report-tiles .tiles.verdicts .card b { font-size: clamp(18px, 1.5vw, 24px); line-height: 1.25; white-space: nowrap; }
 .report-tiles .tiles .card .nogrp { margin-top: 0; }
-@media (max-width: 1279px) { .report-tiles { grid-template-columns: 1fr; } }
+@media (min-width: 761px) { .report-tiles .tiles.verdicts { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 1439px) { .report-tiles { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .report-tiles .tiles.verdicts .card:last-child { grid-column: 1 / -1; } }
 
 /* Báo cáo: nút chọn cột hiển thị ở góc bảng */
 .col-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; min-height: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--muted); font-size: 16px; cursor: pointer; }
