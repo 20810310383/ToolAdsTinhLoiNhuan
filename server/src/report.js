@@ -95,6 +95,7 @@ export function buildReport(facts, group = 'daily') {
     if (!row) {
       row = newRow();
       if (group === 'daily' || group === 'day' || group === 'adset') row.date = f.date;
+      if (group === 'daily') row.platform = f.platform;
       if (group === 'daily' || group === 'campaign' || group === 'adset' || group === 'adsetAll') {
         row.campaign = f.campaignName;
         row.campaignId = f.campaignId;

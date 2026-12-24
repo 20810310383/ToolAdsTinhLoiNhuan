@@ -38,8 +38,11 @@ function EditCell({ text, onSave }) {
   );
 }
 
-// Hiện chỉ có Facebook; thêm nền tảng khác sau thì thêm cột/dòng ở đây.
-const PLATFORM = 'Facebook';
+const PLATFORM_NAMES = { facebook: 'Facebook', google: 'Google' };
+// Giá số = chi tiêu/lead + 11,1%.
+const costOf = (spend, leads) => (leads > 0 ? (spend / leads) * 1.111 : null);
+const KEYS = ['spend', 'leads', 'costPerLead', 'breakeven'];
+const EMPTY = { spend: null, leads: null, breakeven: null };
 
 export default function Daily({ can }) {
   const edit = can('report.edit');
@@ -62,7 +65,7 @@ export default function Daily({ can }) {
 
   useEffect(() => { load(); }, [load]);
 
-  // Kéo số từ Meta cho đúng khoảng đang chọn (mỗi lượt tối đa 90 ngày vì server giới hạn 3 tháng).
+  // Kéo số quảng cáo cho đúng khoảng đang chọn (mỗi lượt tối đa 90 ngày vì server giới hạn 3 tháng).
   async function pull() {
     setBusy(true);
     const errs = [];
@@ -74,7 +77,7 @@ export default function Daily({ can }) {
         if (!results.length) { errs.push('Chưa có tài khoản quảng cáo nào. Vào mục Cài đặt để thêm.'); break; }
         errs.push(...results.filter((r) => r.error).map((r) => `${r.account}: ${r.error}`));
       }
-      if (errs.length) message.error(errs.join(' · ')); else message.success('Đã kéo số mới từ Meta');
+      if (errs.length) message.error(errs.join(' · ')); else message.success('Đã kéo số quảng cáo mới');
     } catch (err) { message.error(err.message); }
     await load();
   }
@@ -104,27 +107,39 @@ export default function Daily({ can }) {
     message.success(t === '' || !Number.isFinite(n) || n < 0 ? 'Đã trả ô về số gốc' : 'Đã cập nhật, giá số và dòng Tổng đã tính lại');
   };
   // Áp số đã sửa rồi tính lại giá số; dòng Tổng cộng lại từ các ô đã sửa.
+  // Có số Google thì mỗi ngày tách một dòng cho từng nền tảng, thêm dòng tổng chung.
   const view = (() => {
     if (!data) return null;
-    const sum = products.map(() => ({ spend: 0, leads: 0 }));
-    const days = data.days.map((d) => ({ date: d.date, cells: d.cells.map((c, i) => {
-      const code = products[i].code;
-      const pick = (k, v) => edits[`${d.date}|${code}|${k}`] ?? v;
-      const spend = pick('spend', c.spend), leads = pick('leads', c.leads), breakeven = pick('breakeven', c.breakeven);
-      sum[i].spend += spend || 0;
-      sum[i].leads += leads || 0;
-      return { spend, leads, breakeven, costPerLead: leads > 0 ? (spend / leads) * 11 / 10 : null }; // giá số = chi tiêu/lead + 10%
-    }) }));
-    const total = data.total.map((c, i) => ({ spend: sum[i].spend, leads: sum[i].leads, breakeven: c.breakeven, costPerLead: sum[i].leads > 0 ? (sum[i].spend / sum[i].leads) * 11 / 10 : null }));
-    return { days, total };
+    const parts = data.platforms?.length ? data.platforms : [{ id: 'facebook', days: data.days, total: data.total }];
+    const all = products.map(() => ({ spend: 0, leads: 0 }));
+    const blocks = parts.map((part) => {
+      const byDate = new Map(part.days.map((d) => [d.date, d.cells]));
+      const sum = products.map(() => ({ spend: 0, leads: 0 }));
+      // Ô Google có khóa sửa riêng; Facebook giữ khóa cũ để số đã sửa trước đây không mất.
+      const suffix = part.id === 'facebook' ? '' : `|${part.id}`;
+      const days = data.days.map(({ date }) => ({ date, cells: products.map(({ code }, i) => {
+        const c = byDate.get(date)?.[i] ?? EMPTY;
+        const pick = (k) => edits[`${date}|${code}|${k}${suffix}`] ?? c[k];
+        const spend = pick('spend'), leads = pick('leads'), breakeven = pick('breakeven');
+        sum[i].spend += spend || 0;
+        sum[i].leads += leads || 0;
+        all[i].spend += spend || 0;
+        all[i].leads += leads || 0;
+        return { spend, leads, breakeven, costPerLead: costOf(spend, leads) };
+      }) }));
+      const total = part.total.map((c, i) => ({ ...sum[i], breakeven: c.breakeven, costPerLead: costOf(sum[i].spend, sum[i].leads) }));
+      return { id: part.id, suffix, days, total };
+    });
+    const grand = data.total.map((c, i) => ({ ...all[i], breakeven: c.breakeven, costPerLead: costOf(all[i].spend, all[i].leads) }));
+    return { blocks, grand };
   })();
   const editCount = Object.keys(edits).length;
-  const cell = (c, k, date, code, sk = '') => {
+  const cell = (c, k, date, code, sk = '', suffix = '') => {
     const lv = k === 'costPerLead' ? level(c) : ''; // chỉ tô ô giá số
     const cls = `num dl ${sk}${k === 'spend' ? ' first' : ''}`;
     const v = c[k];
     const text = v === null || v === undefined ? '' : money(v);
-    const ek = `${date}|${code}|${k}`;
+    const ek = `${date}|${code}|${k}${suffix}`;
     if (!date || k === 'costPerLead' || shot || !edit) return <td key={k} className={`${cls} ${lv}${!shot && date && ek in edits ? ' edited' : ''}`}>{text}</td>;
     return (
       <td key={k} className={`${cls} ${lv}${ek in edits ? ' edited' : ''}`}>
@@ -159,7 +174,7 @@ export default function Daily({ can }) {
         </div>
         <div className="daily-tools">
           <button disabled={busy || !data?.days?.length || shot} onClick={capture}><CameraOutlined /> {shot ? 'Đang chụp…' : 'Chụp ảnh bảng'}</button>
-          {can('daily.sync', 'report.sync', 'setup.edit') && <button disabled={busy} onClick={pull} title="Lấy lại số của khoảng ngày đang chọn từ Meta rồi làm mới"><CloudDownloadOutlined /> Kéo dữ liệu Meta</button>}
+          {can('daily.sync', 'report.sync', 'setup.edit') && <button disabled={busy} onClick={pull} title="Lấy lại số của khoảng ngày đang chọn từ Meta và Google Ads rồi làm mới"><CloudDownloadOutlined /> Kéo dữ liệu quảng cáo</button>}
           <button className="primary" disabled={busy} onClick={load}><ReloadOutlined spin={busy} /> {busy ? 'Đang tải…' : 'Làm mới'}</button>
         </div>
         <div className="daily-options">
@@ -195,18 +210,26 @@ export default function Daily({ can }) {
               </tr>
             </thead>
             <tbody>
-              {view.days.map((d) => (
-                <tr key={d.date}>
-                  <td className="c1">{viDate(d.date)}</td>
-                  <td className="plat c2">{PLATFORM}</td>
-                  {d.cells.map((c, i) => ['spend', 'leads', 'costPerLead', 'breakeven'].map((k) => cell(c, k, d.date, products[i].code, `sk${i % 6}`)))}
+              {data.days.map(({ date }, di) => view.blocks.map((b, bi) => (
+                <tr key={`${date}|${b.id}`} className={bi === 0 && view.blocks.length > 1 ? 'day-start' : ''}>
+                  {bi === 0 && <td className="c1" rowSpan={view.blocks.length}>{viDate(date)}</td>}
+                  <td className={`plat c2 ${b.id}`}>{PLATFORM_NAMES[b.id]}</td>
+                  {b.days[di].cells.map((c, i) => KEYS.map((k) => cell(c, k, date, products[i].code, `sk${i % 6}`, b.suffix)))}
+                </tr>
+              )))}
+              {view.blocks.map((b, bi) => (
+                <tr key={b.id} className="total">
+                  {bi === 0 && <td className="c1" rowSpan={view.blocks.length + (view.blocks.length > 1 ? 1 : 0)}>Tổng</td>}
+                  <td className={`plat c2 ${b.id}`}>{PLATFORM_NAMES[b.id]}</td>
+                  {b.total.map((c, i) => KEYS.map((k) => cell(c, k, null, null, `sk${i % 6}`)))}
                 </tr>
               ))}
-              <tr className="total">
-                <td className="c1">Tổng</td>
-                <td className="plat c2">{PLATFORM}</td>
-                {view.total.map((c, i) => ['spend', 'leads', 'costPerLead', 'breakeven'].map((k) => cell(c, k, null, null, `sk${i % 6}`)))}
-              </tr>
+              {view.blocks.length > 1 && (
+                <tr className="total grand">
+                  <td className="plat c2">Cả hai</td>
+                  {view.grand.map((c, i) => KEYS.map((k) => cell(c, k, null, null, `sk${i % 6}`)))}
+                </tr>
+              )}
             </tbody>
           </table>
         )}

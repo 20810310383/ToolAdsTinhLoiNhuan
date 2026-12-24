@@ -81,7 +81,7 @@ export default function Orders({ can }) {
   const setup = can('orders.settings');
   const source = can('orders.settings', 'report.edit');
   const del = can('orders.delete');
-  const [q, setQ] = useState({ from: day(), to: day(), adsetId: '', sku: '', search: '' });
+  const [q, setQ] = useState({ from: day(), to: day(), adsetId: '', sku: '', source: '', noid: '', search: '' });
   const [page, setPage] = useState(1);
   const [data, setData] = useState({ items: [], total: 0, size: 50, cod: 0, qty: 0, skus: [] });
   const [info, setInfo] = useState(null);
@@ -115,8 +115,8 @@ export default function Orders({ can }) {
 
   const set = (k) => (e) => setQ((s) => ({ ...s, [k]: e.target.value }));
   const search = (e) => { e.preventDefault(); if (page === 1) loadList(1); else setPage(1); };
-  function pickSku(e) { // chọn SKU là lọc ngay
-    const next = { ...q, sku: e.target.value };
+  function pick(e) { // chọn trong ô là lọc ngay (name của ô = khóa lọc)
+    const next = { ...q, [e.target.name]: e.target.value };
     setQ(next);
     if (page === 1) loadList(1, false, next); else setPage(1);
   }
@@ -205,8 +205,21 @@ export default function Orders({ can }) {
           <label>Từ ngày<input type="date" value={q.from} onChange={set('from')} /></label>
           <label>Đến ngày<input type="date" value={q.to} onChange={set('to')} /></label>
           <label>ID nhóm quảng cáo<input value={q.adsetId} onChange={set('adsetId')} /></label>
+          <label>Nguồn
+            <select name="source" value={q.source} onChange={pick}>
+              <option value="">Tất cả nguồn</option>
+              <option value="google">Google</option>
+              <option value="facebook">Facebook</option>
+            </select>
+          </label>
+          <label title="Đơn không có cả ID nhóm quảng cáo lẫn ID chiến dịch">Nhóm / chiến dịch
+            <select name="noid" value={q.noid} onChange={pick}>
+              <option value="">Tất cả</option>
+              <option value="1">Không có ID nào</option>
+            </select>
+          </label>
           <label title="Đơn không có SKU thì lấy SKU theo link khách bấm vào">SKU
-            <select value={q.sku} onChange={pickSku}>
+            <select name="sku" value={q.sku} onChange={pick}>
               <option value="">Tất cả SKU</option>
               {skuOpts.map((s) => <option key={s.sku} value={s.sku}>{s.sku === '-' ? 'Không xác định' : s.sku.toUpperCase()} ({s.count})</option>)}
             </select>

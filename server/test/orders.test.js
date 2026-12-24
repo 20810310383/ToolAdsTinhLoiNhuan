@@ -107,7 +107,7 @@ test('lọc trùng: cùng SĐT + cùng SKU nhưng khác nền tảng (fb/gg) v�
   assert.deepEqual(g[0].dups.map((x) => x._id), [2, 3]);
 });
 
-import { countSkus, filterSku } from '../src/orders.js';
+import { countSkus, filterSku, orderChannel } from '../src/orders.js';
 test('bộ lọc SKU: SKU > link khách bấm vào > tên sản phẩm', () => {
   assert.equal(filterSku({ sku: ' GiayK343 ', landingUrl: 'https://s.vn/nvq1giayk226fb' }), 'giayk343');
   assert.equal(filterSku({ sku: '', product: 'Giày da', landingUrl: 'https://s.vn/nvq1giayk343fb?x=1' }), 'giayk343');
@@ -133,4 +133,14 @@ test('trường web gửi được ưu tiên; đơn Facebook không bị gán th
   const o = adFields({ utm_source: 'facebook', utm_medium: 'paid', utm_term: '444444' }, '/?utm_source=google&gclid=x&gad_campaignid=999999');
   assert.deepEqual([o.source, o.type, o.campaignId, o.adsetId], ['facebook', 'paid', '', '444444']);
   assert.equal(adFields({}, 'https://a.vn/').source, '');
+});
+
+test('orderChannel: nhận nguồn Google / Facebook, đơn cũ thì đoán theo link', () => {
+  assert.equal(orderChannel({ source: 'Google' }), 'google');
+  assert.equal(orderChannel({ source: 'fb' }), 'facebook');
+  assert.equal(orderChannel({ source: 'ig' }), 'facebook');
+  assert.equal(orderChannel({ landingUrl: 'https://s.vn/a?gclid=abc' }), 'google');
+  assert.equal(orderChannel({ landingUrl: 'https://s.vn/a?fbclid=abc' }), 'facebook');
+  assert.equal(orderChannel({ source: 'zalo', landingUrl: 'https://s.vn/a?fbclid=abc' }), '');
+  assert.equal(orderChannel({}), '');
 });

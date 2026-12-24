@@ -15,9 +15,9 @@ test('buildMatrix gom theo ngày và mã sản phẩm', () => {
   assert.equal(d18[0].spend, null); // K226 chưa chạy ngày 18
   assert.equal(d18[1].spend, 150);
   assert.equal(d18[1].leads, 3);
-  assert.equal(d18[1].costPerLead, 55);
+  assert.equal(d18[1].costPerLead.toFixed(2), '55.55');
   assert.equal(m.total[1].spend, 150);
-  assert.equal(m.total[0].costPerLead, 55);
+  assert.equal(m.total[0].costPerLead.toFixed(2), '55.55');
   assert.equal(m.total[2].costPerLead, null);
 });
 
@@ -32,5 +32,17 @@ test('addOrphanLeads cộng lead không thuộc nhóm vào đúng mã, giá số
   assert.equal(r.skipped, 1);
   const cell = buildMatrix(r.rows).days[0].cells[0];
   assert.equal(cell.leads, 4);
-  assert.equal(cell.costPerLead, 33000);
+  assert.equal(cell.costPerLead.toFixed(0), '33330');
+});
+
+test('buildMatrix tách theo nền tảng khi có số Google, tổng chung vẫn cộng cả hai', () => {
+  const fb = { date: '2026-12-18', product: 'K255', breakeven: 60000, spend: 100, leads: 2, platform: 'facebook' };
+  assert.deepEqual(buildMatrix([fb]).platforms, []);
+  const m = buildMatrix([fb, { ...fb, date: '2026-12-19', spend: 300, leads: 1, platform: 'google' }]);
+  assert.deepEqual(m.platforms.map((p) => p.id), ['facebook', 'google']);
+  assert.deepEqual(m.platforms[1].days.map((d) => d.date), ['2026-12-19']);
+  assert.equal(m.platforms[0].total[0].spend, 100);
+  assert.equal(m.platforms[1].total[0].spend, 300);
+  assert.equal(m.total[0].spend, 400);
+  assert.equal(m.total[0].leads, 3);
 });

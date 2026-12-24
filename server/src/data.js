@@ -2,7 +2,7 @@ import { evaluate, metrics, normalizeSettings } from './advisor.js';
 import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, PriceSnapshot, AdsetSnapshot, Product, User } from './models.js';
 import { buildReport, detectProduct } from './report.js';
 import { budgetVnd, campaignsWithAdsetBudget, isGone } from './budgetAlert.js';
-import { buildTrend } from './trend.js';
+import { buildTrend, fillHours, lastHourOf } from './trend.js';
 import { buildPriceRow } from './priceSheet.js';
 import { addDays } from './dates.js';
 import { loadOrderLeadHours, loadOrderLeads } from './orders.js';
@@ -140,6 +140,7 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
       campaignOwnBudget: !!campaign?.ownBudget || (campaign?.budget > 0 && !adsetBudgeted.has(`${s.account}:${s.campaignId}`)),
       adsetStatus: s.adsetId ? adsetInfo.get(`${s.account}:${s.adsetId}`)?.status || '' : '',
       account: account.name,
+      platform: account.platform === 'google' ? 'google' : 'facebook',
       productCode: code,
       breakeven: breakeven.get(code) ?? null,
       impressions: s.impressions || 0,
@@ -176,6 +177,8 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
     wantProducts, wantCampaigns, wantAdsets, platform,
   });
   // Đánh dấu đơn của chiến dịch Google: chỉ chúng mới được cộng vào dòng chiến dịch.
+  // platform: theo tài khoản quảng cáo của đơn; không rõ tài khoản thì theo utm_source (bảng chi tiêu hàng ngày).
+  left?.list.forEach((o) => { o.platform = o.account ? (byId.get(String(o.account))?.platform === 'google' ? 'google' : 'facebook') : o.sourcePlatform; });
   left?.list.forEach((o) => { o.google = byId.get(String(campaignIndex.get(o.campaignId)?.account))?.platform === 'google'; });
   if (left) {
     // Tổng = lead trong các dòng + lead không nằm ở dòng nào.
@@ -356,6 +359,20 @@ export async function loadTrend({ date, productCode, accountId, campaignId = '',
         leads: ol?.owns(account) ? ol.campaign(account, date, s.campaignId, s.hour) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0,
       };
     });
+  // Google: bù giờ chưa lấy được số để giờ nào cũng có giá số (xem fillHours).
+  const upto = lastHourOf(date);
+  const isGoogle = (account) => account?.platform === 'google';
+  const filledRows = [
+    ...rows.filter((r) => !isGoogle(byId.get(r.campaignId.split(':')[0]))),
+    ...fillHours(rows.filter((r) => isGoogle(byId.get(r.campaignId.split(':')[0]))), upto, (key, hour) => {
+      const [accountKey, id] = key.split(':');
+      const account = byId.get(accountKey);
+      const own = ol?.owns(account);
+      if (own) return ol.campaign(account, date, id, hour);
+      const last = rows.filter((r) => r.campaignId === key && r.hour <= hour).sort((a, b) => a.hour - b.hour).at(-1);
+      return last?.leads ?? 0;
+    }),
+  ];
   const updatedAt = snaps.reduce((m, s) => (s.syncedAt > m ? s.syncedAt : m), 0) || null;
   // Chọn một chiến dịch thì thêm số theo từng nhóm quảng cáo của nó.
   let adsetRows = [];
@@ -366,28 +383,36 @@ export async function loadTrend({ date, productCode, accountId, campaignId = '',
     ]);
     const names = new Map(adsets.map((a) => [a.adsetId, a.name]));
     const by = new Map();
+    const googleAdsets = new Map();
     for (const s of aSnaps) {
       const account = byId.get(String(s.account));
       const id = String(s.adsetId);
       if (!by.has(id)) by.set(id, []);
+      if (isGoogle(account)) googleAdsets.set(id, account);
       by.get(id).push({ campaignId: id, hour: s.hour, spend: s.spend, leads: ol?.owns(account) ? ol.adset(account, date, id, s.hour) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0 });
     }
     adsetRows = [...by].map(([id, list]) => {
-      const t = buildTrend(list, breakeven);
-      return { id, name: names.get(id) || id, prices: t.hours.map((h) => h.price), leads: t.hours.map((h) => h.leads), stats: t.stats };
+      const account = googleAdsets.get(id);
+      const full = account ? fillHours(list, upto, ol?.owns(account) ? (_, hour) => ol.adset(account, date, id, hour) : null) : list;
+      const t = buildTrend(full, breakeven);
+      return { id, name: names.get(id) || id, estimated: t.hours.map((h) => !!h.estimated), prices: t.hours.map((h) => h.price), leads: t.hours.map((h) => h.leads), stats: t.stats };
     }).sort((a, b) => a.name.localeCompare(b.name));
   }
   return {
     date, productCode: code, campaignId, adsets: adsetRows, products: scope.codes, updatedAt,
     accounts: accounts.map((a) => ({ id: String(a._id), name: a.name })),
     campaigns: [...seen.values()].sort((a, b) => a.name.localeCompare(b.name)),
-    ...buildTrend(rows, breakeven),
+    ...buildTrend(filledRows, breakeven),
   };
 }
 
 /** Ma trận giá số theo giờ: mỗi dòng = (ngày, tài khoản, mã sản phẩm), 24 cột giờ. */
-export async function loadTrendGrid({ from, to, productCode, accountId, ownerId, leadSource = '' }) {
-  const scope = await trendScope(ownerId, accountId);
+export async function loadTrendGrid({ from, to, productCode, accountId, ownerId, leadSource = '', platform = '' }) {
+  const full = await trendScope(ownerId, '');
+  const platformOf = (a) => a.platform || 'facebook';
+  // Mỗi tab một nền tảng; ô chọn tài khoản vẫn liệt kê đủ tài khoản của tab đó.
+  const inTab = full.accounts.filter((a) => !platform || platformOf(a) === platform);
+  const scope = { ...full, accounts: inTab.filter((a) => inAccounts(accountId, a)) };
   const ol = await trendOrderLeads(scope, from, to, leadSource);
   const { accounts } = scope;
   const ids = accounts.map((a) => a._id);
@@ -435,17 +460,23 @@ export async function loadTrendGrid({ from, to, productCode, accountId, ownerId,
     });
   }
   const rows = [...groups.values()].map((g) => {
-    const { hours, stats } = buildTrend(g.rows, g.breakeven);
+    const account = byId.get(g.accountId);
+    const google = platformOf(account) === 'google';
+    const own = ol?.owns(account);
+    const upto = lastHourOf(g.date);
+    const full = (list, leadsAt) => (google ? fillHours(list, upto, own ? leadsAt : null) : list);
+    const { hours, stats } = buildTrend(full(g.rows, (id, hour) => ol.campaign(account, g.date, id, hour)), g.breakeven);
     const adsetRows = [...g.adsets.values()].map((a) => {
-      const t = buildTrend(a.snaps, g.breakeven);
-      return { id: a.id, name: a.name, campaignId: a.campaignId, campaignName: a.campaignName, prices: t.hours.map((h) => h.price), leads: t.hours.map((h) => h.leads), stats: t.stats };
+      const t = buildTrend(full(a.snaps, (id, hour) => ol.adset(account, g.date, id, hour)), g.breakeven);
+      return { id: a.id, name: a.name, campaignId: a.campaignId, campaignName: a.campaignName, estimated: t.hours.map((h) => !!h.estimated), prices: t.hours.map((h) => h.price), leads: t.hours.map((h) => h.leads), stats: t.stats };
     }).sort((a, b) => a.campaignName.localeCompare(b.campaignName) || a.name.localeCompare(b.name));
-    return { date: g.date, accountId: g.accountId, account: g.account, owner: g.owner, productCode: g.productCode, breakeven: g.breakeven, campaigns: [...g.campaigns.values()].sort((a, b) => a.name.localeCompare(b.name)), adsets: adsetRows, prices: hours.map((h) => h.price), leads: hours.map((h) => h.leads), stats };
+    return { date: g.date, accountId: g.accountId, account: g.account, owner: g.owner, productCode: g.productCode, breakeven: g.breakeven, campaigns: [...g.campaigns.values()].sort((a, b) => a.name.localeCompare(b.name)), adsets: adsetRows, estimated: hours.map((h) => !!h.estimated), prices: hours.map((h) => h.price), leads: hours.map((h) => h.leads), stats };
   });
   rows.sort((a, b) => b.date.localeCompare(a.date) || a.owner.localeCompare(b.owner) || a.account.localeCompare(b.account) || a.productCode.localeCompare(b.productCode));
   return {
     from, to, products: scope.codes, updatedAt: updatedAt || null, rows,
-    accounts: accounts.map((a) => ({ id: String(a._id), name: a.name })),
+    accounts: inTab.map((a) => ({ id: String(a._id), name: a.name })),
+    platforms: Object.fromEntries(['facebook', 'google'].map((p) => [p, full.accounts.filter((a) => platformOf(a) === p).length])),
   };
 }
 

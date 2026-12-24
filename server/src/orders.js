@@ -75,6 +75,14 @@ export function adFields(data = {}, landingUrl = '') {
   };
 }
 
+/** Đơn đến từ đâu, để lọc: 'google' | 'facebook' | ''. Đơn cũ chưa lưu Nguồn thì đoán theo link khách vào. */
+export function orderChannel(o = {}) {
+  const source = String(o.source || '').trim() || adFields({}, o.landingUrl).source;
+  if (/google|adwords|^gg/i.test(source)) return 'google';
+  if (/facebook|instagram|^(fb|ig|meta)(?![a-z])/i.test(source)) return 'facebook';
+  return !source && /[?&]fbclid=/i.test(String(o.landingUrl || '')) ? 'facebook' : '';
+}
+
 /** Gói mua kiểu LadiPage: "✔ 2 ĐÔI : 318K + FREE SHIP (159K/1 ĐÔI)" → số lượng, tạm tính, ship, đơn giá. */
 export function parsePackage(v) {
   const m = String(v ?? '').match(/(\d+)\s*[^\s:]+\s*:\s*(\d+)\s*K\s*\+\s*(?:FREE\s*SHIP|(\d+)\s*K\s*SHIP)(?:\s*\((\d+)\s*K\s*\/)?/i);

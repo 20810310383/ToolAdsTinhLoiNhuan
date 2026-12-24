@@ -8,7 +8,7 @@ import { normalizeSettings } from './advisor.js';
 import { loadAdvisor, loadAdvisorSettings, loadReport, loadTrend, loadTrendGrid, loadCare, loadPriceSheet } from './data.js';
 import { addDays, isDate, today } from './dates.js';
 import { AdAccount, Adset, AdsetStat, AdvisorSetting, AppSetting, BudgetLog, Campaign, DailyStat, Order, Product, ReportOverride, Team, User } from './models.js';
-import { countSkus, DEDUPE_DAYS, DEDUPE_LOOKBACK, filterSku, fillAdNames, findDuplicates, NO_SKU, newOrderKey, normalizeOrder, withCode } from './orders.js';
+import { countSkus, DEDUPE_DAYS, DEDUPE_LOOKBACK, filterSku, fillAdNames, findDuplicates, NO_SKU, newOrderKey, normalizeOrder, orderChannel, withCode } from './orders.js';
 import { detectProduct, isGroup } from './report.js';
 import { decrypt, encrypt } from './secret.js';
 import { accessToken, authUrl, cleanCustomerId, exchangeCode, fetchGoogleAccounts, isCustomerId } from './google.js';
@@ -20,7 +20,7 @@ import { addOrphanLeads, buildMatrix } from './matrix.js';
 import { isScriptUrl, pushMatrix, pushSheet, sheetEnabled, targetFor } from './sheet.js';
 import { ingestGoogle, resyncOwner, syncAll } from './sync.js';
 import { buildScript, hasActivity, parsePayload, scriptDays } from './googleScript.js';
-import { countOp, MINUTE_CHOICES, usageToday } from './googleQuota.js';
+import { countOp, googleMinutes, MINUTE_CHOICES, usageToday } from './googleQuota.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const text = (v) => String(v ?? '').trim();
@@ -377,7 +377,10 @@ router.get('/trend-grid', can('grid.view'), async (req, res) => {
   if (to > addDays(from, 92)) throw fail(400, 'Chọn tối đa 3 tháng');
   const live = config.liveMinutes || config.syncMinutes;
   const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
-  res.json({ ...(await loadTrendGrid({ from, to, productCode: text(req.query.productCode), accountId, ownerId: trendOwner(req), leadSource: leadSourceOf(req) })), refreshMinutes: live });
+  const platform = ['facebook', 'google'].includes(req.query.platform) ? req.query.platform : '';
+  // Google có nhịp riêng (mục Cài đặt), Script thì mỗi giờ một lần: quá mốc này mới coi là trễ số.
+  const staleMinutes = platform === 'google' ? Math.max(await googleMinutes(), 60) + 15 : 5;
+  res.json({ ...(await loadTrendGrid({ from, to, productCode: text(req.query.productCode), accountId, ownerId: trendOwner(req), leadSource: leadSourceOf(req), platform })), refreshMinutes: live, staleMinutes });
 });
 
 router.get('/advisor/settings', async (req, res) => {
@@ -639,8 +642,15 @@ router.get('/orders', can('orders.view'), async (req, res) => {
     const re = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     q.$or = ['name', 'phone', 'address', 'product', 'sku', 'orderCode', 'campaignName', 'adsetName', 'adsetId', 'campaignId'].map((f) => ({ [f]: re }));
   }
-  // Lọc theo SKU: SKU có thể nằm trong link nên phải tính cho từng đơn rồi lọc theo _id.
-  const light = await Order.find(q, 'sku product landingUrl').lean();
+  // Lọc theo nguồn, thiếu ID và SKU: nguồn/SKU có thể phải đọc từ link nên tính cho từng đơn rồi lọc theo _id.
+  const channel = text(req.query.source);
+  let light = await Order.find(q, 'sku product landingUrl source campaignId adsetId').lean();
+  const noId = text(req.query.noid) === '1'; // đơn không thuộc ID nhóm / chiến dịch nào
+  const bySource = channel === 'google' || channel === 'facebook';
+  if (bySource || noId) {
+    light = light.filter((o) => (!bySource || orderChannel(o) === channel) && (!noId || (!o.adsetId && !o.campaignId)));
+    q._id = { $in: light.map((o) => o._id) };
+  }
   const skus = countSkus(light); // danh sách cho ô chọn, tính trước khi lọc SKU
   const sku = text(req.query.sku).toLowerCase();
   if (sku) q._id = { $in: light.filter((o) => (filterSku(o) || NO_SKU) === sku).map((o) => o._id) };

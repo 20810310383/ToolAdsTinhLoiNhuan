@@ -1,8 +1,9 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EnterOutlined } from '@ant-design/icons';
+import { EnterOutlined, FacebookFilled, GoogleOutlined } from '@ant-design/icons';
 import { InputNumber, Switch } from 'antd';
 import { api, copyText, day, money } from './api.js';
 
+const PLATFORMS = [['facebook', 'Facebook Ads', <FacebookFilled />], ['google', 'Google Ads', <GoogleOutlined />]];
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const hh = (h) => `${String(h).padStart(2, '0')}h`;
 const viDate = (d) => d.split('-').reverse().join('/');
@@ -66,9 +67,9 @@ function UserSelect({ users, value, onChange }) {
   );
 }
 
-export default function PriceGrid() {
+export default function PriceGrid({ goTo, can }) {
   const users = useUsers();
-  const [filter, setFilter] = useState({ from: day(), to: day(), productCode: '', accountId: '', userId: '', leadSource: '' });
+  const [filter, setFilter] = useState({ from: day(), to: day(), productCode: '', accountId: '', userId: '', leadSource: '', platform: 'facebook' });
   const [status, setStatus] = useState('');
   const [compact, setCompact] = useState(true);
   const [page, setPage] = useState(1);
@@ -85,12 +86,17 @@ export default function PriceGrid() {
   const factor = extra.on && extra.pct > 0 ? 1 + extra.pct / 100 : 1;
   const pctText = String(extra.pct).replace('.', ',');
 
+  // Đổi tab/bộ lọc nhanh: câu trả lời của lần hỏi cũ về muộn thì bỏ, không đè lên số mới.
+  const asked = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++asked.current;
     try {
       const result = await api(`/trend-grid?${new URLSearchParams(filter)}`);
+      if (seq !== asked.current) return;
       setData(result);
       setMessage('');
     } catch (err) {
+      if (seq !== asked.current) return;
       setData(null);
       setMessage(err.message);
     }
@@ -116,9 +122,22 @@ export default function PriceGrid() {
   const hourNow = nowHour();
   const today = day();
   const quick = (days) => set({ from: day(-days), to: day() });
+  const google = filter.platform === 'google';
+  const [, platLabel, platIcon] = PLATFORMS.find(([key]) => key === filter.platform);
+  const noAccounts = data?.platforms?.[filter.platform] === 0;
+  const lateMinutes = data?.updatedAt ? Math.round((Date.now() - new Date(data.updatedAt).getTime()) / 60000) : 0;
+  const late = lateMinutes > (data?.staleMinutes || 5);
 
   return (
     <>
+      <nav className="plat-tabs" aria-label="Nền tảng quảng cáo">
+        {PLATFORMS.map(([key, label, icon]) => (
+          <button key={key} type="button" className={`${key}${filter.platform === key ? ' active' : ''}`} aria-pressed={filter.platform === key}
+            onClick={() => { if (filter.platform === key) return; setData(null); setOpen(null); set({ platform: key, accountId: '', productCode: '' }); }}>
+            {icon}<span>{label}</span>{data?.platforms && <em title="Số tài khoản quảng cáo đã kết nối">{data.platforms[key]}</em>}
+          </button>
+        ))}
+      </nav>
       <section className="card filters">
         <label>Từ ngày<input type="date" value={filter.from} max={filter.to} onChange={(e) => set({ from: e.target.value })} /></label>
         <label>Đến ngày<input type="date" value={filter.to} min={filter.from} max={today} onChange={(e) => set({ to: e.target.value })} /></label>
@@ -135,7 +154,7 @@ export default function PriceGrid() {
             {(data?.products || []).map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
-        <label>Nguồn lead<select value={filter.leadSource} onChange={(e) => set({ leadSource: e.target.value })}><option value="">Mặc định (theo cài đặt)</option><option value="meta">Meta</option><option value="orders">Đơn hàng</option></select></label>
+        <label>Nguồn lead<select value={filter.leadSource} onChange={(e) => set({ leadSource: e.target.value })}><option value="">Mặc định (theo cài đặt)</option><option value="meta">{google ? 'Google Ads' : 'Meta'}</option><option value="orders">Đơn hàng</option></select></label>
         <label>Trạng thái
           <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
             <option value="">Tất cả</option>
@@ -157,9 +176,19 @@ export default function PriceGrid() {
         </div>
       </section>
 
-      {data?.updatedAt && Date.now() - new Date(data.updatedAt).getTime() > 5 * 60000 && <p className="notice error">Chưa có số mới từ {updated} ({Math.round((Date.now() - new Date(data.updatedAt).getTime()) / 60000)} phút trước). Máy chủ không lấy được dữ liệu Meta — kiểm tra token Meta ở tab Tài khoản và log máy chủ.</p>}
+      {!noAccounts && late && <p className="notice error">Chưa có số mới từ {updated} ({lateMinutes} phút trước). {google
+        ? 'Chưa lấy được dữ liệu Google Ads — kiểm tra Script (chạy mỗi giờ) hoặc kết nối API ở mục Cài đặt và log máy chủ.'
+        : 'Máy chủ không lấy được dữ liệu Meta — kiểm tra token Meta ở tab Tài khoản và log máy chủ.'}</p>}
       {message && <p className="notice">{message}</p>}
-      {data && (
+      {noAccounts && (
+        <section className={`card plat-empty ${filter.platform}`}>
+          <i>{platIcon}</i>
+          <h3>Chưa có tài khoản {platLabel} nào</h3>
+          <p>Kết nối tài khoản trong mục Cài đặt, giá số theo giờ sẽ hiện ở đây.</p>
+          {can?.('setup.view') && <button type="button" className="primary" onClick={() => goTo('setup')}>Mở Cài đặt</button>}
+        </section>
+      )}
+      {data && !noAccounts && (
         <section className="card grid-card">
           <div className="grid-head">
             <div className="grid-sum">
@@ -172,6 +201,7 @@ export default function PriceGrid() {
               <span><i className="cell-key ok" />≤ hòa vốn</span>
               <span><i className="cell-key warn" />vượt ≤ 15%</span>
               <span><i className="cell-key over" />vượt &gt; 15%</span>
+              {shown.some((r) => r.estimated?.some((e, h) => e && r.prices[h] !== null)) && <span title="Google Ads gửi chi phí theo đợt: giờ chưa có đợt mới thì tính bằng chi phí gần nhất, lead vẫn đếm theo đơn hàng"><i className="est-key">123</i> tạm tính</span>}
               <label className="check"><input type="checkbox" checked={allAdsets} onChange={(e) => { setAllAdsets(e.target.checked); setAdsetOpen(new Set()); }} /> Hiện từng nhóm</label>
               <label className="check"><input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} /> Rút gọn (k)</label>
             </div>
@@ -204,8 +234,8 @@ export default function PriceGrid() {
                       <td className="s3"><span className="code">{r.productCode || '—'}</span>{rowKey(r) === open && <div className="camp-ids">{r.campaigns.map((c) => <span key={c.id} title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(c.id, 'ID chiến dịch')}>{c.name}<small>ID: {c.id}</small></span>)}</div>}{r.campaigns?.length > 0 && <button type="button" className="camp-toggle" onClick={() => setOpen(rowKey(r) === open ? null : rowKey(r))}>{rowKey(r) === open ? 'Ẩn' : `${r.campaigns.length} chiến dịch`}</button>}{r.adsets?.length > 0 && <button type="button" className="camp-toggle" onClick={() => toggleAdsets(k)}>{showAdsets ? 'Ẩn nhóm' : `${r.adsets.length} nhóm`}</button>}</td>
                       <td className="num be">{r.breakeven == null ? '—' : money(r.breakeven)}</td>
                       {r.prices.map((p, h) => (
-                        <td key={h} className={`c ${tone(p, r.breakeven)} ${r.date === today && h === hourNow ? 'now' : ''}`}
-                          title={p === null ? '' : `${viDate(r.date)} ${hh(h)} · giá số ${money(p)}${r.breakeven == null ? '' : ` · hòa vốn ${money(r.breakeven)}`}`}>
+                        <td key={h} className={`c ${tone(p, r.breakeven)} ${r.date === today && h === hourNow ? 'now' : ''} ${r.estimated?.[h] ? 'est' : ''}`}
+                          title={p === null ? '' : `${viDate(r.date)} ${hh(h)} · giá số ${money(p)}${r.breakeven == null ? '' : ` · hòa vốn ${money(r.breakeven)}`}${r.estimated?.[h] ? ' · tạm tính: chi phí theo lần lấy số gần nhất' : ''}`}>
                           {p === null ? '' : <>{compact ? short(p) : money(p)}<small className="lead-n">{r.leads?.[h] ?? 0} lead</small></>}
                         </td>
                       ))}
@@ -216,8 +246,8 @@ export default function PriceGrid() {
                         <td className="s1" />
                         <td className="s2 adset-name" colSpan={3} title={`Chiến dịch: ${a.campaignName} · ID nhóm: ${a.id}`}><span className="an-name"><EnterOutlined className="sub-ico" /> {a.name}</span><small className="an-camp">{a.campaignName}</small></td>
                         {a.prices.map((p, h) => (
-                          <td key={h} className={`c ${tone(p, r.breakeven)}`}
-                            title={p === null ? '' : `${a.name} · ${hh(h)} · giá số ${money(p)}`}>
+                          <td key={h} className={`c ${tone(p, r.breakeven)} ${a.estimated?.[h] ? 'est' : ''}`}
+                            title={p === null ? '' : `${a.name} · ${hh(h)} · giá số ${money(p)}${a.estimated?.[h] ? ' · tạm tính' : ''}`}>
                             {p === null ? '' : <>{compact ? short(p) : money(p)}<small className="lead-n">{a.leads?.[h] ?? 0} lead</small></>}
                           </td>
                         ))}
