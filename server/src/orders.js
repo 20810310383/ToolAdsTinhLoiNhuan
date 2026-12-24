@@ -45,6 +45,35 @@ export const vnDate = (d) => VN_DATE.format(d);
 
 const isNumId = (v) => /^\d{5,}$/.test(String(v ?? '').trim());
 
+const GOOGLE_CLICK = ['gclid', 'gbraid', 'wbraid', 'gad_source', 'gad_campaignid'];
+
+/**
+ * ID quảng cáo, Nguồn, Loại của đơn. Web gửi trường nào thì dùng trường đó; thiếu thì đọc từ link khách vào.
+ * Google Ads tự gắn gclid / gad_campaignid vào link (không cần điền UTM) nên nhận ra được đơn từ Google.
+ */
+export function adFields(data = {}, landingUrl = '') {
+  let query = new URLSearchParams();
+  try { query = new URL(landingUrl, 'http://web').searchParams; } catch { /* link hỏng thì bỏ qua */ }
+  const url = {};
+  for (const [key, value] of query) if (!/^\{.*\}$/.test(value.trim())) url[key] = value.trim(); // "{campaignid}" chưa được thay
+  const pick = (max, ...names) => str(first(data, ...names) || first(url, ...names), max);
+
+  const clicked = GOOGLE_CLICK.some((k) => first(url, k) || first(data, k));
+  const source = pick(100, 'source', 'utm_source') || (clicked ? 'google' : '');
+  const google = /google|adwords|^gg/i.test(source);
+  const content = pick(100, 'utm_content');
+  let adsetId = pick(100, 'adsetId', 'adset_id', 'utm_term');
+  if (google && adsetId && !isNumId(adsetId)) adsetId = ''; // utm_term của Google thường là từ khóa
+  return {
+    campaignId: pick(100, 'campaignId', 'campaign_id', 'utm_id') || (google ? pick(100, 'gad_campaignid') : ''),
+    campaignName: pick(300, 'campaignName', 'campaign_name', 'utm_campaign'),
+    adsetId,
+    adId: pick(100, 'adId', 'ad_id') || (isNumId(content) ? content : ''),
+    source,
+    type: pick(100, 'type', 'utm_medium') || (clicked && google ? 'cpc' : ''),
+  };
+}
+
 /** Gói mua kiểu LadiPage: "✔ 2 ĐÔI : 318K + FREE SHIP (159K/1 ĐÔI)" → số lượng, tạm tính, ship, đơn giá. */
 export function parsePackage(v) {
   const m = String(v ?? '').match(/(\d+)\s*[^\s:]+\s*:\s*(\d+)\s*K\s*\+\s*(?:FREE\s*SHIP|(\d+)\s*K\s*SHIP)(?:\s*\((\d+)\s*K\s*\/)?/i);
@@ -64,7 +93,7 @@ export function normalizeOrder(body = {}, { ip = '', now = new Date() } = {}) {
   const phone = str(first(body, 'phone', 'so_dien_thoai', 'tel'), 30);
   const name = str(first(body, 'name', 'full_name', 'customer_name'), 200);
   if (!phone && !name) return null;
-  const content = first(t, 'utm_content');
+  const landingUrl = str(first(body, 'landingUrl', 'landing_url', 'url', 'link') || first(t, 'landing_url'), 1000);
   const pkg = parsePackage(body.form_item555) || {};
   const bundleText = first(body, 'bundle', 'form_item100', 'mua_kem');
   const qty = Math.max(1, money(first(body, 'qty', 'quantity', 'so_luong')) || pkg.qty || 1);
@@ -95,17 +124,28 @@ export function normalizeOrder(body = {}, { ip = '', now = new Date() } = {}) {
     ship,
     bundleAmount,
     total,
-    campaignId: str(first(t, 'campaignId', 'campaign_id', 'utm_id'), 100),
-    campaignName: str(first(t, 'campaignName', 'campaign_name', 'utm_campaign'), 300),
-    adsetId: str(first(t, 'adsetId', 'adset_id', 'utm_term'), 100),
-    adId: str(first(t, 'adId', 'ad_id') || (isNumId(content) ? content : ''), 100),
-    source: str(first(t, 'source', 'utm_source'), 100),
-    type: str(first(t, 'type', 'utm_medium'), 100),
-    landingUrl: str(first(body, 'landingUrl', 'landing_url', 'url', 'link'), 1000),
+    ...adFields(t, landingUrl),
+    landingUrl,
     ip: str(first(body, 'ip') || ip, 60),
     systemId: str(first(body, 'systemId', 'system_id', 'id', '_id'), 100),
     orderCode: str(first(body, 'orderCode', 'order_code', 'code', 'ma_don'), 100),
   };
+}
+
+/** Đơn đã lưu từ trước: điền các ô ID / Nguồn / Loại còn trống theo link khách vào. Không ghi đè ô đã có. */
+export async function backfillTracking() {
+  const orders = await Order.find(
+    { landingUrl: /[?&](utm_|gclid=|gbraid=|wbraid=|gad_|campaign_id=|adset_id=|ad_id=)/, $or: [{ source: '' }, { type: '' }, { campaignId: '' }] },
+    'campaignId campaignName adsetId adId source type landingUrl',
+  ).lean();
+  const ops = [];
+  for (const o of orders) {
+    const found = adFields({ source: o.source }, o.landingUrl);
+    const set = Object.fromEntries(Object.entries(found).filter(([k, v]) => v && !o[k]));
+    if (Object.keys(set).length) ops.push({ updateOne: { filter: { _id: o._id }, update: { $set: set } } });
+  }
+  if (ops.length) await Order.bulkWrite(ops);
+  return ops.length;
 }
 
 /** Mã đơn: lấy mã khách gửi, không có thì 6 ký tự cuối của ID hệ thống (như DB19F3). */

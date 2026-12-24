@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import { ensureAdmin } from './auth.js';
 import { migrateOwners } from './models.js';
 import { config } from './config.js';
+import { backfillTracking } from './orders.js';
 import { router } from './routes.js';
 import { startScheduler } from './sync.js';
 
@@ -17,6 +18,8 @@ mongoose.set('sanitizeFilter', false);
 await mongoose.connect(config.mongoUri);
 await ensureAdmin();
 await migrateOwners();
+const filled = await backfillTracking();
+if (filled) console.log(`Đã điền Nguồn/Loại/ID quảng cáo từ link cho ${filled} đơn cũ`);
 
 const app = express();
 app.set('trust proxy', 'loopback');

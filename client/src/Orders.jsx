@@ -195,7 +195,7 @@ export default function Orders({ can }) {
           <summary>Các trường dữ liệu gửi lên</summary>
           <p className="hint">Bắt buộc có tên hoặc số điện thoại. Mọi trường khác tùy chọn; tracking có thể gửi phẳng hoặc trong object <code>tracking</code>.</p>
           <p>{FIELDS.map(([k, l]) => <code key={k} title={l}>{k}</code>)}</p>
-          <p className="hint">Tracking quảng cáo: <code>campaign_id</code> / <code>utm_id</code> → ID chiến dịch · <code>utm_campaign</code> → tên chiến dịch · <code>adset_id</code> / <code>utm_term</code> → ID nhóm quảng cáo · <code>ad_id</code> / <code>utm_content</code> → ID quảng cáo · <code>utm_source</code> → Nguồn · <code>utm_medium</code> → Loại.</p>
+          <p className="hint">Tracking quảng cáo: <code>campaign_id</code> / <code>utm_id</code> → ID chiến dịch · <code>utm_campaign</code> → tên chiến dịch · <code>adset_id</code> / <code>utm_term</code> → ID nhóm quảng cáo · <code>ad_id</code> / <code>utm_content</code> → ID quảng cáo · <code>utm_source</code> → Nguồn · <code>utm_medium</code> → Loại. Thiếu trường nào thì đọc từ <code>landingUrl</code>; link có <code>gclid</code> / <code>gad_campaignid</code> (Google Ads tự gắn) được tính là Nguồn <code>google</code>, Loại <code>cpc</code>.</p>
           <pre className="ord-code">{sample}</pre>
         </details>}
       </section>

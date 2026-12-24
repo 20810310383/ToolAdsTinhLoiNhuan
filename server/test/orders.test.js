@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { money, normalizeOrder, phoneKey, parseTime, vnDate, withCode } from '../src/orders.js';
+import { adFields, money, normalizeOrder, phoneKey, parseTime, vnDate, withCode } from '../src/orders.js';
 
 test('money đọc được số tiền kiểu Việt Nam', () => {
   assert.equal(money('159.000 ₫'), 159000);
@@ -115,4 +115,22 @@ test('bộ lọc SKU: SKU > link khách bấm vào > tên sản phẩm', () => {
   assert.equal(filterSku({}), '');
   assert.deepEqual(countSkus([{}, {}, {}, { sku: 'GIAYK343' }, { landingUrl: 'https://s.vn/nvq1giayk343gg' }, { sku: 'k1' }]),
     [{ sku: 'giayk343', count: 2 }, { sku: 'k1', count: 1 }, { sku: '-', count: 3 }]);
+});
+
+test('đơn từ Google Ads: chỉ có link vào vẫn ra Nguồn, Loại, ID chiến dịch', () => {
+  const o = normalizeOrder({ phone: '0900000000', landingUrl: 'https://a.vn/?gad_source=1&gad_campaignid=23456789012&gclid=abc' });
+  assert.deepEqual([o.source, o.type, o.campaignId, o.adsetId], ['google', 'cpc', '23456789012', '']);
+});
+
+test('đơn từ Google Ads: UTM trong link, từ khóa và {…} không bị coi là ID nhóm', () => {
+  const o = adFields({}, 'https://a.vn/?utm_source=google&utm_medium=cpc&campaign_id=111111&adset_id=222222&ad_id=333333');
+  assert.deepEqual([o.source, o.type, o.campaignId, o.adsetId, o.adId], ['google', 'cpc', '111111', '222222', '333333']);
+  assert.equal(adFields({}, '/?utm_source=google&utm_term=dep+nam').adsetId, '');
+  assert.equal(adFields({}, '/?utm_source=google&adset_id={adgroupid}').adsetId, '');
+});
+
+test('trường web gửi được ưu tiên; đơn Facebook không bị gán thành Google', () => {
+  const o = adFields({ utm_source: 'facebook', utm_medium: 'paid', utm_term: '444444' }, '/?utm_source=google&gclid=x&gad_campaignid=999999');
+  assert.deepEqual([o.source, o.type, o.campaignId, o.adsetId], ['facebook', 'paid', '', '444444']);
+  assert.equal(adFields({}, 'https://a.vn/').source, '');
 });
