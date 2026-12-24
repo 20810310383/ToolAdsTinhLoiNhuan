@@ -67,7 +67,8 @@ export async function syncMetaBudgetLog(account, { fetchActivities, unit }) {
   for (const a of events) {
     const p = parseActivity(a, unit);
     if (p) parsed.push({ account: account._id, source: 'meta', ...p });
-    else if (EVENTS[a.event_type]) console.warn(`Không đọc được lần đổi ngân sách của act_${account.actId}: ${String(a.extra_data).slice(0, 200)}`);
+    // old_value null là lần đặt ngân sách đầu tiên (vừa tạo), không phải lần đổi nên không cần cảnh báo.
+    else if (EVENTS[a.event_type] && !/"old_value":\s*null/.test(JSON.stringify(a.extra_data ?? '').replaceAll('\\', ''))) console.warn(`Không đọc được lần đổi ngân sách của act_${account.actId}: ${String(a.extra_data).slice(0, 200)}`);
   }
   if (parsed.length) await BudgetLog.bulkWrite(parsed.map(upsert));
 }
