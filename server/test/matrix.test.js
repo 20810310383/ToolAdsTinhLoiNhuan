@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addOrphanLeads, buildMatrix } from '../src/matrix.js';
+import { buildReport } from '../src/report.js';
 
 test('buildMatrix gom theo ngày và mã sản phẩm', () => {
   const m = buildMatrix([
@@ -45,4 +46,13 @@ test('buildMatrix tách theo nền tảng khi có số Google, tổng chung vẫ
   assert.equal(m.platforms[1].total[0].spend, 300);
   assert.equal(m.total[0].spend, 400);
   assert.equal(m.total[0].leads, 3);
+});
+
+test('số Google đi qua buildReport vẫn được tách riêng ở trang theo ngày', () => {
+  const fact = { date: '2026-12-25', campaignId: '1', campaignName: 'c', account: 'A', productCode: 'K226', breakeven: 80000, spend: 100000, leads: 1 };
+  const { rows } = buildReport([{ ...fact, platform: 'facebook' }, { ...fact, campaignId: '2', spend: 300000, platform: 'google' }], 'daily');
+  const { platforms } = buildMatrix(rows);
+  assert.deepEqual(platforms.map((p) => p.id), ['facebook', 'google']);
+  assert.equal(platforms[0].total[0].spend, 100000);
+  assert.equal(platforms[1].total[0].spend, 300000);
 });

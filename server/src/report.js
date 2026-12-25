@@ -54,6 +54,8 @@ function finish(row) {
     profitPerLead: profit !== null && knownLeads ? profit / knownLeads : null,
     profit,
     complete,
+    // Chỉ dòng theo ngày có nền tảng, để trang Chi tiêu hàng ngày tách Facebook / Google.
+    platform: row.platform,
   };
 }
 
