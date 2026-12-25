@@ -989,7 +989,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
                     </div>
                   )}
                   {!dateBar && di === 0 && <div className="col-bar">{colTools}</div>}
-          <section className="card table stack rp-table">
+          <section className="card table rp-table">
             <style ref={widthStyle}>{widthCss(widthCols, widths)}</style>
             <table>
               {head}
