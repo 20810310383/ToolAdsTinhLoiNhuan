@@ -4,6 +4,7 @@ import { AppstoreOutlined, FacebookFilled, GoogleOutlined, CaretDownOutlined, Ca
 import StickyScrollX from './StickyScrollX';
 import { Button, Checkbox, Drawer, Popover, Tooltip } from 'antd';
 import { api, copyText, day, getViewAs, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
+import { addSpend, rowKey, scaleProfit } from './rows.js';
 import { mergeDays } from './mergeDays.js';
 import { FLAGS, Settings, VERDICTS } from './Advisor.jsx';
 
@@ -150,12 +151,11 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
     loadOverride('profitPcts3').then((v) => { if (v && Object.keys(v).length) { setPcts(v); writeLocal('profitPcts3', v); } });
     loadOverride('spendAdj3').then((v) => { if (v && Object.keys(v).length) { setSadj(v); writeLocal('spendAdj3', v); } });
   }, [owners]);
-  const ek = (r) => `${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
+  const ek = rowKey;
   // Xem gộp thì mỗi dòng ăn theo % đã đặt của chính người phụ trách dòng đó.
   const pctOf = (r) => (owners ? raw?.overrides?.[r.owner]?.profitPcts3 : pcts)?.[ek(r)];
   const adjOf = (r) => Number((owners ? raw?.overrides?.[r.owner]?.spendAdj3 : sadj)?.[ek(r)]) || 0;
   const who = (r) => r.ownerName && <small className="own-tag">{r.ownerName}</small>;
-  const kOf = (r) => { const v = Number(pctOf(r)); return v > 0 ? v / 100 : 1; };
   // Dòng "Khách tự nhiên": lead không thuộc nhóm quảng cáo nào, ẩn/hiện được (nhớ trên máy).
   const [showOrganic, setShowOrganic] = useState(loadShowOrganic);
   const toggleOrganic = () => {
@@ -167,18 +167,8 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
     const organic = (showOrganic && raw.organic) || [];
     const source = organic.length ? [...raw.rows, ...organic] : raw.rows; // khách tự nhiên đứng cuối
     const merged = raw.merged && organic.length ? [...raw.merged, ...(raw.organicMerged || [])] : raw.merged;
-    // Nhân % cho cả lãi lẫn lỗ.
-    const sc = (o, k) => { const g = k; return { ...o, profitPct: k * 100, profit: o.profit === null ? null : o.profit * g, profitPerLead: o.profitPerLead == null ? o.profitPerLead : o.profitPerLead * g }; };
-    // Bước 1: cộng thêm % chi tiêu của riêng dòng; lợi nhuận trừ phần chi tiêu tăng thêm.
-    const withSpend = source.map((r) => {
-      const p = adjOf(r);
-      if (!p) return r;
-      const spend = r.spend * (1 + p / 100), d = spend - r.spend;
-      const kl = r.profit !== null && r.profitPerLead ? r.profit / r.profitPerLead : null;
-      const profit = r.profit === null ? null : r.profit - d;
-      return { ...r, spend, costPerLead: r.leads ? spend / r.leads : r.costPerLead, profit, profitPerLead: profit !== null && kl ? profit / kl : r.profitPerLead };
-    });
-    const rows = withSpend.map((r) => sc(r, kOf(r)));
+    const withSpend = source.map((r) => addSpend(r, adjOf(r)));
+    const rows = withSpend.map((r) => scaleProfit(r, pctOf(r)));
     let total = raw.total;
     if (total) {
       // Lead tự nhiên đã nằm trong tổng lead sẵn, ở đây chỉ cộng thêm lợi nhuận của chúng.
@@ -601,7 +591,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
   function editProfitPct(picks) {
     const rows = picks.flatMap(dayRowsOf);
     const keys = [...new Set(rows.map(ek))];
-    const cur = new Set(rows.map((r) => Math.round(kOf(r) * 10000) / 100));
+    const cur = new Set(rows.map((r) => (Number(pctOf(r)) > 0 ? Math.round(Number(pctOf(r)) * 100) / 100 : 100)));
     const v = window.prompt(`TỔNG LỢI NHUẬN của ${picks.length} dòng\nChỉ lấy bao nhiêu % tổng lợi nhuận?\n\n• Nhập 80  → lấy 80% (lợi nhuận 100.000 hiển thị 80.000)\n• Nhập 100, 0 hoặc để trống → giữ nguyên\n• Nhập 120 → lấy 120%\n\nÁp dụng cho cả dòng lãi lẫn dòng lỗ (lỗ 100.000 với 80% hiển thị -80.000).\nChỉ đổi cách hiển thị trong bảng này (lưu trên trình duyệt), không ảnh hưởng Google Sheet/Telegram.`, cur.size === 1 ? [...cur][0] : '100');
     if (v === null) return;
     let n = String(v).trim() === '' ? 100 : Number(String(v).replace(',', '.').replace(/[%\s]/g, ''));

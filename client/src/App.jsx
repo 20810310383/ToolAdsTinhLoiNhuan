@@ -16,6 +16,7 @@ import PriceTrend from './PriceTrend.jsx';
 import PriceGrid from './PriceGrid.jsx';
 import Products from './Products.jsx';
 import Report from './Report.jsx';
+import Summary from './Summary.jsx';
 import BudgetEffect from './BudgetEffect.jsx';
 import PasswordModal from './PasswordModal.jsx';
 import { HIDDEN_PAGES } from './pages.js';
@@ -28,6 +29,7 @@ import Users from './Users.jsx';
 const TABS = [
   ['setup', 'Cài đặt', Setup, false, 'Nhập các key một lần để số hiện lên Google Sheet của bạn.'],
   ['report', 'Báo cáo', Report, false, 'Chi tiêu, lead và lợi nhuận theo ngày, theo chiến dịch.'],
+  ['summary', 'Tổng hợp mã', Summary, false, 'Lợi nhuận, số lead, giá số của từng mã sản phẩm theo ngày.'],
   ['budgeteffect', 'Hiệu quả đổi ngân sách', BudgetEffect, false, 'Giá số trước và sau mỗi lần tăng / giảm ngân sách.'],
   ['daily', 'Chi tiêu hàng ngày', Daily, false, 'Bảng mỗi ngày một dòng, mỗi mã sản phẩm có chi tiêu, lead, giá số, hòa vốn; đỏ là lỗ, tím là hơi lỗ.'],
   ['orders', 'Đơn hàng', Orders, false, 'Đơn đặt từ web khách đổ về qua API, dùng để tính lead theo ngày và nhóm quảng cáo.'],
@@ -46,8 +48,9 @@ const TABS = [
 
 // Các trang có số lead: đổi nguồn lead ở đây thì cả trang tải lại.
 // Trang không có quyền riêng thì đi theo quyền của trang khác.
-const PERM_OF = { budgeteffect: 'report' };
-const LEAD_PAGES = ['report', 'budgeteffect', 'daily', 'trend', 'care', 'pricesheet'];
+const PERM_OF = { budgeteffect: 'report', summary: 'report' };
+const MERGE_PAGES = ['report', 'summary']; // trang xem gộp được nhiều người
+const LEAD_PAGES = ['report', 'summary', 'budgeteffect', 'daily', 'trend', 'care', 'pricesheet'];
 
 function Login({ onDone }) {
   const [error, setError] = useState('');
@@ -187,8 +190,8 @@ export default function App() {
   const options = manager ? viewOptions(team, me) : [];
   const showView = options.length > 1 && !['users', 'teams', 'guide'].includes(current);
   const owners = manager && teamReady ? ownersOf(sel, options, team.teams, me) : '';
-  const waiting = manager && !teamReady && current === 'report' && (getViewSel()?.length ?? 1) !== 1;
-  const showLead = LEAD_PAGES.includes(current) && can('orders.settings', 'report.edit') && !(owners && current === 'report');
+  const waiting = manager && !teamReady && MERGE_PAGES.includes(current) && (getViewSel()?.length ?? 1) !== 1;
+  const showLead = LEAD_PAGES.includes(current) && can('orders.settings', 'report.edit') && !(owners && MERGE_PAGES.includes(current));
   // Chọn đúng 1 người khác thì xem như người đó (tải lại web); còn lại gộp ngay trên trang Báo cáo.
   const applySel = (next) => {
     setViewSel(next);
@@ -244,7 +247,7 @@ export default function App() {
         </div>
       )}
       <main>
-        {owners && current !== 'report' && <p className="notice">Xem gộp nhiều người chỉ áp dụng cho trang Báo cáo, trang này đang hiện dữ liệu của bạn.</p>}
+        {owners && !MERGE_PAGES.includes(current) && <p className="notice">Xem gộp nhiều người chỉ áp dụng cho trang Báo cáo và Tổng hợp mã, trang này đang hiện dữ liệu của bạn.</p>}
         <div className={`page-head${current === 'setup' || current === 'guide' ? ' narrow' : ''}`}>
           <div className="page-title">
             <h1>{title}</h1>
@@ -265,7 +268,7 @@ export default function App() {
             </ConfigProvider>
           )}
         </div>
-        {!waiting && <Page key={LEAD_PAGES.includes(current) ? `${me.leadSource}|${current === 'report' ? owners : ''}` : current} owners={owners} me={me} reload={load} goTo={open} can={can} viewAs={(id) => viewAs(id, 'report')} />}
+        {!waiting && <Page key={LEAD_PAGES.includes(current) ? `${me.leadSource}|${MERGE_PAGES.includes(current) ? owners : ''}` : current} owners={owners} me={me} reload={load} goTo={open} can={can} viewAs={(id) => viewAs(id, 'report')} />}
       </main>
     </>
   );
