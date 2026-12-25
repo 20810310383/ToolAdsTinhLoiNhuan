@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inQuiet, leadMessages, noLeadMessages, overMessages, summaryMessage } from '../src/notify.js';
+import { inQuiet, leadMessages, noLeadMessages, overMessages, summaryMessage, sendTelegram } from '../src/notify.js';
 
 const row = (adsetId, leads, extra = {}) => ({ adsetId, name: `N${adsetId}`, code: 'K255', spend: leads * 40000, leads, breakeven: 55000, ...extra });
 
@@ -69,4 +69,20 @@ test('chi tiêu chưa ra lead: báo một lần mỗi nhóm, bỏ qua nhóm đã
   assert.match(a.messages[1], /Mã X/);
   assert.equal(noLeadMessages(rows, a.next, 'd').messages.length, 0);
   assert.equal(noLeadMessages(rows, null, 'd', ['K999']).messages.length, 0);
+});
+
+test('Telegram: chưa nối được thì gửi lại, lỗi khác thì báo ngay', async (t) => {
+  const fail = (code) => Object.assign(new TypeError('fetch failed'), { cause: { code } });
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (++calls < 3) throw fail('ETIMEDOUT');
+    return { ok: true, json: async () => ({ ok: true }) };
+  });
+  await sendTelegram('1:a', '2', 'x', 0);
+  assert.equal(calls, 3);
+
+  calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => { calls++; throw fail('ECONNRESET'); });
+  await assert.rejects(sendTelegram('1:a', '2', 'x', 0), /ECONNRESET/);
+  assert.equal(calls, 1);
 });

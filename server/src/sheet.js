@@ -27,6 +27,12 @@ function ownTarget(user) {
 export const targetFor = (user) => ownTarget(user) ?? envTarget(user);
 export const sheetEnabled = (user) => Boolean((user.sheetUrl && user.sheetSecret) || envTarget(user));
 
+/** Bản Apps Script cũ không hiểu kiểu dữ liệu mới nên đọc data.rows bị lỗi: báo rõ cách sửa. */
+export function sheetError(error, status) {
+  if (/reading .map./.test(error || '')) return new Error('Apps Script trong Google Sheet là bản cũ: vào Cài đặt bước 4 bấm "Chép đoạn mã", dán đè vào Apps Script rồi Triển khai phiên bản mới');
+  return new Error(`Google Sheet từ chối: ${error || `HTTP ${status}`}`);
+}
+
 /** Ghi đè một tab trong Google Sheet bằng báo cáo đã tính. */
 export async function pushSheet(target, { tab, from, to, group, accountId, platform }) {
   if (!target) throw new Error('Chưa cài Google Sheet, bấm “Google Sheet” để nhập');
@@ -38,7 +44,7 @@ export async function pushSheet(target, { tab, from, to, group, accountId, platf
     signal: AbortSignal.timeout(60000),
   });
   const body = await res.json().catch(() => null);
-  if (!body?.ok) throw new Error(`Google Sheet từ chối: ${body?.error || `HTTP ${res.status}`}`);
+  if (!body?.ok) throw sheetError(body?.error, res.status);
 }
 
 /** Tab "Thống kê ngày": mỗi ngày một dòng, mỗi mã sản phẩm 4 cột (chi tiêu, lead, giá số, hòa vốn). Mặc định cả tháng của ngày hôm qua. */
@@ -58,7 +64,7 @@ export async function pushMatrix(target, { from, to } = {}) {
     signal: AbortSignal.timeout(60000),
   });
   const body = await res.json().catch(() => null);
-  if (!body?.ok) throw new Error(`Google Sheet từ chối: ${body?.error || `HTTP ${res.status}`}`);
+  if (!body?.ok) throw sheetError(body?.error, res.status);
   return typeof body.url === 'string' && body.url.startsWith('https://docs.google.com/') ? body.url : '';
 }
 

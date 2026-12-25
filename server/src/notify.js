@@ -143,14 +143,28 @@ export function summaryMessage(date, careRows, adsetRows) {
 /** Giờ Việt Nam dạng 14:05 19/12/2026. */
 export const vnStamp = (now = new Date()) => new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric', hour12: false }).format(now);
 
-export async function sendTelegram(token, chatId, text) {
+// Chỉ gồm lỗi xảy ra khi chưa nối được tới máy chủ (tin chắc chắn chưa đi), nên gửi lại không bị trùng tin.
+const NOT_SENT = ['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ENETUNREACH', 'EHOSTUNREACH'];
+
+async function postRetry(url, init, wait) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetch(url, { ...init, signal: AbortSignal.timeout(15000) });
+    } catch (err) {
+      const code = err.cause?.code;
+      if (attempt < 3 && NOT_SENT.includes(code)) await new Promise((r) => setTimeout(r, wait * attempt));
+      else throw new Error(`Không gọi được Telegram (${code || err.name}: ${err.message})`, { cause: err });
+    }
+  }
+}
+
+export async function sendTelegram(token, chatId, text, wait = 2000) {
   text = `${text}\n\n🕐 <i>${vnStamp()}</i>`;
-  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+  const res = await postRetry(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }),
-    signal: AbortSignal.timeout(15000),
-  });
+  }, wait);
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.ok) throw new Error(body.description || `Telegram trả mã ${res.status}`);
 }
