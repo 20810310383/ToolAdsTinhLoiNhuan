@@ -1,12 +1,13 @@
-// Đo hiệu quả sau mỗi lần đổi ngân sách: so giá số N ngày TRƯỚC với N ngày SAU ngày đổi.
-// Ngày đổi và hôm nay không tính vì là ngày dở dang (nửa ngân sách cũ, nửa mới / chưa chạy hết).
-import { addDays, today } from './dates.js';
+// Đo hiệu quả sau mỗi lần đổi ngân sách, tính đến từng giờ.
+// "Sau" = từ giờ đổi đến lần đổi kế tiếp (chưa đổi nữa thì đến hiện tại).
+// "Trước" = tối đa N ngày ngay trước giờ đổi, không lấn qua lần đổi liền trước.
 import { dedupeLogs } from './budgetLog.js';
 
 const MARKUP = 1.111; // giống trang Chi tiêu hàng ngày
 const FLAT = 0.1; // giá số lệch trong ±10% coi như không đổi
-
-const vnDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+const HOUR = 3600000;
+const VN = 7 * HOUR;
+const STALE = 3; // chấp nhận số lấy chậm tối đa bấy nhiêu giờ
 
 export const keyOf = (account, level, objectId) => `${account}|${level}|${objectId}`;
 
@@ -19,53 +20,71 @@ export const BUCKETS = [
 
 const price = (spend, leads) => (leads > 0 ? (spend / leads) * MARKUP : null);
 
-/** Gộp các lần đổi trong cùng một ngày của một nhóm/chiến dịch: mức đầu ngày → mức cuối ngày. */
-function perDay(logs) {
-  const groups = new Map();
-  for (const l of logs) {
-    const k = keyOf(l.account, l.level, l.objectId);
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(l);
+// Mốc giờ: số giờ tính từ 1970 theo giờ VN, nên một ngày là đúng 24 mốc liên tiếp.
+const slotOf = (at) => Math.floor((new Date(at).getTime() + VN) / HOUR);
+const dayOf = (slot) => new Date(Math.floor(slot / 24) * 24 * HOUR).toISOString().slice(0, 10);
+const timeOf = (slot) => slot * HOUR - VN;
+
+const ZERO = { spend: 0, leads: 0 };
+
+/**
+ * Lũy kế của một ngày tính đến trước giờ `h` (0..24). null = không có số ở giờ đó.
+ * item: { days: Map(ngày → { spend, leads, snaps: [{ hour, spend, leads }] }), leadsBefore?(ngày, h) }
+ */
+function cumulative(item, date, h) {
+  if (h <= 0) return ZERO;
+  const day = item?.days.get(date);
+  let value = ZERO;
+  if (day && h >= 24) value = day;
+  else if (day) {
+    let snap = null;
+    for (const s of day.snaps || []) if (s.hour < h && (!snap || s.hour > snap.hour)) snap = s;
+    if (snap && snap.hour >= h - STALE) value = snap;
+    else if (day.spend > 0 && h > STALE) return null;
   }
-  const out = [];
-  for (const [key, list] of groups) {
-    const days = new Map();
-    for (const l of dedupeLogs(list).sort((a, b) => a.at - b.at)) {
-      const date = vnDay.format(new Date(l.at));
-      const d = days.get(date);
-      if (!d) days.set(date, { key, account: String(l.account), level: l.level, objectId: l.objectId, date, at: l.at, from: l.from, to: l.to, times: 1, by: l.by || '' });
-      else Object.assign(d, { at: l.at, to: l.to, times: d.times + 1, by: l.by || d.by });
-    }
-    out.push(...days.values());
-  }
-  return out;
+  return { spend: value.spend, leads: item?.leadsBefore ? item.leadsBefore(date, h) : value.leads };
 }
 
-function windowSum(byDate, first, n) {
+/** Tổng trong khoảng mốc giờ [start, end). */
+function windowSum(item, start, end) {
   let spend = 0;
   let leads = 0;
-  for (let i = 0; i < n; i++) {
-    const s = byDate?.get(addDays(first, i));
-    if (s) {
-      spend += s.spend;
-      leads += s.leads;
+  let missing = false;
+  for (let first = Math.floor(start / 24) * 24; first < end; first += 24) {
+    const date = dayOf(first);
+    const a = cumulative(item, date, Math.max(start - first, 0));
+    const b = cumulative(item, date, Math.min(end - first, 24));
+    if (!a || !b) {
+      missing = true;
+      continue;
     }
+    spend += Math.max(b.spend - a.spend, 0);
+    leads += Math.max(b.leads - a.leads, 0);
   }
-  return { spend, leads, cost: price(spend, leads) };
+  return { spend, leads, cost: price(spend, leads), missing, from: timeOf(start), to: timeOf(end), hours: Math.max(end - start, 0) };
 }
 
-function judge(before, after, done) {
-  if (!done) return { status: 'waiting', change: null };
-  if (!before.spend || !after.spend || !before.leads) return { status: 'nodata', change: null };
-  if (!after.leads) return { status: 'bad', change: null };
+function judge(before, after, running) {
+  const none = (reason) => ({ status: 'nodata', reason, change: null });
+  const wait = (reason) => ({ status: 'waiting', reason, change: null });
+  if (!before.hours || (!after.hours && !running)) return none('samehour');
+  if (before.missing || after.missing) return none('nohour');
+  if (!before.spend) return none('nobefore');
+  if (!before.leads) return none('nolead');
+  if (!after.spend) return running ? wait('nospend') : none('noafter');
+  if (!after.leads) {
+    // Chưa có lead chỉ là xấu khi đã tiêu quá số tiền trước đây đủ ra một lead.
+    if (after.spend * MARKUP > before.cost) return { status: 'bad', reason: '', change: null };
+    return running ? wait('few') : none('few');
+  }
   const change = after.cost / before.cost - 1;
-  return { status: change > FLAT ? 'bad' : change < -FLAT ? 'good' : 'same', change };
+  return { status: change > FLAT ? 'bad' : change < -FLAT ? 'good' : 'same', reason: '', change };
 }
 
-/** Tổng hợp theo mức tăng/giảm. Bỏ các lần có đổi ngân sách chen giữa vì không biết do lần nào. */
+/** Tổng hợp theo mức tăng/giảm, chỉ tính những lần đã so được. */
 export function summarize(rows) {
   return BUCKETS.map(({ key, label }) => {
-    const list = rows.filter((r) => r.bucket === key && !r.mixed && ['good', 'same', 'bad'].includes(r.status));
+    const list = rows.filter((r) => r.bucket === key && ['good', 'same', 'bad'].includes(r.status));
     const sum = (side, f) => list.reduce((s, r) => s + r[side][f], 0);
     const before = price(sum('before', 'spend'), sum('before', 'leads'));
     const after = price(sum('after', 'spend'), sum('after', 'leads'));
@@ -78,29 +97,62 @@ export function summarize(rows) {
   });
 }
 
+/** Các lần đổi thật sự (đã bỏ trùng), gom theo nhóm/chiến dịch, cũ trước mới sau. */
+export function changesByKey(logs) {
+  const groups = new Map();
+  for (const l of logs) {
+    const k = keyOf(l.account, l.level, l.objectId);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(l);
+  }
+  for (const [key, list] of groups) {
+    groups.set(key, dedupeLogs(list).filter((l) => l.from !== l.to).sort((a, b) => a.at - b.at));
+  }
+  return groups;
+}
+
+/** Những ngày cần số theo giờ: ngày đổi và ngày bắt đầu khoảng "trước". */
+export function hourDates(logs, days) {
+  const out = new Set();
+  for (const l of logs) {
+    const slot = slotOf(l.at);
+    out.add(dayOf(slot));
+    out.add(dayOf(slot - days * 24));
+  }
+  return [...out];
+}
+
 /**
- * logs: bản ghi BudgetLog; stats: Map keyOf(...) → Map(ngày → {spend (VND), leads});
- * days: số ngày mỗi bên; since: chỉ lấy lần đổi từ ngày này.
+ * logs: bản ghi BudgetLog; stats: Map keyOf(...) → item (xem cumulative), spend tính bằng VND;
+ * days: số ngày tối đa của khoảng "trước"; from/to: chỉ lấy lần đổi trong khoảng ngày này.
  */
-export function measureChanges(logs, stats, { days, since, now = today() }) {
-  const all = perDay(logs);
-  const rows = all
-    .filter((c) => c.date >= since && c.from > 0 && c.to > 0 && c.from !== c.to)
-    .map((c) => {
-      const byDate = stats.get(c.key);
-      const before = windowSum(byDate, addDays(c.date, -days), days);
-      const after = windowSum(byDate, addDays(c.date, 1), days);
+export function measureChanges(logs, stats, { days, from, to, now = Date.now() }) {
+  const end = (Math.floor(slotOf(now) / 24) + 1) * 24; // hết hôm nay = đến số mới nhất
+  const rows = [];
+  for (const [key, list] of changesByKey(logs)) {
+    const item = stats.get(key);
+    list.forEach((c, i) => {
+      const slot = slotOf(c.at);
+      const date = dayOf(slot);
+      if (date < from || date > to || !(c.from > 0) || !(c.to > 0)) return;
+      const prev = list[i - 1];
+      const next = list[i + 1];
+      const before = windowSum(item, Math.max(slot - days * 24, prev ? slotOf(prev.at) : -Infinity), slot);
+      const after = windowSum(item, slot, next ? slotOf(next.at) : end);
+      const running = !next;
+      if (running) {
+        after.to = new Date(now).getTime();
+        after.hours = Math.max(slotOf(now) - slot, 0);
+      }
       const pct = c.to / c.from - 1;
-      const first = addDays(c.date, -days);
-      const last = addDays(c.date, days);
-      return {
-        ...c, pct, before, after,
+      rows.push({
+        key, account: String(c.account), level: c.level, objectId: c.objectId, date, at: c.at,
+        from: c.from, to: c.to, by: c.by || '', pct, before, after, running,
         bucket: BUCKETS.find((b) => b.test(pct))?.key,
-        mixed: all.some((o) => o !== c && o.key === c.key && o.from !== o.to && o.date >= first && o.date <= last),
-        readyOn: addDays(last, 1),
-        ...judge(before, after, last < now),
-      };
-    })
-    .sort((a, b) => b.at - a.at);
+        ...judge(before, after, running),
+      });
+    });
+  }
+  rows.sort((a, b) => b.at - a.at);
   return { rows, summary: summarize(rows) };
 }

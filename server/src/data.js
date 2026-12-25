@@ -8,7 +8,7 @@ import { addDays, today } from './dates.js';
 import { loadOrderLeadHours, loadOrderLeads } from './orders.js';
 import { organicRows, splitLeads } from './leftover.js';
 import { loadBudgetHistory } from './budgetLog.js';
-import { keyOf, measureChanges } from './budgetEffect.js';
+import { hourDates, keyOf, measureChanges } from './budgetEffect.js';
 
 /** Lấy số trong database rồi tính báo cáo. Mỗi người chỉ thấy số của chính mình (`ownerId`). */
 /** accountId rỗng = tất cả; có thể là nhiều id cách nhau bằng dấu phẩy. */
@@ -613,61 +613,85 @@ export async function loadPriceSheet({ date, ownerId, accountId, leadSource = ''
   return { date, updatedAt, summary, rows, products: scope.codes, accounts: accounts.map((a) => ({ id: String(a._id), name: a.name })) };
 }
 
-/** Trang "Hiệu quả đổi ngân sách": mỗi lần đổi trong `lookback` ngày gần đây, giá số trước và sau. */
-export async function loadBudgetEffect({ ownerId, days, lookback, leadSource = '' }) {
+/** Trang "Hiệu quả đổi ngân sách": mỗi lần đổi từ ngày `since` đến `until`, giá số trước và sau tính đến từng giờ. */
+export async function loadBudgetEffect({ ownerId, days, since, until, leadSource = '' }) {
   const to = today();
-  const since = addDays(to, -lookback);
   const from = addDays(since, -days);
+  const range = { from: since, to: until };
   const accounts = await AdAccount.find({ owner: ownerId }).lean();
   const byId = new Map(accounts.map((a) => [String(a._id), a]));
   const allIds = accounts.map((a) => a._id);
-  // Lấy log sớm hơn vài ngày để biết có lần đổi nào chen vào khoảng "trước" không.
+  // Lấy log sớm hơn vài ngày để biết lần đổi liền trước, và đến tận bây giờ để biết lần đổi kế tiếp.
   const logs = await BudgetLog.find({ account: { $in: allIds }, at: { $gte: new Date(`${from}T00:00:00+07:00`) } }).lean();
-  if (!logs.length) return { ...measureChanges([], new Map(), { days, since }), days, lookback };
+  if (!logs.length) return { ...measureChanges([], new Map(), { days, ...range }), days, ...range };
 
   const idsOf = (level) => [...new Set(logs.filter((l) => l.level === level).map((l) => l.objectId))];
-  const range = { account: { $in: allIds }, date: { $gte: from, $lte: to } };
-  const [adsetStats, dailyStats, adsets, campaigns, products, ol] = await Promise.all([
-    AdsetStat.find({ ...range, adsetId: { $in: idsOf('adset') } }).lean(),
-    DailyStat.find({ ...range, campaignId: { $in: idsOf('campaign') } }).lean(),
+  const match = { account: { $in: allIds }, date: { $gte: from, $lte: to } };
+  const hourly = { account: { $in: allIds }, date: { $in: hourDates(logs, days) } };
+  const user = await User.findById(ownerId, 'leadSource').lean();
+  const [adsetStats, dailyStats, adsetSnaps, campaignSnaps, adsets, campaigns, products, ol] = await Promise.all([
+    AdsetStat.find({ ...match, adsetId: { $in: idsOf('adset') } }).lean(),
+    DailyStat.find({ ...match, campaignId: { $in: idsOf('campaign') } }).lean(),
+    AdsetSnapshot.find({ ...hourly, adsetId: { $in: idsOf('adset') } }, 'account adsetId date hour spend actions').lean(),
+    PriceSnapshot.find({ ...hourly, campaignId: { $in: idsOf('campaign') } }, 'account campaignId date hour spend actions').lean(),
     Adset.find({ account: { $in: allIds } }, 'account adsetId campaignId name').lean(),
     Campaign.find({ account: { $in: allIds } }).lean(),
     Product.find({ owner: ownerId }).lean(),
-    orderLeadsFor(ownerId, from, to, allIds, leadSource),
+    trendOrderLeads({ accounts, leadOf: () => user?.leadSource || 'meta' }, from, to, leadSource),
   ]);
 
   const stats = new Map();
-  const add = (level, id, s) => {
+  const dayFor = (level, id, s) => {
     const account = byId.get(String(s.account));
-    if (!account) return;
+    if (!account) return null;
     const key = keyOf(s.account, level, id);
-    if (!stats.has(key)) stats.set(key, new Map());
-    const cur = stats.get(key).get(s.date) || { spend: 0, leads: 0 };
-    cur.spend += s.spend * account.spendFactor;
-    cur.leads += ol?.owns(account)
-      ? ol[level](account, s.date, id)
-      : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0;
-    stats.get(key).set(s.date, cur);
+    if (!stats.has(key)) {
+      const item = { days: new Map() };
+      // Lead từ đơn biết chính xác từng giờ, không phụ thuộc lúc lấy số quảng cáo.
+      if (ol?.owns(account)) item.leadsBefore = (date, h) => ol[level](account, date, id, h - 1);
+      stats.set(key, item);
+    }
+    const item = stats.get(key);
+    if (!item.days.has(s.date)) item.days.set(s.date, { spend: 0, leads: 0, snaps: [] });
+    return { day: item.days.get(s.date), account };
   };
-  for (const s of adsetStats) add('adset', s.adsetId, s);
-  for (const s of dailyStats) add('campaign', s.campaignId, s);
+  const value = (s, account) => ({
+    spend: s.spend * account.spendFactor,
+    leads: s.actions.find((a) => a.type === account.leadAction)?.value ?? 0,
+  });
+  const addTotal = (level, id, s) => {
+    const found = dayFor(level, id, s);
+    if (!found) return;
+    const v = value(s, found.account);
+    found.day.spend += v.spend;
+    found.day.leads += v.leads;
+  };
+  const addSnap = (level, id, s) => {
+    const found = dayFor(level, id, s);
+    if (found) found.day.snaps.push({ hour: s.hour, ...value(s, found.account) });
+  };
+  for (const s of adsetStats) addTotal('adset', s.adsetId, s);
+  for (const s of dailyStats) addTotal('campaign', s.campaignId, s);
+  for (const s of adsetSnaps) addSnap('adset', s.adsetId, s);
+  for (const s of campaignSnaps) addSnap('campaign', s.campaignId, s);
 
-  const { rows, summary } = measureChanges(logs, stats, { days, since });
+  const { rows, summary } = measureChanges(logs, stats, { days, ...range });
   const campaignBy = new Map(campaigns.map((c) => [`${c.account}|${c.campaignId}`, c]));
   const adsetBy = new Map(adsets.map((a) => [`${a.account}|${a.adsetId}`, a]));
   const codes = products.map((p) => p.code);
   return {
     days,
-    lookback,
+    ...range,
     summary,
-    rows: rows.map(({ key, objectId, ...r }) => {
+    rows: rows.map((r) => {
+      const { key, objectId } = r;
       const account = byId.get(r.account);
       const adset = r.level === 'adset' ? adsetBy.get(`${r.account}|${objectId}`) : null;
       const campaign = campaignBy.get(`${r.account}|${adset ? adset.campaignId : objectId}`);
       const code = campaign?.productCode || detectProduct(campaign?.name ?? '', codes) || '';
       return {
         ...r,
-        id: `${key}|${r.date}`,
+        id: `${key}|${new Date(r.at).getTime()}`,
         name: (adset ? adset.name : campaign?.name) || objectId,
         campaignName: adset ? campaign?.name || '' : '',
         accountName: account.name || '',

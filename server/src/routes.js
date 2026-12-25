@@ -375,8 +375,10 @@ router.get('/advisor', can('report.view'), async (req, res) => {
 
 router.get('/budget-effect', can('report.view'), async (req, res) => {
   const days = Number(req.query.days) === 2 ? 2 : 1;
-  const lookback = Number(req.query.lookback) === 30 ? 30 : 14;
-  res.json(await loadBudgetEffect({ days, lookback, ownerId: req.user._id, leadSource: leadSourceOf(req) }));
+  const until = isDate(req.query.to) ? text(req.query.to) : today();
+  const since = isDate(req.query.from) ? text(req.query.from) : addDays(until, -13);
+  if (since > until || since < addDays(until, -92)) throw fail(400, 'Chọn khoảng ngày tối đa 3 tháng, từ ngày không sau đến ngày');
+  res.json(await loadBudgetEffect({ days, since, until, ownerId: req.user._id, leadSource: leadSourceOf(req) }));
 });
 
 // Chỉ chủ web được xem người khác: userId = id một người, hoặc "all". Nhân viên luôn chỉ thấy của mình.
