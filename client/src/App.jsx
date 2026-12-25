@@ -24,6 +24,7 @@ import Setup from './Setup.jsx';
 import Teams from './Teams.jsx';
 import { THEME } from './theme.js';
 import Users from './Users.jsx';
+import StickyHead from './StickyHead';
 
 // [khóa, tên, trang, vai trò được vào (null: theo quyền "khóa.view"), mô tả]
 const TABS = [
@@ -269,6 +270,7 @@ export default function App() {
           )}
         </div>
         {!waiting && <Page key={LEAD_PAGES.includes(current) ? `${me.leadSource}|${MERGE_PAGES.includes(current) ? owners : ''}` : current} owners={owners} me={me} reload={load} goTo={open} can={can} viewAs={(id) => viewAs(id, 'report')} />}
+        <StickyHead />
       </main>
     </>
   );

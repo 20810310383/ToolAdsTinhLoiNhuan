@@ -1,8 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { AppstoreOutlined, FacebookFilled, GoogleOutlined, CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, ClockCircleOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined, WarningFilled } from '@ant-design/icons';
-import StickyHead from './StickyHead';
-import StickyScrollX from './StickyScrollX';
+import { AppstoreOutlined, ArrowDownOutlined, ArrowUpOutlined, FacebookFilled, GoogleOutlined, CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, ClockCircleOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined, WarningFilled } from '@ant-design/icons';
 import { Button, Checkbox, Drawer, Popover, Tooltip } from 'antd';
 import { api, copyText, day, getViewAs, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
 import { addSpend, rowKey, scaleProfit } from './rows.js';
@@ -255,8 +253,8 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
       style.textContent = widthCss(cols, next);
       if (save) saveWidths(next);
     };
-    const up = () => stop(true);
-    const cancel = () => stop(false);
+    const up = (ev) => { if (ev.pointerId === e.pointerId) stop(true); };
+    const cancel = (ev) => { if (ev.pointerId === e.pointerId) stop(false); };
     const esc = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); stop(false); } };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -265,8 +263,23 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
   };
   // Kéo cột: axis 'x' = kéo tiêu đề trong bảng, 'y' = kéo trong danh sách "Cột hiển thị".
   // Cả cột nhấc lên đi theo chuột, các cột khác trượt sang nhường chỗ. Chỉ dịch hình bằng transform, thả tay mới đổi thứ tự thật.
+  // Trên điện thoại: vuốt tiêu đề vẫn là cuộn bảng, giữ yên một chút rồi mới kéo cột. '' | 'wait' (đang giữ) | 'lift' (đã nhấc cột).
+  const holding = useRef('');
+  useEffect(() => {
+    // Phải gắn sẵn với passive:false thì lúc đã nhấc cột mới chặn được trình duyệt cuộn trang.
+    const noScroll = (ev) => { if (holding.current === 'lift') ev.preventDefault(); };
+    const noMenu = (ev) => { if (holding.current) ev.preventDefault(); };
+    document.addEventListener('touchmove', noScroll, { passive: false });
+    document.addEventListener('contextmenu', noMenu);
+    return () => { document.removeEventListener('touchmove', noScroll); document.removeEventListener('contextmenu', noMenu); };
+  }, []);
   const startDrag = (e, key, axis) => {
-    if (e.button !== 0 || (axis === 'x' && e.pointerType === 'touch')) return; // chạm tay lên tiêu đề là để cuộn/sắp xếp
+    if (e.button !== 0) return;
+    const hold = axis === 'x' && e.pointerType === 'touch';
+    const start = { x: e.clientX, y: e.clientY };
+    let last = start;
+    let timer = 0;
+    let frame = 0;
     const isX = axis === 'x';
     const at = (ev) => (isX ? ev.clientX : ev.clientY);
     const span = (el) => { const b = el.getBoundingClientRect(); return isX ? [b.left, b.right] : [b.top, b.bottom]; };
@@ -292,8 +305,14 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
       document.body.classList.add('col-dragging');
     };
     const move = (ev) => {
+      if (ev.pointerId !== undefined && ev.pointerId !== e.pointerId) return; // ngón tay thứ hai
+      last = { x: ev.clientX, y: ev.clientY };
       const raw = at(ev) - base() - from;
       if (!items) {
+        if (hold) { // còn đang giữ mà ngón tay đã đi xa: người dùng đang cuộn
+          if (Math.hypot(last.x - start.x, last.y - start.y) > 10) stop(false);
+          return;
+        }
         if (Math.abs(raw) < 6) return;
         lift();
       }
@@ -315,12 +334,15 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', cancel);
       window.removeEventListener('keydown', esc, true);
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      holding.current = '';
       if (!items) return;
       document.body.classList.remove('col-dragging');
       // Trình duyệt bắn thêm 1 click sau khi thả: chặn để không thành bấm sắp xếp.
       const block = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
       window.addEventListener('click', block, true);
-      const free = () => setTimeout(() => window.removeEventListener('click', block, true), 0);
+      const free = () => setTimeout(() => window.removeEventListener('click', block, true), hold ? 400 : 0);
       if (held) window.addEventListener('pointerup', free, { once: true }); // bấm Esc khi chưa nhả chuột: chặn tới lúc nhả
       else free();
       const seen = items.map((x) => span(x.els[0])[0]);
@@ -344,6 +366,27 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', cancel);
     window.addEventListener('keydown', esc, true);
+    if (!hold) return;
+    // Đưa cột tới sát mép thì bảng tự cuộn theo, để kéo được sang cột đang khuất.
+    const scroller = box.closest('.rp-table');
+    const autoScroll = () => {
+      const r = scroller.getBoundingClientRect();
+      const step = last.x > r.right - 48 ? 8 : last.x < r.left + r.width * 0.25 ? -8 : 0;
+      const before = scroller.scrollLeft;
+      if (step) scroller.scrollLeft += step;
+      if (scroller.scrollLeft !== before) move({ clientX: last.x, clientY: last.y });
+      frame = requestAnimationFrame(autoScroll);
+    };
+    holding.current = 'wait';
+    timer = setTimeout(() => {
+      holding.current = 'lift';
+      lift();
+      to = me;
+      navigator.vibrate?.(15);
+      // Chỉ tự cuộn sau khi ngón tay đã kéo đi, không thì giữ cột ở mép là bảng trôi ngay.
+      const wait = () => { frame = Math.hypot(last.x - start.x, last.y - start.y) > 12 ? requestAnimationFrame(autoScroll) : requestAnimationFrame(wait); };
+      if (scroller) wait();
+    }, 300);
   };
   const [verdict, setVerdict] = useState('');
   const pickVerdict = (v) => { setPage(1); setPicked(new Set()); setVerdict((old) => (old === v ? '' : v)); };
@@ -687,7 +730,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
   const colButton = (
     <Popover trigger="click" placement="bottomRight" title="Cột hiển thị" content={(
       <div className="col-pick" data-cols>
-        <small>Kéo <HolderOutlined /> để đổi vị trí cột</small>
+        <small>Kéo <HolderOutlined /> hoặc bấm mũi tên để đổi vị trí cột</small>
         <div className="col-row">
           <span className="col-grip" aria-hidden="true" style={{ visibility: 'hidden' }}><HolderOutlined /></span>
           <Checkbox checked={on('stt')} onChange={(e) => saveHidden(e.target.checked ? hidden.filter((x) => x !== 'stt') : [...hidden, 'stt'])}>STT</Checkbox>
@@ -703,6 +746,10 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
               requestAnimationFrame(() => el.focus());
             }}><HolderOutlined /></button>
             <Checkbox checked={on(k)} onChange={(e) => saveHidden(e.target.checked ? hidden.filter((x) => x !== k) : [...hidden, k])}>{label}</Checkbox>
+            <span className="col-move">
+              <button type="button" title="Lên trước" aria-label={`Đưa cột ${label} lên trước`} disabled={!i} onClick={() => moveCol(k, colOptions[i - 1][0], false)}><ArrowUpOutlined /></button>
+              <button type="button" title="Ra sau" aria-label={`Đưa cột ${label} ra sau`} disabled={i === colOptions.length - 1} onClick={() => moveCol(k, colOptions[i + 1][0], true)}><ArrowDownOutlined /></button>
+            </span>
           </div>
         ))}
         <div className="col-acts">
@@ -730,7 +777,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
   // Hàm thường (không phải component) để ô tiêu đề giữ nguyên khi vẽ lại lúc đang kéo.
   const th = (k, text, label) => (
     <th key={k} data-col={DEFAULT_ORDER.includes(k) ? k : undefined} className={`sortable ${k === 'leads' ? 'col-lead' : k === 'clicks' ? 'col-clicks' : ''} ${text ? '' : 'num'} ${sort.key === k ? 'sorted' : ''}`} aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-      <button type="button" onClick={() => sortBy(k, text)} onPointerDown={DEFAULT_ORDER.includes(k) ? (e) => startDrag(e, k, 'x') : undefined} title={DEFAULT_ORDER.includes(k) ? 'Bấm để sắp xếp, giữ và kéo để đổi vị trí cột' : 'Bấm để sắp xếp'}>
+      <button type="button" onClick={() => sortBy(k, text)} onPointerDown={DEFAULT_ORDER.includes(k) ? (e) => startDrag(e, k, 'x') : undefined} title={DEFAULT_ORDER.includes(k) ? 'Bấm để sắp xếp, giữ và kéo để đổi vị trí cột (trên điện thoại: giữ yên một chút rồi kéo)' : 'Bấm để sắp xếp'}>
         {label}<i className="arrow">{sort.key === k ? (sort.dir === 'asc' ? <CaretUpOutlined /> : <CaretDownOutlined />) : <SwapOutlined rotate={90} />}</i>
       </button>
       <span className="col-size" aria-hidden="true" title="Kéo để chỉnh độ rộng cột, bấm đúp để về mặc định" onPointerDown={(e) => startResize(e, k, widthCols)} onDoubleClick={() => resetWidth(k)} />
@@ -990,7 +1037,6 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
                     </div>
                   )}
                   {!dateBar && di === 0 && <div className="col-bar">{colTools}</div>}
-          <StickyHead />
           <section className="card table rp-table">
             <style ref={widthStyle}>{widthCss(widthCols, widths)}</style>
             <table>
@@ -1022,7 +1068,6 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
               )}
             </table>
           </section>
-          <StickyScrollX />
                 </div>
               );
             });

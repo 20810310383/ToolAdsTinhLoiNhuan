@@ -67,6 +67,20 @@ function UserSelect({ users, value, onChange }) {
   );
 }
 
+const PHONE = '(max-width: 760px)';
+
+// Điện thoại dựng bảng khác: chỉ một cột ghim bên trái, còn lại dành hết cho 24 giờ.
+function useMobile() {
+  const [mobile, setMobile] = useState(() => window.matchMedia(PHONE).matches);
+  useEffect(() => {
+    const query = window.matchMedia(PHONE);
+    const change = () => setMobile(query.matches);
+    query.addEventListener('change', change);
+    return () => query.removeEventListener('change', change);
+  }, []);
+  return mobile;
+}
+
 export default function PriceGrid({ goTo, can }) {
   const users = useUsers();
   const [filter, setFilter] = useState({ from: day(), to: day(), productCode: '', accountId: '', userId: '', leadSource: '', platform: 'facebook' });
@@ -121,6 +135,25 @@ export default function PriceGrid({ goTo, can }) {
   const updated = data?.updatedAt ? new Date(data.updatedAt).toLocaleTimeString('vi-VN') : '—';
   const hourNow = nowHour();
   const today = day();
+  const mobile = useMobile();
+  const box = useRef(null);
+  const scrolled = useRef('');
+  // Đưa cột giờ hiện tại về sát mép phải để thấy luôn các giờ vừa qua.
+  const toNow = useCallback((behavior) => {
+    const el = box.current;
+    if (!el) return;
+    const th = el.querySelector('th.now');
+    el.scrollTo({ left: th ? th.offsetLeft + th.offsetWidth - el.clientWidth : 0, behavior });
+  }, []);
+  const stepHours = (dir) => box.current?.scrollBy({ left: dir * Math.max(56, box.current.clientWidth - 160), behavior: 'smooth' });
+  // Chỉ tự cuộn khi mở trang hoặc đổi nền tảng/ngày, không giật bảng mỗi lần làm mới.
+  useEffect(() => {
+    const key = `${filter.platform}|${filter.to}`;
+    if (!mobile) { scrolled.current = ''; return; }
+    if (!data || scrolled.current === key) return;
+    scrolled.current = key;
+    toNow('auto');
+  }, [data, mobile, filter.platform, filter.to, toNow]);
   const quick = (days) => set({ from: day(-days), to: day() });
   const google = filter.platform === 'google';
   const [, platLabel, platIcon] = PLATFORMS.find(([key]) => key === filter.platform);
@@ -207,16 +240,25 @@ export default function PriceGrid({ goTo, can }) {
             </div>
           </div>
 
-          <div className="grid-scroll">
-            <table className="price-grid">
+          {mobile && (
+            <div className="grid-nav">
+              <button type="button" onClick={() => stepHours(-1)}>‹ Giờ trước</button>
+              <button type="button" className="now" onClick={() => toNow('smooth')} disabled={filter.to !== today}>Giờ hiện tại</button>
+              <button type="button" onClick={() => stepHours(1)}>Giờ sau ›</button>
+            </div>
+          )}
+          <div className="grid-scroll" ref={box}>
+            <table className={`price-grid ${mobile ? 'm' : ''}`}>
               <thead>
                 <tr>
-                  <th className="s1">Ngày</th>
-                  <th className="s2">{filter.userId === 'all' ? 'Người dùng · Tài khoản' : 'Tài khoản'}</th>
-                  <th className="s3">Mã SP</th>
-                  <th className="num">Hòa vốn</th>
+                  {mobile ? <th className="m-id">Sản phẩm</th> : <>
+                    <th className="s1">Ngày</th>
+                    <th className="s2">{filter.userId === 'all' ? 'Người dùng · Tài khoản' : 'Tài khoản'}</th>
+                    <th className="s3">Mã SP</th>
+                    <th className="num">Hòa vốn</th>
+                  </>}
                   {HOURS.map((h) => <th key={h} className={`h ${filter.to === today && h === hourNow ? 'now' : ''}`}>{hh(h)}</th>)}
-                  <th className="num">Mới nhất</th>
+                  {!mobile && <th className="num">Mới nhất</th>}
                 </tr>
               </thead>
               <tbody>
@@ -226,44 +268,65 @@ export default function PriceGrid({ goTo, can }) {
                   const latest = r.stats.latest;
                   const k = rowKey(r);
                   const showAdsets = allAdsets !== adsetOpen.has(k);
+                  const account = filter.userId === 'all' && r.owner ? `${r.owner} · ${r.account}` : r.account;
+                  const ids = rowKey(r) === open && <div className="camp-ids">{r.campaigns.map((c) => <span key={c.id} title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(c.id, 'ID chiến dịch')}>{c.name}<small>ID: {c.id}</small></span>)}</div>;
+                  const toggles = <>{r.campaigns?.length > 0 && <button type="button" className="camp-toggle" onClick={() => setOpen(rowKey(r) === open ? null : rowKey(r))}>{rowKey(r) === open ? 'Ẩn' : `${r.campaigns.length} chiến dịch`}</button>}{r.adsets?.length > 0 && <button type="button" className="camp-toggle" onClick={() => toggleAdsets(k)}>{showAdsets ? 'Ẩn nhóm' : `${r.adsets.length} nhóm`}</button>}</>;
                   return (
                     <Fragment key={k}>
                     <tr className={newDay ? 'day-start' : ''}>
-                      <td className="s1">{newDay ? <b>{viDate(r.date)}</b> : ''}</td>
-                      <td className="s2">{filter.userId === 'all' && r.owner ? `${r.owner} · ${r.account}` : r.account}</td>
-                      <td className="s3"><span className="code">{r.productCode || '—'}</span>{rowKey(r) === open && <div className="camp-ids">{r.campaigns.map((c) => <span key={c.id} title="Bấm để sao chép ID chiến dịch" onClick={() => copyText(c.id, 'ID chiến dịch')}>{c.name}<small>ID: {c.id}</small></span>)}</div>}{r.campaigns?.length > 0 && <button type="button" className="camp-toggle" onClick={() => setOpen(rowKey(r) === open ? null : rowKey(r))}>{rowKey(r) === open ? 'Ẩn' : `${r.campaigns.length} chiến dịch`}</button>}{r.adsets?.length > 0 && <button type="button" className="camp-toggle" onClick={() => toggleAdsets(k)}>{showAdsets ? 'Ẩn nhóm' : `${r.adsets.length} nhóm`}</button>}</td>
-                      <td className="num be">{r.breakeven == null ? '—' : money(r.breakeven)}</td>
+                      {mobile ? (
+                        <td className="m-id">
+                          {newDay && <span className="m-date">{viDate(r.date)}</span>}
+                          <span className="code">{r.productCode || '—'}</span>
+                          <small className="m-acc">{account}</small>
+                          <small className="m-num">Hòa vốn <b>{r.breakeven == null ? '—' : short(r.breakeven)}</b></small>
+                          <small className={`m-num ${tone(latest, r.breakeven)}`}>Mới nhất <b>{latest === null ? '—' : short(latest)}</b></small>
+                          {ids}{toggles}
+                        </td>
+                      ) : <>
+                        <td className="s1">{newDay ? <b>{viDate(r.date)}</b> : ''}</td>
+                        <td className="s2">{account}</td>
+                        <td className="s3"><span className="code">{r.productCode || '—'}</span>{ids}{toggles}</td>
+                        <td className="num be">{r.breakeven == null ? '—' : money(r.breakeven)}</td>
+                      </>}
                       {r.prices.map((p, h) => (
                         <td key={h} className={`c ${tone(p, r.breakeven)} ${r.date === today && h === hourNow ? 'now' : ''} ${r.estimated?.[h] ? 'est' : ''}`}
                           title={p === null ? '' : `${viDate(r.date)} ${hh(h)} · giá số ${money(p)}${r.breakeven == null ? '' : ` · hòa vốn ${money(r.breakeven)}`}${r.estimated?.[h] ? ' · tạm tính: chi phí theo lần lấy số gần nhất' : ''}`}>
                           {p === null ? '' : <>{compact ? short(p) : money(p)}<small className="lead-n">{r.leads?.[h] ?? 0} lead</small></>}
                         </td>
                       ))}
-                      <td className={`num last ${tone(latest, r.breakeven)}`}>{latest === null ? '—' : money(latest)}</td>
+                      {!mobile && <td className={`num last ${tone(latest, r.breakeven)}`}>{latest === null ? '—' : money(latest)}</td>}
                     </tr>
                     {showAdsets && r.adsets.map((a) => (
                       <tr key={a.id} className="adset-row">
-                        <td className="s1" />
-                        <td className="s2 adset-name" colSpan={3} title={`Chiến dịch: ${a.campaignName} · ID nhóm: ${a.id}`}><span className="an-name"><EnterOutlined className="sub-ico" /> {a.name}</span><small className="an-camp">{a.campaignName}</small></td>
+                        {mobile ? (
+                          <td className="m-id adset-m" onClick={() => copyText(a.id, 'ID nhóm')} title={`Chiến dịch: ${a.campaignName} · ID nhóm: ${a.id}`}>
+                            <span className="an-name"><EnterOutlined className="sub-ico" /> {a.name}</span>
+                            <small className={`m-num ${tone(a.stats.latest, r.breakeven)}`}>Mới nhất <b>{a.stats.latest === null ? '—' : short(a.stats.latest)}</b></small>
+                          </td>
+                        ) : <>
+                          <td className="s1" />
+                          <td className="s2 adset-name" colSpan={3} title={`Chiến dịch: ${a.campaignName} · ID nhóm: ${a.id}`}><span className="an-name"><EnterOutlined className="sub-ico" /> {a.name}</span><small className="an-camp">{a.campaignName}</small></td>
+                        </>}
                         {a.prices.map((p, h) => (
                           <td key={h} className={`c ${tone(p, r.breakeven)} ${a.estimated?.[h] ? 'est' : ''}`}
                             title={p === null ? '' : `${a.name} · ${hh(h)} · giá số ${money(p)}${a.estimated?.[h] ? ' · tạm tính' : ''}`}>
                             {p === null ? '' : <>{compact ? short(p) : money(p)}<small className="lead-n">{a.leads?.[h] ?? 0} lead</small></>}
                           </td>
                         ))}
-                        <td className={`num last ${tone(a.stats.latest, r.breakeven)}`}>{a.stats.latest === null ? '—' : money(a.stats.latest)}</td>
+                        {!mobile && <td className={`num last ${tone(a.stats.latest, r.breakeven)}`}>{a.stats.latest === null ? '—' : money(a.stats.latest)}</td>}
                       </tr>
                     ))}
                     </Fragment>
                   );
                 })}
-                {!shown.length && <tr><td colSpan={29} className="empty">Chưa có dữ liệu trong khoảng này. Số được ghi mỗi lần hệ thống lấy số mới, từ lúc bật tính năng.</td></tr>}
+                {!shown.length && <tr><td colSpan={mobile ? 25 : 29} className="empty">Chưa có dữ liệu trong khoảng này. Số được ghi mỗi lần hệ thống lấy số mới, từ lúc bật tính năng.</td></tr>}
               </tbody>
             </table>
           </div>
 
           <div className="grid-foot">
-            <span className="muted-line">Cập nhật lúc {updated} · tự làm mới mỗi 1 phút · rê chuột vào ô để xem chi tiết</span>
+            <span className="muted-line">Cập nhật lúc {updated} · tự làm mới mỗi 1 phút{mobile ? '' : ' · rê chuột vào ô để xem chi tiết'}</span>
             <span className="pager">
               <select value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }} aria-label="Số dòng mỗi trang">
                 {[20, 30, 50, 100].map((n) => <option key={n} value={n}>{n} dòng/trang</option>)}

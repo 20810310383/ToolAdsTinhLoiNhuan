@@ -196,7 +196,7 @@ export default function Daily({ can }) {
         </div>
       </section>
       {error && <p className="notice error">{error}</p>}
-      <section className="card table stack daily-scroll">
+      <section className="card table daily-scroll">
         {!data ? <p className="muted">Đang tải…</p> : !data.days.length ? <p className="muted">Không có số liệu trong khoảng này.</p> : (
           <table className={`daily${compact ? ' compact' : ''}`} ref={tableRef}>
             <thead>
