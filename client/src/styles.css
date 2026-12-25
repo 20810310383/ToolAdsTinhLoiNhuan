@@ -1462,14 +1462,18 @@ button.gads-icon { flex: none; width: 34px; min-height: 34px; padding: 0; displa
   .card.table.rp-table { overflow: auto; max-height: calc(100vh - var(--header-h, 64px) - 24px); }
   .card.table.rp-table thead th { position: sticky; top: 0; z-index: 3; background: #f1f5f9; box-shadow: 0 1px 0 rgba(100,116,139,.3); }
 }
-/* Mobile: tràn sát 2 mép, chữ và ô gọn, vuốt ngang để xem */
+/* Bản sao tiêu đề bảng trên điện thoại (StickyHead.jsx) */
+.card.table.rp-table.rp-headfix { display: none; position: fixed; z-index: 6; margin: 0; max-height: none; overflow-y: hidden; scrollbar-width: none; box-shadow: 0 6px 10px -6px rgba(16,26,43,.3); }
+.card.table.rp-headfix::-webkit-scrollbar { display: none; }
+.card.table.rp-headfix table { table-layout: fixed; min-width: 0; }
+/* Mobile: tràn sát 2 mép, chữ và ô gọn; bảng chỉ vuốt ngang, vuốt dọc là cuộn cả trang */
 @media (max-width: 760px) {
   /* -14px = padding trái/phải của main */
-  .card.table.rp-table { overflow: auto; -webkit-overflow-scrolling: touch; margin-inline: -14px; border-radius: 0; border-left: 0; border-right: 0; max-height: calc(100dvh - var(--header-h, 58px) - 8px); }
+  .card.table.rp-table { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: none; -webkit-overflow-scrolling: touch; margin-inline: -14px; border-radius: 0; border-left: 0; border-right: 0; }
   .rp-table table { width: 100%; font-size: 12px; }
   .card.table.rp-table th, .card.table.rp-table td { padding: 6px; border-right: 1px solid #eef1f6; vertical-align: middle; }
   .card.table.rp-table tr > :last-child { border-right: 0; }
-  .card.table.rp-table thead th { position: sticky; top: 0; z-index: 3; background: #f1f5f9; box-shadow: 0 1px 0 rgba(100,116,139,.3); font-size: 10.5px; letter-spacing: 0; line-height: 1.25; }
+  .card.table.rp-table thead th { background: #f1f5f9; box-shadow: 0 1px 0 rgba(100,116,139,.3); font-size: 10.5px; letter-spacing: 0; line-height: 1.25; }
   .card.table.rp-table thead th button { font-size: inherit; letter-spacing: 0; padding: 0; min-height: 0; gap: 2px; }
   .card.table.rp-table td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .card.table.rp-table th.pick, .card.table.rp-table td.pick { width: 1%; padding-inline: 6px 4px; text-align: center; }
