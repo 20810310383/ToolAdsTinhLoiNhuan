@@ -1376,3 +1376,17 @@ button.gads-icon { flex: none; width: 34px; min-height: 34px; padding: 0; displa
 /* Dòng khách tự nhiên (lead không thuộc nhóm quảng cáo nào) */
 .rp-table tbody tr.organic:not(.picked) > td { background: #f1faf4; }
 .pick-popup .ant-select-item-option-selected:not(.ant-select-item-option-disabled) { background: #eef4ff; } .pick-popup .ant-select-item-option-active:not(.ant-select-item-option-disabled) { background: #f4f6fb; }
+
+/* Hiệu quả đổi ngân sách */
+.be-filters .be-note { display: flex; align-items: center; gap: 6px; margin: 0 0 0 auto; color: var(--muted); font-size: 12.5px; }
+.be-sub { display: block; color: var(--muted); font-size: 12px; font-weight: 500; }
+.be-sub.up { color: var(--gain); }
+.be-sub.down { color: var(--loss); }
+.be-name { min-width: 220px; }
+.be-bar { display: flex; gap: 2px; height: 6px; margin-top: 4px; border-radius: 999px; overflow: hidden; }
+.be-bar i.good { background: #12a150; }
+.be-bar i.same { background: #9aa6bd; }
+.be-bar i.bad { background: #d92d20; }
+.pill.same { background: var(--brand-soft); color: var(--brand-dark); }
+.be-empty { padding: 24px; text-align: center; }
+.chip.gg { background: #fff3e0; border-color: #ffe0b2; color: #a85b00; }

@@ -16,6 +16,7 @@ import PriceTrend from './PriceTrend.jsx';
 import PriceGrid from './PriceGrid.jsx';
 import Products from './Products.jsx';
 import Report from './Report.jsx';
+import BudgetEffect from './BudgetEffect.jsx';
 import PasswordModal from './PasswordModal.jsx';
 import { HIDDEN_PAGES } from './pages.js';
 import Setup from './Setup.jsx';
@@ -27,6 +28,7 @@ import Users from './Users.jsx';
 const TABS = [
   ['setup', 'Cài đặt', Setup, false, 'Nhập các key một lần để số hiện lên Google Sheet của bạn.'],
   ['report', 'Báo cáo', Report, false, 'Chi tiêu, lead và lợi nhuận theo ngày, theo chiến dịch.'],
+  ['budgeteffect', 'Hiệu quả đổi ngân sách', BudgetEffect, false, 'Giá số trước và sau mỗi lần tăng / giảm ngân sách.'],
   ['daily', 'Chi tiêu hàng ngày', Daily, false, 'Bảng mỗi ngày một dòng, mỗi mã sản phẩm có chi tiêu, lead, giá số, hòa vốn; đỏ là lỗ, tím là hơi lỗ.'],
   ['orders', 'Đơn hàng', Orders, false, 'Đơn đặt từ web khách đổ về qua API, dùng để tính lead theo ngày và nhóm quảng cáo.'],
   ['trend', 'Giá số', PriceTrend, false, 'Biểu đồ biến động giá số theo giờ trong ngày, so với mức hòa vốn.'],
@@ -43,7 +45,9 @@ const TABS = [
 ];
 
 // Các trang có số lead: đổi nguồn lead ở đây thì cả trang tải lại.
-const LEAD_PAGES = ['report', 'daily', 'trend', 'care', 'pricesheet'];
+// Trang không có quyền riêng thì đi theo quyền của trang khác.
+const PERM_OF = { budgeteffect: 'report' };
+const LEAD_PAGES = ['report', 'budgeteffect', 'daily', 'trend', 'care', 'pricesheet'];
 
 function Login({ onDone }) {
   const [error, setError] = useState('');
@@ -169,7 +173,7 @@ export default function App() {
 
   const perms = me.permissions ?? [];
   const can = (...keys) => me.role === 'admin' || keys.some((k) => perms.includes(k));
-  const tabs = TABS.filter((t) => (t[3] ? t[3].includes(me.role) : me.role === 'admin' || perms.includes(`${t[0]}.view`)));
+  const tabs = TABS.filter((t) => (t[3] ? t[3].includes(me.role) : me.role === 'admin' || perms.includes(`${PERM_OF[t[0]] || t[0]}.view`)));
   if (!tabs.length) return (
     <ConfigProvider theme={THEME}>
       <Result className="no-access" icon={<LockOutlined />} title="Tài khoản chưa được cấp trang nào" subTitle="Nhờ admin mở quyền ở trang Người dùng, rồi tải lại trang này."

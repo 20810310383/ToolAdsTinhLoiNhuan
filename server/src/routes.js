@@ -6,7 +6,7 @@ import { canViewUser, PAGES, PRESETS, ROLES, roleOf, sanitize } from './permissi
 import { combineReports, sharedAccounts } from './combine.js';
 import { config } from './config.js';
 import { normalizeSettings } from './advisor.js';
-import { loadAdvisor, loadAdvisorSettings, loadReport, loadTrend, loadTrendGrid, loadCare, loadPriceSheet } from './data.js';
+import { loadAdvisor, loadAdvisorSettings, loadBudgetEffect, loadReport, loadTrend, loadTrendGrid, loadCare, loadPriceSheet } from './data.js';
 import { addDays, isDate, today } from './dates.js';
 import { AdAccount, Adset, AdsetStat, AdvisorSetting, AppSetting, BudgetLog, Campaign, DailyStat, Order, Product, ReportOverride, Team, User } from './models.js';
 import { countSkus, DEDUPE_DAYS, DEDUPE_LOOKBACK, filterSku, fillAdNames, findDuplicates, NO_SKU, newOrderKey, normalizeOrder, orderChannel, withCode } from './orders.js';
@@ -371,6 +371,12 @@ router.get('/advisor', can('report.view'), async (req, res) => {
   const onlyActive = text(req.query.onlyActive) !== '0';
   const live = config.liveMinutes || config.syncMinutes;
   res.json({ ...(await loadAdvisor({ from, to, level, accountId, onlyActive, ownerId: req.user._id, leadSource: leadSourceOf(req) })), refreshMinutes: live });
+});
+
+router.get('/budget-effect', can('report.view'), async (req, res) => {
+  const days = Number(req.query.days) === 2 ? 2 : 1;
+  const lookback = Number(req.query.lookback) === 30 ? 30 : 14;
+  res.json(await loadBudgetEffect({ days, lookback, ownerId: req.user._id, leadSource: leadSourceOf(req) }));
 });
 
 // Chỉ chủ web được xem người khác: userId = id một người, hoặc "all". Nhân viên luôn chỉ thấy của mình.

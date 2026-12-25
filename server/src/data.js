@@ -1,13 +1,14 @@
 import { evaluate, metrics, normalizeSettings } from './advisor.js';
-import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, PriceSnapshot, AdsetSnapshot, Product, User } from './models.js';
+import { AdAccount, Adset, AdsetStat, AdvisorSetting, Campaign, DailyStat, PriceSnapshot, AdsetSnapshot, BudgetLog, Product, User } from './models.js';
 import { buildReport, detectProduct } from './report.js';
 import { budgetVnd, campaignsWithAdsetBudget, isGone } from './budgetAlert.js';
 import { buildTrend, fillHours, lastHourOf } from './trend.js';
 import { buildPriceRow } from './priceSheet.js';
-import { addDays } from './dates.js';
+import { addDays, today } from './dates.js';
 import { loadOrderLeadHours, loadOrderLeads } from './orders.js';
 import { organicRows, splitLeads } from './leftover.js';
 import { loadBudgetHistory } from './budgetLog.js';
+import { keyOf, measureChanges } from './budgetEffect.js';
 
 /** Lấy số trong database rồi tính báo cáo. Mỗi người chỉ thấy số của chính mình (`ownerId`). */
 /** accountId rỗng = tất cả; có thể là nhiều id cách nhau bằng dấu phẩy. */
@@ -610,4 +611,72 @@ export async function loadPriceSheet({ date, ownerId, accountId, leadSource = ''
   for (const r of rows) summary[r.level]++;
   const updatedAt = accounts.map((a) => a.lastSyncAt).filter(Boolean).sort().at(-1) ?? null;
   return { date, updatedAt, summary, rows, products: scope.codes, accounts: accounts.map((a) => ({ id: String(a._id), name: a.name })) };
+}
+
+/** Trang "Hiệu quả đổi ngân sách": mỗi lần đổi trong `lookback` ngày gần đây, giá số trước và sau. */
+export async function loadBudgetEffect({ ownerId, days, lookback, leadSource = '' }) {
+  const to = today();
+  const since = addDays(to, -lookback);
+  const from = addDays(since, -days);
+  const accounts = await AdAccount.find({ owner: ownerId }).lean();
+  const byId = new Map(accounts.map((a) => [String(a._id), a]));
+  const allIds = accounts.map((a) => a._id);
+  // Lấy log sớm hơn vài ngày để biết có lần đổi nào chen vào khoảng "trước" không.
+  const logs = await BudgetLog.find({ account: { $in: allIds }, at: { $gte: new Date(`${from}T00:00:00+07:00`) } }).lean();
+  if (!logs.length) return { ...measureChanges([], new Map(), { days, since }), days, lookback };
+
+  const idsOf = (level) => [...new Set(logs.filter((l) => l.level === level).map((l) => l.objectId))];
+  const range = { account: { $in: allIds }, date: { $gte: from, $lte: to } };
+  const [adsetStats, dailyStats, adsets, campaigns, products, ol] = await Promise.all([
+    AdsetStat.find({ ...range, adsetId: { $in: idsOf('adset') } }).lean(),
+    DailyStat.find({ ...range, campaignId: { $in: idsOf('campaign') } }).lean(),
+    Adset.find({ account: { $in: allIds } }, 'account adsetId campaignId name').lean(),
+    Campaign.find({ account: { $in: allIds } }).lean(),
+    Product.find({ owner: ownerId }).lean(),
+    orderLeadsFor(ownerId, from, to, allIds, leadSource),
+  ]);
+
+  const stats = new Map();
+  const add = (level, id, s) => {
+    const account = byId.get(String(s.account));
+    if (!account) return;
+    const key = keyOf(s.account, level, id);
+    if (!stats.has(key)) stats.set(key, new Map());
+    const cur = stats.get(key).get(s.date) || { spend: 0, leads: 0 };
+    cur.spend += s.spend * account.spendFactor;
+    cur.leads += ol?.owns(account)
+      ? ol[level](account, s.date, id)
+      : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0;
+    stats.get(key).set(s.date, cur);
+  };
+  for (const s of adsetStats) add('adset', s.adsetId, s);
+  for (const s of dailyStats) add('campaign', s.campaignId, s);
+
+  const { rows, summary } = measureChanges(logs, stats, { days, since });
+  const campaignBy = new Map(campaigns.map((c) => [`${c.account}|${c.campaignId}`, c]));
+  const adsetBy = new Map(adsets.map((a) => [`${a.account}|${a.adsetId}`, a]));
+  const codes = products.map((p) => p.code);
+  return {
+    days,
+    lookback,
+    summary,
+    rows: rows.map(({ key, objectId, ...r }) => {
+      const account = byId.get(r.account);
+      const adset = r.level === 'adset' ? adsetBy.get(`${r.account}|${objectId}`) : null;
+      const campaign = campaignBy.get(`${r.account}|${adset ? adset.campaignId : objectId}`);
+      const code = campaign?.productCode || detectProduct(campaign?.name ?? '', codes) || '';
+      return {
+        ...r,
+        id: `${key}|${r.date}`,
+        name: (adset ? adset.name : campaign?.name) || objectId,
+        campaignName: adset ? campaign?.name || '' : '',
+        accountName: account.name || '',
+        platform: account.platform || 'meta',
+        code,
+        breakeven: products.find((p) => p.code === code)?.breakeven ?? null,
+        from: budgetVnd(r.from, account),
+        to: budgetVnd(r.to, account),
+      };
+    }),
+  };
 }

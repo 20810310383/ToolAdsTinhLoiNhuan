@@ -74,10 +74,13 @@ export async function syncMetaBudgetLog(account, { fetchActivities, unit }) {
 }
 
 /** Gộp 2 nguồn: lần đồng bộ trùng với một dòng của Meta (cùng số mới, trong 24 giờ) thì bỏ. Trả về mới nhất trước. */
-export function mergeLogs(logs) {
+export function dedupeLogs(logs) {
   const meta = logs.filter((l) => l.source === 'meta');
-  return logs
-    .filter((l) => l.source === 'meta' || !meta.some((m) => m.to === l.to && Math.abs(l.at - m.at) < DAY))
+  return logs.filter((l) => l.source === 'meta' || !meta.some((m) => m.to === l.to && Math.abs(l.at - m.at) < DAY));
+}
+
+export function mergeLogs(logs) {
+  return dedupeLogs(logs)
     .sort((a, b) => b.at - a.at)
     .slice(0, 10)
     .map(({ at, from, to, by }) => ({ at, from, to, by: by || '' }));
