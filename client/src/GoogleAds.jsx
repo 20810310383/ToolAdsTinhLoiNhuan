@@ -2,6 +2,7 @@ import { ApiOutlined, CopyOutlined, DeleteOutlined, GoogleOutlined, KeyOutlined,
 import { message, Segmented } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
+import Pick from './Pick.jsx';
 
 const MINUTES = [5, 10, 15, 20, 30, 60];
 const OPS_PER_PULL = 6; // số lượt gọi cho một tài khoản mỗi lần kéo
@@ -270,9 +271,9 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
           )}
           <div className="ggx-interval">
             <label htmlFor="ggx-minutes">Tự đọc số mỗi</label>
-            <select id="ggx-minutes" value={chosenMinutes} disabled={!usage.canEdit || !!busy} onChange={(e) => setDraft(Number(e.target.value))}>
+            <Pick id="ggx-minutes" value={chosenMinutes} disabled={!usage.canEdit || !!busy} onChange={(e) => setDraft(Number(e.target.value))}>
               {MINUTES.map((m) => <option key={m} value={m}>{m} phút{m === 15 ? ' (khuyên dùng)' : ''}</option>)}
-            </select>
+            </Pick>
             {usage.canEdit && (
               <button type="button" className="primary" disabled={!unsaved || !!busy} onClick={saveMinutes}><SaveOutlined /> {busy === 'minutes' ? 'Đang lưu…' : 'Lưu'}</button>
             )}
@@ -331,7 +332,7 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
           <form className="setup-row" onSubmit={addManual}>
             {several && (
               <label>Đọc bằng Gmail
-                <select name="googleLogin">{logins.map((l) => <option key={l.id} value={l.id}>{l.email || 'Gmail kết nối trước đây'}</option>)}</select>
+                <Pick name="googleLogin">{logins.map((l) => <option key={l.id} value={l.id}>{l.email || 'Gmail kết nối trước đây'}</option>)}</Pick>
               </label>
             )}
             <label>ID tài khoản<input name="actId" placeholder="123-456-7890" required /></label>

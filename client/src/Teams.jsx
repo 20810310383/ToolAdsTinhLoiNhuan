@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircleOutlined, CrownOutlined, DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, SafetyOutlined, SearchOutlined, SwapOutlined, TeamOutlined, UserAddOutlined, UserOutlined } from '@ant-design/icons';
 import { Alert, Button, Checkbox, ConfigProvider, Dropdown, Empty, Input, Modal, Select, Skeleton, Tag, Tooltip, message } from 'antd';
+import { searchBy } from './Pick.jsx';
 import { api } from './api.js';
 import { THEME } from './theme.js';
 
@@ -62,7 +63,7 @@ function TeamModal({ team, pick = [], people, admin, onClose, onDone }) {
           <>
             <label htmlFor="tm-leader">Người phụ trách</label>
             <Select id="tm-leader" value={leader} onChange={setLeader} placeholder="Chọn leader hoặc admin" status={tried && errors.leader ? 'error' : ''}
-              showSearch={{ optionFilterProp: 'label' }} notFoundContent="Không tìm thấy leader nào"
+              showSearch={searchBy} notFoundContent="Không tìm thấy leader nào"
               options={leaders.map((p) => ({ value: p.id, label: `${p.name} (${p.role === 'admin' ? 'Admin' : 'Leader'})` }))} />
             {tried && errors.leader && <p className="tm-err">{errors.leader}</p>}
           </>

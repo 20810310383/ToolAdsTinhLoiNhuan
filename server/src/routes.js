@@ -378,7 +378,7 @@ async function combinedReport(params, owners) {
 router.get('/report', can('report.view'), async (req, res) => {
   const live = config.liveMinutes || config.syncMinutes;
   const owners = await reportOwners(req);
-  const params = reportParams(req.query);
+  const params = { ...reportParams(req.query), surcharge: req.query.surcharge === '1' };
   const [report, budgetLimit] = await Promise.all([
     owners ? combinedReport(params, owners) : loadReport({ ...params, ownerId: req.user._id }),
     activeLimit(),
@@ -514,7 +514,7 @@ router.get('/report/matrix', can('daily.view'), async (req, res) => {
   const end = isDate(req.query.to) ? req.query.to : today();
   const start = isDate(req.query.from) ? req.query.from : `${end.slice(0, 8)}01`;
   if (start > end) throw fail(400, 'Khoảng ngày không hợp lệ');
-  const report = await loadReport({ from: start, to: end, group: 'daily', ownerId: req.user._id });
+  const report = await loadReport({ from: start, to: end, group: 'daily', ownerId: req.user._id, surcharge: true });
   const on = await orphanOn(req.user._id);
   const products = on ? await Product.find({ owner: req.user._id }).lean() : [];
   const extra = on ? addOrphanLeads(report, products) : null;

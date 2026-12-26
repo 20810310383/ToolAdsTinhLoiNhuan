@@ -87,7 +87,7 @@ async function trendOrderLeads(scope, from, to) {
   return { owns: (account) => owners.has(String(account.owner)), adset: ol.adset, campaign: ol.campaign };
 }
 
-export async function loadReport({ from, to, group, ownerId, accountId, product = '', adset = '', campaign = '', platform = '' }) {
+export async function loadReport({ from, to, group, ownerId, accountId, product = '', adset = '', campaign = '', platform = '', surcharge = false }) {
   if (!ownerId) throw new Error('Thiếu người dùng');
   const allAccounts = await AdAccount.find({ owner: ownerId }).lean();
   const accounts = allAccounts.filter((a) => inAccounts(accountId, a) && (!platform || (a.platform || 'facebook') === platform));
@@ -147,7 +147,8 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
       impressions: s.impressions || 0,
       clicks: s.clicks || 0,
       frequency: s.frequency || 0,
-      spend: s.spend * factorOf(account),
+      // Báo cáo giữ số kéo từ nền tảng (chỉ nhân hệ số user cài); phụ phí chỉ cộng khi surcharge.
+      spend: s.spend * (surcharge ? factorOf(account) : account.spendFactor || 1),
       leads: byAdset
         ? (ownLeads ? ol.adset(account, s.date, s.adsetId) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0)
         : (ownLeads ? ol.campaign(account, s.date, s.campaignId) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0),

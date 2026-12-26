@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Pager, { usePaged } from './Pager.jsx';
 import ViewOnly from './ViewOnly.jsx';
 import { submitForm, useList } from './useList.js';
+import Pick from './Pick.jsx';
 
 const DEFAULT_ACTION = 'offsite_conversion.fb_pixel_complete_registration';
 const COMMON = [DEFAULT_ACTION, 'offsite_conversion.fb_pixel_lead', 'offsite_conversion.fb_pixel_purchase', 'lead', 'onsite_conversion.messaging_conversation_started_7d'];
@@ -20,9 +21,9 @@ export default function Accounts({ can }) {
     <fieldset className="plain-set" disabled={!edit}>
       <label>Tên hiển thị<input name="name" defaultValue={a.name} required /></label>
       <label>Tính là 1 lead
-        <select name="leadAction" defaultValue={a.leadAction ?? (a.platform === 'google' ? 'conversions' : DEFAULT_ACTION)} key={actions.length}>
+        <Pick name="leadAction" disabled={!edit} defaultValue={a.leadAction ?? (a.platform === 'google' ? 'conversions' : DEFAULT_ACTION)} key={actions.length}>
           {['conversions', ...actions].filter((x, i, arr) => arr.indexOf(x) === i).map((x) => <option key={x}>{x}</option>)}
-        </select>
+        </Pick>
       </label>
       <label>Hệ số chi tiêu<input name="spendFactor" type="number" step="any" min="0" defaultValue={a.spendFactor ?? 1} /></label>
     </fieldset>
@@ -34,14 +35,14 @@ export default function Accounts({ can }) {
       {edit && <form className="card filters" onSubmit={(e) => submitForm(e, (b) => send('/accounts', 'POST', b))}>
         <h3 className="card-title">Thêm tài khoản quảng cáo</h3>
         <label>Nền tảng
-          <select name="platform"><option value="facebook">Meta (Facebook)</option><option value="google">Google Ads</option></select>
+          <Pick name="platform"><option value="facebook">Meta (Facebook)</option><option value="google">Google Ads</option></Pick>
         </label>
         <label>ID tài khoản quảng cáo<input name="actId" inputMode="numeric" required placeholder="Meta: 1234567890 · Google: 123-456-7890" /></label>
         <label>Login customer ID (Google, nếu qua MCC)<input name="loginCustomerId" inputMode="numeric" placeholder="tùy chọn" /></label>
         {fields()}
         <button className="primary">Thêm</button>
       </form>}
-      <p className="hint">Hệ số 1 = tự cộng phụ phí (Facebook 11,1%, Google 12,5%). Khác 1 = nhân đúng số đã nhập, không cộng thêm (1.111 = +11,1%). Tài khoản chạy bằng USD thì nhập tỷ giá đã gồm phí (ví dụ 26000).</p>
+      <p className="hint">Hệ số 1 = Báo cáo giữ đúng số kéo về; Chi tiêu hàng ngày và Tổng hợp mã tự cộng phụ phí (Facebook 11,1%, Google 12,5%). Khác 1 = mọi trang nhân đúng số đã nhập (1.111 = +11,1%). Tài khoản chạy bằng USD thì nhập tỷ giá đã gồm phí (ví dụ 26000).</p>
       {error && <p className="notice error">{error}</p>}
       <div className="list-head plain">
         <b>Tài khoản đã thêm <span className="count">{items.length}</span></b>

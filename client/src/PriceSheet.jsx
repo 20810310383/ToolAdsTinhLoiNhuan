@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { api, copyText, day, money } from './api.js';
+import Pick from './Pick.jsx';
 
 const REFRESH = 60;
 const viDate = (d) => d.split('-').reverse().join('/');
@@ -78,11 +79,11 @@ export default function PriceSheet({ me }) {
           {me.role === 'admin' && users && (
             <div className="ps-field">
               <span className="ps-lbl">2. Của ai?</span>
-              <select value={filter.userId} onChange={(e) => pick({ userId: e.target.value })}>
+              <Pick value={filter.userId} onChange={(e) => pick({ userId: e.target.value })}>
                 <option value="">Của tôi</option>
                 <option value="all">Tất cả nhân viên</option>
                 {users.map((u) => <option key={u.id} value={u.id}>{u.name || u.username}</option>)}
-              </select>
+              </Pick>
             </div>
           )}
           <div className="ps-field grow">
@@ -148,9 +149,9 @@ export default function PriceSheet({ me }) {
         <div className="grid-foot">
           <span className="muted-line">{rows.length} nhóm · {viDate(filter.date)}</span>
           <span className="pager">
-            <select value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }} aria-label="Số dòng mỗi trang">
+            <Pick value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }} aria-label="Số dòng mỗi trang">
               {[20, 30, 50, 100].map((n) => <option key={n} value={n}>{n} dòng/trang</option>)}
-            </select>
+            </Pick>
           </span>
           {pages > 1 && (
             <span className="pager">

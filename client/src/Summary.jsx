@@ -59,7 +59,7 @@ export default function Summary({ can, owners }) {
     const ticket = ++latest.current;
     if (!quiet) { setBusy(true); setRaw(null); }
     try {
-      const query = { ...range, group: 'adset', platform, ...(owners ? { owners } : {}) };
+      const query = { ...range, group: 'adset', platform, surcharge: 1, ...(owners ? { owners } : {}) };
       const next = await api(`/report?${new URLSearchParams(query)}`);
       if (ticket === latest.current) { setRaw(next); setError(''); }
     } catch (e) {

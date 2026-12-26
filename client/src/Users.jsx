@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CloseOutlined, CompassOutlined, CrownOutlined, DeleteOutlined, EditOutlined, EyeOutlined, InfoCircleOutlined, KeyOutlined, LockOutlined, MoreOutlined, NotificationOutlined, PlusOutlined, PoweroffOutlined, SaveOutlined, SearchOutlined, ShoppingCartOutlined, TableOutlined, TeamOutlined, UndoOutlined } from '@ant-design/icons';
 import { Button, Checkbox, ConfigProvider, Dropdown, Input, Modal, Segmented, Select, Switch, Tag, Tooltip, message } from 'antd';
+import { searchBy } from './Pick.jsx';
 import Icon from './Icon.jsx';
 import SheetForm from './SheetForm.jsx';
 import TokenForm from './TokenForm.jsx';
@@ -403,7 +404,7 @@ export default function Users({ me, reload }) {
           </div>
           <div className="pq-find">
             <Input allowClear prefix={<SearchOutlined />} placeholder="Tìm tên…" value={q} onChange={(e) => setQ(e.target.value)} />
-            <Select value={roleFilter} onChange={setRoleFilter} aria-label="Lọc theo vai trò" options={[{ value: '', label: `Tất cả vai trò (${items.length})` }, ...ROLE_ORDER.map((r) => ({ value: r, label: `${ROLE_INFO[r].label} (${counts[r]})` }))]} />
+            <Select showSearch={searchBy} value={roleFilter} onChange={setRoleFilter} aria-label="Lọc theo vai trò" options={[{ value: '', label: `Tất cả vai trò (${items.length})` }, ...ROLE_ORDER.map((r) => ({ value: r, label: `${ROLE_INFO[r].label} (${counts[r]})` }))]} />
           </div>
           <ul className="pq-scroll">
             {groups.map((g) => {

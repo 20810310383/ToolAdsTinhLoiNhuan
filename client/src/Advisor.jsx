@@ -2,6 +2,7 @@ import MoneyInput from './MoneyInput.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircleOutlined, ClockCircleOutlined, CloseOutlined, EditOutlined, QuestionCircleOutlined, RiseOutlined, SettingOutlined, StopOutlined, WarningOutlined } from '@ant-design/icons';
 import { api, copyText, day, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
+import Pick from './Pick.jsx';
 
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['3 ngày', -2, 0], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
 
@@ -221,16 +222,16 @@ export default function Advisor() {
           ))}
         </div>
         <label>Tài khoản
-          <select value={filter.accountId} onChange={(e) => set({ accountId: e.target.value })}>
+          <Pick value={filter.accountId} onChange={(e) => set({ accountId: e.target.value })}>
             <option value="">Tất cả</option>
             {accounts.map((a) => <option key={a._id} value={a._id}>{a.name}</option>)}
-          </select>
+          </Pick>
         </label>
         <label>Hiển thị
-          <select value={filter.onlyActive} onChange={(e) => set({ onlyActive: e.target.value })}>
+          <Pick value={filter.onlyActive} onChange={(e) => set({ onlyActive: e.target.value })}>
             <option value="1">Chỉ đang chạy</option>
             <option value="0">Cả đã tắt</option>
-          </select>
+          </Pick>
         </label>
         <div className="segmented wide" role="group" aria-label="Cấp xem">
           <button className={!adset ? 'active' : ''} onClick={() => set({ level: 'campaign' })}>Chiến dịch</button>
@@ -323,7 +324,7 @@ export default function Advisor() {
               )}
             </table>
           </section>
-          {allRows.length > 10 && (<div className="pager"><span>{(curPage - 1) * size + 1}–{Math.min(curPage * size, allRows.length)} / {allRows.length} dòng</span><button disabled={curPage <= 1} onClick={() => setPage(curPage - 1)}>‹ Trước</button><b>Trang {curPage}/{pages}</b><button disabled={curPage >= pages} onClick={() => setPage(curPage + 1)}>Sau ›</button><select value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }}>{[20, 50, 100].map((n) => <option key={n} value={n}>{n} dòng/trang</option>)}</select></div>)}
+          {allRows.length > 10 && (<div className="pager"><span>{(curPage - 1) * size + 1}–{Math.min(curPage * size, allRows.length)} / {allRows.length} dòng</span><button disabled={curPage <= 1} onClick={() => setPage(curPage - 1)}>‹ Trước</button><b>Trang {curPage}/{pages}</b><button disabled={curPage >= pages} onClick={() => setPage(curPage + 1)}>Sau ›</button><Pick value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }}>{[20, 50, 100].map((n) => <option key={n} value={n}>{n} dòng/trang</option>)}</Pick></div>)}
           <div className="live-bar">
             <span className={`live-dot ${left > 0 ? '' : 'wait'}`} />
             {lastSync ? (<><b>{left > 0 ? `Số mới sau ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Đang chờ số mới từ Meta…'}</b><span>Lấy lần cuối {stamp(lastSync)} · trang tự làm mới mỗi 20 giây</span></>) : <b>Chưa lấy số lần nào</b>}

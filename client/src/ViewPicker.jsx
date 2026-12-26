@@ -1,5 +1,6 @@
 import React from 'react';
 import { Select } from 'antd';
+import { searchBy } from './Pick.jsx';
 import { CloseOutlined, TeamOutlined, UserOutlined } from '@ant-design/icons';
 
 // Màu avatar: cùng một người luôn ra cùng một màu.
@@ -34,7 +35,7 @@ export default function ViewPicker({ options, ...rest }) {
     <Select {...rest} className="page-pick" aria-label="Xem dữ liệu của" mode="multiple" maxTagCount="responsive" allowClear
       prefix={<span className="pick-label"><UserOutlined /> Dữ liệu của</span>}
       options={options} tagRender={tag} listHeight={360} popupMatchSelectWidth={300} placement="bottomRight"
-      classNames={{ popup: { root: 'pick-popup' } }} showSearch={{ optionFilterProp: 'label' }} notFoundContent="Không tìm thấy ai"
+      classNames={{ popup: { root: 'pick-popup' } }} showSearch={searchBy} notFoundContent="Không tìm thấy ai"
       optionRender={({ data }) => (
         <span className="pick-opt">
           <Avatar o={data} />

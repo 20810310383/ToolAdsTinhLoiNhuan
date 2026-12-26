@@ -3,6 +3,7 @@ import { ArrowRightOutlined, CheckOutlined, DeleteOutlined, DownOutlined, UpOutl
 import { Drawer, Empty, Modal, Tag } from 'antd';
 import { api, day } from './api.js';
 import ViewOnly from './ViewOnly.jsx';
+import Pick from './Pick.jsx';
 
 const vnd = (n) => `${Number(n || 0).toLocaleString('vi-VN')} ₫`;
 const pad = (n) => String(n).padStart(2, '0');
@@ -197,23 +198,23 @@ export default function Orders({ me, can }) {
           <label>Đến ngày<input type="date" value={q.to} onChange={set('to')} /></label>
           <label>ID nhóm quảng cáo<input value={q.adsetId} onChange={set('adsetId')} /></label>
           <label>Nguồn
-            <select name="source" value={q.source} onChange={pick}>
+            <Pick name="source" value={q.source} onChange={pick}>
               <option value="">Tất cả nguồn</option>
               <option value="google">Google</option>
               <option value="facebook">Facebook</option>
-            </select>
+            </Pick>
           </label>
           <label title="Đơn không có cả ID nhóm quảng cáo lẫn ID chiến dịch">Nhóm / chiến dịch
-            <select name="noid" value={q.noid} onChange={pick}>
+            <Pick name="noid" value={q.noid} onChange={pick}>
               <option value="">Tất cả</option>
               <option value="1">Không có ID nào</option>
-            </select>
+            </Pick>
           </label>
           <label title="Đơn không có SKU thì lấy SKU theo link khách bấm vào">SKU
-            <select name="sku" value={q.sku} onChange={pick}>
+            <Pick name="sku" value={q.sku} onChange={pick}>
               <option value="">Tất cả SKU</option>
               {skuOpts.map((s) => <option key={s.sku} value={s.sku}>{s.sku === '-' ? 'Không xác định' : s.sku.toUpperCase()} ({s.count})</option>)}
-            </select>
+            </Pick>
           </label>
           <label className="ord-filter-wide">Tìm kiếm<input placeholder="Tên, SĐT, SKU, mã đơn…" value={q.search} onChange={set('search')} /></label>
           <button className="primary">Lọc</button>

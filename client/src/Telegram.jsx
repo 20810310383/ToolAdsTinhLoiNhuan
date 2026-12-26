@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import ViewOnly from './ViewOnly.jsx';
 import { useList } from './useList.js';
+import Pick from './Pick.jsx';
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
@@ -75,16 +76,16 @@ export default function Telegram({ can }) {
             <input placeholder="123456789 hoặc -1001234567890" value={form.chatId} onChange={set('chatId')} />
           </label>
           <label>Giờ gửi tóm tắt cuối ngày
-            <select value={form.summaryHour} onChange={set('summaryHour')}>
+            <Pick value={form.summaryHour} onChange={set('summaryHour')}>
               <option value={-1}>Tắt</option>
               {HOURS.map((h) => <option key={h} value={h}>{h}h</option>)}
-            </select>
+            </Pick>
           </label>
           <label>Không làm phiền từ
-            <select value={form.quietFrom} onChange={set('quietFrom')}>{hourOptions('Không đặt')}</select>
+            <Pick value={form.quietFrom} onChange={set('quietFrom')}>{hourOptions('Không đặt')}</Pick>
           </label>
           <label>Đến
-            <select value={form.quietTo} onChange={set('quietTo')}>{hourOptions('Không đặt')}</select>
+            <Pick value={form.quietTo} onChange={set('quietTo')}>{hourOptions('Không đặt')}</Pick>
           </label>
         </div>
         <h4 className="tg-sub">Mã sản phẩm cần báo <span className="hint">(không chọn = báo tất cả)</span></h4>

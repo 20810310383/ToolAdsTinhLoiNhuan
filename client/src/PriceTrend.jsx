@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircleOutlined, WarningOutlined } from '@ant-design/icons';
 import { api, copyText, day, money } from './api.js';
+import Pick from './Pick.jsx';
 
 const STATUS = {
   ok: ['good', <><CheckCircleOutlined /> Trong hòa vốn</>],
@@ -107,11 +108,11 @@ function UserSelect({ users, value, onChange }) {
   if (!users) return null;
   return (
     <label>Người dùng
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <Pick value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Của tôi</option>
         <option value="all">Tất cả người dùng</option>
         {users.map((u) => <option key={u.id} value={u.id}>{u.name || u.username}</option>)}
-      </select>
+      </Pick>
     </label>
   );
 }
@@ -153,22 +154,22 @@ export default function PriceTrend() {
         <label>Ngày theo dõi<input type="date" value={filter.date} max={day()} onChange={(e) => set({ date: e.target.value })} /></label>
         <UserSelect users={users} value={filter.userId} onChange={(v) => set({ userId: v, accountId: '', productCode: '', campaignId: '' })} />
         <label>Mã sản phẩm
-          <select value={filter.productCode} onChange={(e) => set({ productCode: e.target.value, campaignId: '' })}>
+          <Pick value={filter.productCode} onChange={(e) => set({ productCode: e.target.value, campaignId: '' })}>
             <option value="">Tất cả</option>
             {(data?.products || []).map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          </Pick>
         </label>
         <label>Tài khoản ads
-          <select value={filter.accountId} onChange={(e) => set({ accountId: e.target.value, campaignId: '' })}>
+          <Pick value={filter.accountId} onChange={(e) => set({ accountId: e.target.value, campaignId: '' })}>
             <option value="">Tất cả</option>
             {(data?.accounts || []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
+          </Pick>
         </label>
         <label>Chiến dịch
-          <select value={filter.campaignId} onChange={(e) => set({ campaignId: e.target.value })}>
+          <Pick value={filter.campaignId} onChange={(e) => set({ campaignId: e.target.value })}>
             <option value="">Tất cả chiến dịch</option>
             {(data?.campaigns || []).map((c) => <option key={`${c.account}:${c.id}`} value={c.id}>{c.name}</option>)}
-          </select>
+          </Pick>
         </label>
         <label>Nền tảng<input value="Facebook" disabled /></label>
       </section>

@@ -52,7 +52,7 @@ export async function pushMatrix(target, { from, to } = {}) {
   if (!target) throw new Error('Chưa cài Google Sheet, bấm “Google Sheet” để nhập');
   const end = to || addDays(today(), -1);
   const start = from || `${end.slice(0, 8)}01`;
-  const report = await loadReport({ from: start, to: end, group: 'daily', ownerId: target.ownerId });
+  const report = await loadReport({ from: start, to: end, group: 'daily', ownerId: target.ownerId, surcharge: true });
   const breakevens = (await Product.find({ owner: target.ownerId }).sort('code').lean()).map((p) => ({ code: p.code, breakeven: p.breakeven }));
   // Sheet theo đúng nút bật/tắt "lead không thuộc nhóm nào" trên trang chi tiêu hàng ngày.
   const saved = await ReportOverride.findOne({ owner: target.ownerId, kind: 'dailyOrphan' }).lean();

@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { EnterOutlined } from '@ant-design/icons';
 import { api, day, money } from './api.js';
+import Pick from './Pick.jsx';
 
 const viDate = (d) => d.split('-').reverse().join('/');
 const signed = (n) => (n === null ? '' : `${n > 0 ? '+' : ''}${money(n)}`);
@@ -61,11 +62,11 @@ export default function Care({ me }) {
         <label>Ngày<input type="date" value={filter.date} max={day()} onChange={(e) => { setFilter((f) => ({ ...f, date: e.target.value })); setPage(1); }} /></label>
         {me.role === 'admin' && users && (
           <label>Người dùng
-            <select value={filter.userId} onChange={(e) => { setFilter((f) => ({ ...f, userId: e.target.value })); setPage(1); }}>
+            <Pick value={filter.userId} onChange={(e) => { setFilter((f) => ({ ...f, userId: e.target.value })); setPage(1); }}>
               <option value="">Của tôi</option>
               <option value="all">Tất cả người dùng</option>
               {users.map((u) => <option key={u.id} value={u.id}>{u.name || u.username}</option>)}
-            </select>
+            </Pick>
           </label>
         )}
         <div className="actions">
@@ -137,9 +138,9 @@ export default function Care({ me }) {
         <div className="grid-foot">
           <span className="muted-line">{rows.length} dòng · TỔNG tính trên tất cả các trang</span>
           <span className="pager">
-            <select value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }} aria-label="Số dòng mỗi trang">
+            <Pick value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }} aria-label="Số dòng mỗi trang">
               {[20, 30, 50, 100].map((n) => <option key={n} value={n}>{n} dòng/trang</option>)}
-            </select>
+            </Pick>
           </span>
           {pages > 1 && (
             <span className="pager">

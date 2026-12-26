@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Pick from './Pick.jsx';
 
 /** Chia trang phía trình duyệt: trả về các dòng của trang hiện tại và số liệu cho <Pager />. */
 export function usePaged(items, initialSize = 20) {
@@ -19,9 +20,9 @@ export default function Pager({ paged, sizes = [20, 30, 50, 100], note }) {
     <div className="grid-foot">
       <span className="muted-line">{total ? `${(current - 1) * size + 1}–${Math.min(current * size, total)} / ${total}` : '0 mục'}{note ? ` · ${note}` : ''}</span>
       <span className="pager">
-        <select value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label="Số dòng mỗi trang">
+        <Pick value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label="Số dòng mỗi trang">
           {sizes.map((n) => <option key={n} value={n}>{n} dòng/trang</option>)}
-        </select>
+        </Pick>
       </span>
       {pages > 1 && (
         <span className="pager">

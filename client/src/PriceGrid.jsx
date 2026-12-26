@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { EnterOutlined, FacebookFilled, GoogleOutlined } from '@ant-design/icons';
 import { InputNumber, Switch } from 'antd';
 import { api, copyText, day, money } from './api.js';
+import Pick from './Pick.jsx';
 
 const PLATFORMS = [['facebook', 'Facebook Ads', <FacebookFilled />], ['google', 'Google Ads', <GoogleOutlined />]];
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
@@ -58,11 +59,11 @@ function UserSelect({ users, value, onChange }) {
   if (!users) return null;
   return (
     <label>Người dùng
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <Pick value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Của tôi</option>
         <option value="all">Tất cả người dùng</option>
         {users.map((u) => <option key={u.id} value={u.id}>{u.name || u.username}</option>)}
-      </select>
+      </Pick>
     </label>
   );
 }
@@ -176,23 +177,23 @@ export default function PriceGrid({ goTo, can }) {
         <label>Đến ngày<input type="date" value={filter.to} min={filter.from} max={today} onChange={(e) => set({ to: e.target.value })} /></label>
         <UserSelect users={users} value={filter.userId} onChange={(v) => set({ userId: v, accountId: '', productCode: '' })} />
         <label>Tài khoản ads
-          <select value={filter.accountId} onChange={(e) => set({ accountId: e.target.value })}>
+          <Pick value={filter.accountId} onChange={(e) => set({ accountId: e.target.value })}>
             <option value="">Tất cả tài khoản</option>
             {(data?.accounts || []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
+          </Pick>
         </label>
         <label>Mã sản phẩm
-          <select value={filter.productCode} onChange={(e) => set({ productCode: e.target.value })}>
+          <Pick value={filter.productCode} onChange={(e) => set({ productCode: e.target.value })}>
             <option value="">Tất cả</option>
             {(data?.products || []).map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          </Pick>
         </label>
         <label>Trạng thái
-          <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
+          <Pick value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
             <option value="">Tất cả</option>
             <option value="ok">Trong hòa vốn</option>
             <option value="over">Vượt hòa vốn</option>
-          </select>
+          </Pick>
         </label>
         <div className={`grid-pct ${extra.on ? 'on' : ''}`}>
           <span>Cộng thêm vào giá số</span>
@@ -327,9 +328,9 @@ export default function PriceGrid({ goTo, can }) {
           <div className="grid-foot">
             <span className="muted-line">Cập nhật lúc {updated} · tự làm mới mỗi 1 phút{mobile ? '' : ' · rê chuột vào ô để xem chi tiết'}</span>
             <span className="pager">
-              <select value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }} aria-label="Số dòng mỗi trang">
+              <Pick value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(1); }} aria-label="Số dòng mỗi trang">
                 {[20, 30, 50, 100].map((n) => <option key={n} value={n}>{n} dòng/trang</option>)}
-              </select>
+              </Pick>
             </span>
             {pages > 1 && (
               <span className="pager">

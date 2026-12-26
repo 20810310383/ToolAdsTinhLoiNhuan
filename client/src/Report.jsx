@@ -6,6 +6,7 @@ import { api, copyText, day, getViewAs, loadOverride, money, readLocal, saveOver
 import { addSpend, rowKey, scaleProfit } from './rows.js';
 import { mergeDays } from './mergeDays.js';
 import { FLAGS, Settings, VERDICTS } from './Advisor.jsx';
+import Pick, { FindInList } from './Pick.jsx';
 
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['3 ngày', -2, 0], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
 
@@ -501,9 +502,6 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
   const adj = (f) => Math.round((f - 1) * 10000) / 100;
   const adjText = (f) => { const a = adj(f); return (a > 0 ? '+' : '') + a + '%'; };
   const parseAdj = (v) => { if (String(v).trim() === '') return 0; const n = Number(String(v).replace(',', '.').replace(/[%\s]/g, '')); return Number.isFinite(n) && n > -100 ? n : null; };
-  // Khớp với server/src/markup.js: hệ số 1 thì hiện mức phụ phí tự cộng.
-  const SURCHARGE = { facebook: 1.111, google: 1.125 };
-  const spendPct = (r) => [...new Set(String(r.account || '').split(', ').map((n) => { const a = accounts.find((x) => x.name === n); return a ? (a.currency && a.currency !== 'VND' ? 'tỷ giá ' + (a.spendFactor ?? 1) : adjText((a.spendFactor || 1) === 1 ? SURCHARGE[a.platform || 'facebook'] : a.spendFactor)) : null; }).filter((v) => v !== null))].join(' / ');
   const platOf = (name) => { const a = accounts.find((x) => x.name === name); return PLATFORMS[a?.platform || 'facebook'] || a?.platform; };
   const keyOf = (r) => `${r.owner || ''}|${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
   // Khóa không kèm ngày ("*..."): dấu tích giữ lại khi chuyển ngày, khớp cùng nhóm/chiến dịch ở mọi ngày đang xem.
@@ -828,6 +826,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
           <details className="multi">
             <summary>{pickedAcc.length === 0 || pickedAcc.length === tabAccounts.length ? 'Tất cả' : pickedAcc.length === 1 ? (accounts.find((a) => a._id === pickedAcc[0])?.name || '1 tài khoản') : `${pickedAcc.length} tài khoản`}</summary>
             <div className="multi-list">
+              <FindInList />
               <label><input type="checkbox" checked={pickedAcc.length === 0} onChange={() => set({ accountId: '' })} /> Tất cả</label>
               {tabAccounts.map((a) => (
                 <label key={a._id}><input type="checkbox" checked={pickedAcc.includes(a._id)} onChange={() => set({ accountId: (pickedAcc.includes(a._id) ? pickedAcc.filter((x) => x !== a._id) : [...pickedAcc, a._id]).join(',') })} /> {a.name}{a.ownerName ? ` · ${a.ownerName}` : ''}</label>
@@ -839,6 +838,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
           <details className="multi">
             <summary>{pickedProd.length === 0 ? 'Tất cả' : pickedProd.length === 1 ? pickedProd[0] : `${pickedProd.length} mã`}</summary>
             <div className="multi-list">
+              <FindInList />
               <label><input type="checkbox" checked={pickedProd.length === 0} onChange={() => set({ product: '', campaign: '', adset: '' })} /> Tất cả</label>
               {optProducts.map((p) => (
                 <label key={p}><input type="checkbox" checked={pickedProd.includes(p)} onChange={() => set({ campaign: '', adset: '', product: (pickedProd.includes(p) ? pickedProd.filter((x) => x !== p) : [...pickedProd, p]).join(',') })} /> {p}</label>
@@ -850,6 +850,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
           <details className="multi">
             <summary>{pickedCamp.length === 0 ? 'Tất cả' : pickedCamp.length === 1 ? (optCampaigns.find((c) => c.id === pickedCamp[0])?.name || '1 chiến dịch') : `${pickedCamp.length} chiến dịch`}</summary>
             <div className="multi-list">
+              <FindInList />
               <label><input type="checkbox" checked={pickedCamp.length === 0} onChange={() => set({ campaign: '', adset: '' })} /> Tất cả</label>
               {optCampaigns.map((c) => (
                 <label key={c.id}><input type="checkbox" checked={pickedCamp.includes(c.id)} onChange={() => set({ adset: '', campaign: (pickedCamp.includes(c.id) ? pickedCamp.filter((x) => x !== c.id) : [...pickedCamp, c.id]).join(',') })} /> {c.name}</label>
@@ -861,6 +862,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
           <details className="multi">
             <summary>{pickedAdset.length === 0 ? 'Tất cả' : pickedAdset.length === 1 ? (optAdsets.find((a) => a.id === pickedAdset[0])?.name || '1 nhóm') : `${pickedAdset.length} nhóm`}</summary>
             <div className="multi-list">
+              <FindInList />
               <label><input type="checkbox" checked={pickedAdset.length === 0} onChange={() => set({ adset: '' })} /> Tất cả</label>
               {optAdsets.map((a) => (
                 <label key={a.id}><input type="checkbox" checked={pickedAdset.includes(a.id)} onChange={() => set({ adset: (pickedAdset.includes(a.id) ? pickedAdset.filter((x) => x !== a.id) : [...pickedAdset, a.id]).join(',') })} /> {a.name}</label>
@@ -873,10 +875,10 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
           {can('report.sync', 'setup.edit') && <button className="primary" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Đang lấy…' : 'Lấy số mới'}</button>}
           {me.sheet && can('daily.view', 'daily.sync') && (
             <>
-              {false && <select value={me.sheetMode} title="Cách tính trên Google Sheet" onChange={async (e) => { await api('/me/sheet-mode', { method: 'PUT', body: { mode: e.target.value } }); reload?.(); }}>
+              {false && <Pick value={me.sheetMode} title="Cách tính trên Google Sheet" onChange={async (e) => { await api('/me/sheet-mode', { method: 'PUT', body: { mode: e.target.value } }); reload?.(); }}>
                 <option value="server">Sheet: số cố định (máy chủ tính)</option>
                 <option value="formula">Sheet: công thức (Sheet tự tính)</option>
-              </select>}
+              </Pick>}
               {/* Tạm ẩn nút đẩy báo cáo: <button disabled={!!busy} onClick={push}>{busy === 'sheet' ? 'Đang ghi…' : 'Đẩy sang Google Sheet'}</button> */}
               <span className="mkt">
                 <button onClick={() => setMktOpen((v) => !v)}>Xem báo cáo MKT</button>
@@ -1080,9 +1082,9 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
               <button disabled={curPage <= 1} onClick={() => setPage(curPage - 1)}>‹ Trước</button>
               <b>Trang {curPage}/{pages}</b>
               <button disabled={curPage >= pages} onClick={() => setPage(curPage + 1)}>Sau ›</button>
-              <select aria-label="Số dòng mỗi trang" value={size} onChange={(e) => changeSize(Number(e.target.value))}>
+              <Pick aria-label="Số dòng mỗi trang" value={size} onChange={(e) => changeSize(Number(e.target.value))}>
                 {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} {nested ? 'chiến dịch' : 'dòng'}/trang</option>)}
-              </select>
+              </Pick>
             </div>
           )}
           {!chosen.length && missing > 0 && (
