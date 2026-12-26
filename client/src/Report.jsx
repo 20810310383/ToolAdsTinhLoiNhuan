@@ -501,7 +501,9 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
   const adj = (f) => Math.round((f - 1) * 10000) / 100;
   const adjText = (f) => { const a = adj(f); return (a > 0 ? '+' : '') + a + '%'; };
   const parseAdj = (v) => { if (String(v).trim() === '') return 0; const n = Number(String(v).replace(',', '.').replace(/[%\s]/g, '')); return Number.isFinite(n) && n > -100 ? n : null; };
-  const spendPct = (r) => [...new Set(String(r.account || '').split(', ').map((n) => { const a = accounts.find((x) => x.name === n); return a ? (a.currency && a.currency !== 'VND' ? 'tỷ giá ' + (a.spendFactor ?? 1) : adjText(a.spendFactor ?? 1)) : null; }).filter((v) => v !== null))].join(' / ');
+  // Khớp với server/src/markup.js: hệ số 1 thì hiện mức phụ phí tự cộng.
+  const SURCHARGE = { facebook: 1.111, google: 1.125 };
+  const spendPct = (r) => [...new Set(String(r.account || '').split(', ').map((n) => { const a = accounts.find((x) => x.name === n); return a ? (a.currency && a.currency !== 'VND' ? 'tỷ giá ' + (a.spendFactor ?? 1) : adjText((a.spendFactor || 1) === 1 ? SURCHARGE[a.platform || 'facebook'] : a.spendFactor)) : null; }).filter((v) => v !== null))].join(' / ');
   const platOf = (name) => { const a = accounts.find((x) => x.name === name); return PLATFORMS[a?.platform || 'facebook'] || a?.platform; };
   const keyOf = (r) => `${r.owner || ''}|${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
   // Khóa không kèm ngày ("*..."): dấu tích giữ lại khi chuyển ngày, khớp cùng nhóm/chiến dịch ở mọi ngày đang xem.

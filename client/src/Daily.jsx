@@ -39,9 +39,8 @@ function EditCell({ text, onSave }) {
 }
 
 const PLATFORM_NAMES = { facebook: 'Facebook', google: 'Google' };
-// Giá số = chi tiêu đã cộng phụ phí / lead (Facebook +11,1%, Google +12,5%) — giống server/src/markup.js.
-const MARKUP = { facebook: 1.111, google: 1.125 };
-const costOf = (marked, leads) => (leads > 0 ? marked / leads : null);
+// Chi tiêu server trả về đã cộng phụ phí (xem server/src/markup.js), giá số = chi tiêu / lead.
+const costOf = (spend, leads) => (leads > 0 ? spend / leads : null);
 const KEYS = ['spend', 'leads', 'costPerLead', 'breakeven'];
 const EMPTY = { spend: null, leads: null, breakeven: null };
 
@@ -112,11 +111,10 @@ export default function Daily({ can }) {
   const view = (() => {
     if (!data) return null;
     const parts = data.platforms?.length ? data.platforms : [{ id: 'facebook', days: data.days, total: data.total }];
-    const all = products.map(() => ({ spend: 0, marked: 0, leads: 0 }));
+    const all = products.map(() => ({ spend: 0, leads: 0 }));
     const blocks = parts.map((part) => {
       const byDate = new Map(part.days.map((d) => [d.date, d.cells]));
       const sum = products.map(() => ({ spend: 0, leads: 0 }));
-      const markup = MARKUP[part.id];
       // Ô Google có khóa sửa riêng; Facebook giữ khóa cũ để số đã sửa trước đây không mất.
       const suffix = part.id === 'facebook' ? '' : `|${part.id}`;
       const days = data.days.map(({ date }) => ({ date, cells: products.map(({ code }, i) => {
@@ -126,14 +124,13 @@ export default function Daily({ can }) {
         sum[i].spend += spend || 0;
         sum[i].leads += leads || 0;
         all[i].spend += spend || 0;
-        all[i].marked += (spend || 0) * markup;
         all[i].leads += leads || 0;
-        return { spend, leads, breakeven, costPerLead: costOf((spend || 0) * markup, leads) };
+        return { spend, leads, breakeven, costPerLead: costOf(spend, leads) };
       }) }));
-      const total = part.total.map((c, i) => ({ ...sum[i], breakeven: c.breakeven, costPerLead: costOf(sum[i].spend * markup, sum[i].leads) }));
+      const total = part.total.map((c, i) => ({ ...sum[i], breakeven: c.breakeven, costPerLead: costOf(sum[i].spend, sum[i].leads) }));
       return { id: part.id, suffix, days, total };
     });
-    const grand = data.total.map((c, i) => ({ spend: all[i].spend, leads: all[i].leads, breakeven: c.breakeven, costPerLead: costOf(all[i].marked, all[i].leads) }));
+    const grand = data.total.map((c, i) => ({ spend: all[i].spend, leads: all[i].leads, breakeven: c.breakeven, costPerLead: costOf(all[i].spend, all[i].leads) }));
     return { blocks, grand };
   })();
   const editCount = Object.keys(edits).length;

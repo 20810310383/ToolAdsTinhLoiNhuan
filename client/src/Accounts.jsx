@@ -41,7 +41,7 @@ export default function Accounts({ can }) {
         {fields()}
         <button className="primary">Thêm</button>
       </form>}
-      <p className="hint">Hệ số chi tiêu: 1 = giữ nguyên, 1.1 = cộng 10% thuế/phí. Tài khoản chạy bằng USD thì nhập tỷ giá (ví dụ 26000).</p>
+      <p className="hint">Hệ số 1 = tự cộng phụ phí (Facebook 11,1%, Google 12,5%). Khác 1 = nhân đúng số đã nhập, không cộng thêm (1.111 = +11,1%). Tài khoản chạy bằng USD thì nhập tỷ giá đã gồm phí (ví dụ 26000).</p>
       {error && <p className="notice error">{error}</p>}
       <div className="list-head plain">
         <b>Tài khoản đã thêm <span className="count">{items.length}</span></b>

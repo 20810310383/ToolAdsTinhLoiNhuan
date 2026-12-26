@@ -202,7 +202,7 @@ export default function Setup({ me, reload, goTo, can }) {
                 </label>
               </div>
             ))}
-            <p className="hint">Hệ số 1 = giữ nguyên; 1.1 = cộng thêm 10% thuế, phí.</p>
+            <p className="hint">Hệ số 1 = tự cộng phụ phí (Facebook 11,1%, Google 12,5%). Khác 1 = nhân đúng số đã nhập, không cộng thêm (1.111 = +11,1%).</p>
             <button className="primary" disabled={!!busy}>Thêm tài khoản đã chọn</button>
           </form>
         )}

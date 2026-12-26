@@ -9,7 +9,7 @@ import { loadOrderLeadHours, loadOrderLeads } from './orders.js';
 import { organicRows, splitLeads } from './leftover.js';
 import { loadBudgetHistory } from './budgetLog.js';
 import { hourDates, keyOf, measureChanges } from './budgetEffect.js';
-import { markupOf } from './markup.js';
+import { factorOf } from './markup.js';
 
 /** Lấy số trong database rồi tính báo cáo. Mỗi người chỉ thấy số của chính mình (`ownerId`). */
 /** accountId rỗng = tất cả; có thể là nhiều id cách nhau bằng dấu phẩy. */
@@ -147,7 +147,7 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
       impressions: s.impressions || 0,
       clicks: s.clicks || 0,
       frequency: s.frequency || 0,
-      spend: s.spend * account.spendFactor,
+      spend: s.spend * factorOf(account),
       leads: byAdset
         ? (ownLeads ? ol.adset(account, s.date, s.adsetId) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0)
         : (ownLeads ? ol.campaign(account, s.date, s.campaignId) : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0),
@@ -262,7 +262,7 @@ export async function loadAdvisor({ from, to, level = 'campaign', ownerId, accou
       };
       groups.set(key, g);
     }
-    g.spend += s.spend * account.spendFactor;
+    g.spend += s.spend * factorOf(account);
     g.leads += ol?.owns(account)
       ? (adset ? ol.adset(account, s.date, s.adsetId) : ol.campaign(account, s.date, s.campaignId))
       : s.actions.find((a) => a.type === account.leadAction)?.value ?? 0;
@@ -510,7 +510,7 @@ export async function loadCare({ date, ownerId, accountId }) {
     const ak = `${s.account}:${s.adsetId}`;
     if (!g.adsets.has(ak)) g.adsets.set(ak, { id: s.adsetId, name: adsetName.get(ak) || s.adsetId, campaignName: campaign?.name || s.campaignId, spend: 0, leads: 0 });
     const a = g.adsets.get(ak);
-    a.spend += s.spend * account.spendFactor;
+    a.spend += s.spend * factorOf(account);
     a.leads += ol?.owns(account) ? ol.adset(account, s.date, s.adsetId) : s.actions.find((x) => x.type === account.leadAction)?.value ?? 0;
   }
   for (const s of stats) {
@@ -521,7 +521,7 @@ export async function loadCare({ date, ownerId, accountId }) {
     const key = `${account.owner}|${code}`;
     if (!groups.has(key)) groups.set(key, { staff: scope.ownerName(account), code, breakeven: scope.breakevenOf(account, code), spend: 0, leads: 0, at: null, adsets: new Map() });
     const g = groups.get(key);
-    g.spend += s.spend * account.spendFactor;
+    g.spend += s.spend * factorOf(account);
     g.leads += ol?.owns(account) ? ol.campaign(account, s.date, s.campaignId) : s.actions.find((x) => x.type === account.leadAction)?.value ?? 0;
     const t = account.lastSyncAt ? new Date(account.lastSyncAt).getTime() : 0;
     if (t > (g.at ?? 0)) g.at = t;
@@ -643,7 +643,7 @@ export async function loadBudgetEffect({ ownerId, days, since, until }) {
     if (!account) return null;
     const key = keyOf(s.account, level, id);
     if (!stats.has(key)) {
-      const item = { days: new Map(), markup: markupOf(account.platform) };
+      const item = { days: new Map() };
       // Lead từ đơn biết chính xác từng giờ, không phụ thuộc lúc lấy số quảng cáo.
       if (ol?.owns(account)) item.leadsBefore = (date, h) => ol[level](account, date, id, h - 1);
       stats.set(key, item);
@@ -653,7 +653,7 @@ export async function loadBudgetEffect({ ownerId, days, since, until }) {
     return { day: item.days.get(s.date), account };
   };
   const value = (s, account) => ({
-    spend: s.spend * account.spendFactor,
+    spend: s.spend * factorOf(account),
     leads: s.actions.find((a) => a.type === account.leadAction)?.value ?? 0,
   });
   const addTotal = (level, id, s) => {
