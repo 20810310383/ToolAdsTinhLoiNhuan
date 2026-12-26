@@ -56,3 +56,16 @@ test('số Google đi qua buildReport vẫn được tách riêng ở trang theo
   assert.equal(platforms[0].total[0].spend, 100000);
   assert.equal(platforms[1].total[0].spend, 300000);
 });
+
+test('giá số: Facebook cộng 11,1%, Google cộng 12,5%, cột gộp tính theo từng nền tảng', () => {
+  const m = buildMatrix([
+    { date: '2026-12-18', platform: 'facebook', product: 'K255', breakeven: null, spend: 100, leads: 2 },
+    { date: '2026-12-18', platform: 'google', product: 'K255', breakeven: null, spend: 300, leads: 1 },
+  ]);
+  const [fb, gg] = m.platforms;
+  assert.equal(fb.total[0].costPerLead.toFixed(2), '55.55');
+  assert.equal(gg.total[0].costPerLead.toFixed(2), '337.50');
+  assert.equal(m.days[0].cells[0].costPerLead.toFixed(2), '149.53');
+  assert.equal(m.total[0].costPerLead.toFixed(2), '149.53');
+  assert.equal(m.total[0].spend, 400);
+});

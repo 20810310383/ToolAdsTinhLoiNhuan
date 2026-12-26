@@ -9,6 +9,7 @@ import { loadOrderLeadHours, loadOrderLeads } from './orders.js';
 import { organicRows, splitLeads } from './leftover.js';
 import { loadBudgetHistory } from './budgetLog.js';
 import { hourDates, keyOf, measureChanges } from './budgetEffect.js';
+import { markupOf } from './markup.js';
 
 /** Lấy số trong database rồi tính báo cáo. Mỗi người chỉ thấy số của chính mình (`ownerId`). */
 /** accountId rỗng = tất cả; có thể là nhiều id cách nhau bằng dấu phẩy. */
@@ -642,7 +643,7 @@ export async function loadBudgetEffect({ ownerId, days, since, until }) {
     if (!account) return null;
     const key = keyOf(s.account, level, id);
     if (!stats.has(key)) {
-      const item = { days: new Map() };
+      const item = { days: new Map(), markup: markupOf(account.platform) };
       // Lead từ đơn biết chính xác từng giờ, không phụ thuộc lúc lấy số quảng cáo.
       if (ol?.owns(account)) item.leadsBefore = (date, h) => ol[level](account, date, id, h - 1);
       stats.set(key, item);

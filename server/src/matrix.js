@@ -1,3 +1,5 @@
+import { markupOf } from './markup.js';
+
 const OTHER = 'Khác';
 
 /**
@@ -15,8 +17,8 @@ export function buildMatrix(rows) {
   const list = [...codes.keys()].sort((a, b) => (a === OTHER) - (b === OTHER) || a.localeCompare(b));
   const products = list.map((code) => ({ code, breakeven: codes.get(code) }));
 
-  // Giá số = (chi tiêu / lead) + 11,1% (nhân 1,111).
-  const cost = (c) => (c.leads > 0 ? (c.spend / c.leads) * 1.111 : null);
+  // Giá số = chi tiêu đã cộng phụ phí / lead (Facebook +11,1%, Google +12,5%).
+  const cost = (c) => (c.leads > 0 ? c.marked / c.leads : null);
 
   const has = (id) => rows.some((r) => (r.platform || 'facebook') === id);
   // Tách theo nền tảng chỉ khi có số Google; chỉ có Facebook thì days/total đã đủ.
@@ -31,28 +33,30 @@ export function buildMatrix(rows) {
 
 /** Cộng dồn theo ngày × mã, giữ đúng thứ tự cột của products. */
 function sumMatrix(rows, products, cost) {
-  const days = new Map(); // ngày → { mã → {spend, leads} }
+  const days = new Map(); // ngày → { mã → {spend, marked, leads} }
   for (const r of rows) {
     const code = r.product || OTHER;
     const day = days.get(r.date) ?? new Map();
-    const cell = day.get(code) ?? { spend: 0, leads: 0 };
+    const cell = day.get(code) ?? { spend: 0, marked: 0, leads: 0 };
     cell.spend += r.spend;
+    cell.marked += r.spend * markupOf(r.platform);
     cell.leads += r.leads;
     day.set(code, cell);
     days.set(r.date, day);
   }
-  const totals = products.map(() => ({ spend: 0, leads: 0 }));
+  const totals = products.map(() => ({ spend: 0, marked: 0, leads: 0 }));
   const outDays = [...days.keys()].sort().map((date) => ({
     date,
     cells: products.map(({ code, breakeven }, i) => {
-      const c = days.get(date).get(code) ?? { spend: 0, leads: 0 };
+      const c = days.get(date).get(code) ?? { spend: 0, marked: 0, leads: 0 };
       totals[i].spend += c.spend;
+      totals[i].marked += c.marked;
       totals[i].leads += c.leads;
       const active = c.spend > 0 || c.leads > 0;
       return { spend: active ? c.spend : null, leads: active ? c.leads : null, costPerLead: cost(c), breakeven: active ? breakeven : null };
     }),
   }));
-  return { days: outDays, total: totals.map((t, i) => ({ ...t, costPerLead: cost(t), breakeven: products[i].breakeven })) };
+  return { days: outDays, total: totals.map((t, i) => ({ spend: t.spend, leads: t.leads, costPerLead: cost(t), breakeven: products[i].breakeven })) };
 }
 
 /**

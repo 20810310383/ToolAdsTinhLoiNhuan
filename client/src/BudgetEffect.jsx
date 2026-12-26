@@ -207,7 +207,7 @@ export default function BudgetEffect() {
 
       <p className="be-guide">
         <InfoCircleOutlined />
-        <span>Mỗi lần đổi ngân sách được tính riêng, đến từng giờ. <b>Sau</b>: từ lúc đổi đến lần đổi kế tiếp (chưa đổi nữa thì đến hiện tại). <b>Trước</b>: tối đa {filter.days} ngày ngay trước lúc đổi. <b>Giá số</b> = chi tiêu ÷ lead × 1,111, càng thấp càng tốt.</span>
+        <span>Mỗi lần đổi ngân sách được tính riêng, đến từng giờ. <b>Sau</b>: từ lúc đổi đến lần đổi kế tiếp (chưa đổi nữa thì đến hiện tại). <b>Trước</b>: tối đa {filter.days} ngày ngay trước lúc đổi. <b>Giá số</b> = chi tiêu ÷ lead × 1,111 (Facebook) hoặc × 1,125 (Google), càng thấp càng tốt.</span>
       </p>
 
       {error && <p className="notice error">{error}</p>}

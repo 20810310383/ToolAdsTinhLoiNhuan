@@ -2,8 +2,8 @@
 // "Sau" = từ giờ đổi đến lần đổi kế tiếp (chưa đổi nữa thì đến hiện tại).
 // "Trước" = tối đa N ngày ngay trước giờ đổi, không lấn qua lần đổi liền trước.
 import { dedupeLogs } from './budgetLog.js';
+import { MARKUP } from './markup.js';
 
-const MARKUP = 1.111; // giống trang Chi tiêu hàng ngày
 const FLAT = 0.1; // giá số lệch trong ±10% coi như không đổi
 const HOUR = 3600000;
 const VN = 7 * HOUR;
@@ -18,7 +18,8 @@ export const BUCKETS = [
   { key: 'upMore', label: 'Tăng trên 50%', test: (p) => p > 0.5 },
 ];
 
-const price = (spend, leads) => (leads > 0 ? (spend / leads) * MARKUP : null);
+// marked = chi tiêu đã cộng phụ phí theo nền tảng.
+const price = (marked, leads) => (leads > 0 ? marked / leads : null);
 
 // Mốc giờ: số giờ tính từ 1970 theo giờ VN, nên một ngày là đúng 24 mốc liên tiếp.
 const slotOf = (at) => Math.floor((new Date(at).getTime() + VN) / HOUR);
@@ -61,7 +62,8 @@ function windowSum(item, start, end) {
     spend += Math.max(b.spend - a.spend, 0);
     leads += Math.max(b.leads - a.leads, 0);
   }
-  return { spend, leads, cost: price(spend, leads), missing, from: timeOf(start), to: timeOf(end), hours: Math.max(end - start, 0) };
+  const marked = spend * (item?.markup ?? MARKUP.facebook);
+  return { spend, marked, leads, cost: price(marked, leads), missing, from: timeOf(start), to: timeOf(end), hours: Math.max(end - start, 0) };
 }
 
 function judge(before, after, running) {
@@ -74,7 +76,7 @@ function judge(before, after, running) {
   if (!after.spend) return running ? wait('nospend') : none('noafter');
   if (!after.leads) {
     // Chưa có lead chỉ là xấu khi đã tiêu quá số tiền trước đây đủ ra một lead.
-    if (after.spend * MARKUP > before.cost) return { status: 'bad', reason: '', change: null };
+    if (after.marked > before.cost) return { status: 'bad', reason: '', change: null };
     return running ? wait('few') : none('few');
   }
   const change = after.cost / before.cost - 1;
@@ -86,8 +88,8 @@ export function summarize(rows) {
   return BUCKETS.map(({ key, label }) => {
     const list = rows.filter((r) => r.bucket === key && ['good', 'same', 'bad'].includes(r.status));
     const sum = (side, f) => list.reduce((s, r) => s + r[side][f], 0);
-    const before = price(sum('before', 'spend'), sum('before', 'leads'));
-    const after = price(sum('after', 'spend'), sum('after', 'leads'));
+    const before = price(sum('before', 'marked'), sum('before', 'leads'));
+    const after = price(sum('after', 'marked'), sum('after', 'leads'));
     const count = (status) => list.filter((r) => r.status === status).length;
     return {
       key, label, total: list.length,
