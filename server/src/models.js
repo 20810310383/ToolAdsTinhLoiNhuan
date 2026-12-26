@@ -34,7 +34,6 @@ export const User = model('User', new Schema({
   tgState: { type: Schema.Types.Mixed, default: {} },
   // Khóa để web khách đẩy đơn hàng về (POST /api/orders/ingest/:khóa) và nguồn tính lead: 'meta' hoặc 'orders'.
   orderKey: { type: String, default: '', index: true },
-  leadSource: { type: String, enum: ['meta', 'orders'], default: 'meta' },
   // Lọc trùng đơn khi tính lead: cùng SĐT + cùng SKU trong vòng 2 ngày chỉ tính đơn sớm nhất.
   dedupeOrders: { type: Boolean, default: false },
   // Team của nhân viên MKT (mỗi người chỉ thuộc một team).

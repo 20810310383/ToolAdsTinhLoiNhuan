@@ -66,7 +66,7 @@ export default function Telegram({ can }) {
       <form className="card" onSubmit={save}>
         <fieldset className="plain-set" disabled={!edit}>
         <h3 className="card-title">Thông báo Telegram</h3>
-        <p className="hint">Báo khi có lead mới (gộp theo phút, theo từng mã sản phẩm) và gửi tóm tắt lãi lỗ cuối ngày. Lead lấy từ Meta nên có thể chậm vài phút.</p>
+        <p className="hint">Báo khi có lead mới (gộp theo phút, theo từng mã sản phẩm) và gửi tóm tắt lãi lỗ cuối ngày. Lead lấy từ đơn hàng (trang tính).</p>
         <div className="tg-grid">
           <label>Bot token
             <input type="password" autoComplete="off" placeholder={hasToken ? 'Đã lưu token (để trống = giữ nguyên)' : '123456789:AAF...'} value={form.token} onChange={set('token')} />

@@ -320,13 +320,10 @@ export async function loadOrderLeadHours(ownerIds, from, to, campaignOfAdset = (
 }
 
 /** Lead = số SĐT khác nhau theo ngày + nhóm quảng cáo (đơn không có SĐT thì mỗi đơn tính 1). */
-export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => '', force = '', soleAdset = () => '') {
-  // force: 'meta' = bỏ qua đơn hàng; 'orders' = luôn tính theo đơn; rỗng = theo cài đặt của từng người.
-  if (force === 'meta') return null;
-  const byUser = force === 'orders' ? {} : { leadSource: 'orders' };
+export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => '', soleAdset = () => '') {
   const users = ownerId === 'all'
-    ? await User.find(byUser, '_id').lean()
-    : await User.find({ _id: ownerId, ...byUser }, '_id').lean();
+    ? await User.find({}, '_id').lean()
+    : await User.find({ _id: ownerId }, '_id').lean();
   if (!users.length) return null;
   const ids = users.map((u) => u._id);
   const skip = await duplicateIds(ids, from, to);

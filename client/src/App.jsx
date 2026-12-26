@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { DownOutlined, EditOutlined, EyeOutlined, FunnelPlotOutlined, LockOutlined, RollbackOutlined, UserOutlined } from '@ant-design/icons';
+import { DownOutlined, EditOutlined, EyeOutlined, LockOutlined, RollbackOutlined, UserOutlined } from '@ant-design/icons';
 import { Button, ConfigProvider, Result, Select, Tag, message } from 'antd';
 import ViewPicker from './ViewPicker.jsx';
 import { api, getViewAs, getViewSel, setViewAs, setViewSel } from './api.js';
@@ -47,7 +47,7 @@ const TABS = [
   ['guide', 'Hướng dẫn', Guide, false, 'Cách lấy key và sử dụng.'],
 ];
 
-// Các trang có số lead: đổi nguồn lead ở đây thì cả trang tải lại.
+// Các trang có số lead (lấy từ đơn hàng).
 // Trang không có quyền riêng thì đi theo quyền của trang khác.
 const PERM_OF = { budgeteffect: 'report', summary: 'report' };
 const MERGE_PAGES = ['report', 'summary']; // trang xem gộp được nhiều người
@@ -79,7 +79,6 @@ function Login({ onDone }) {
   );
 }
 
-const LEAD_SOURCES = [{ value: 'meta', label: 'Lead Meta trả về' }, { value: 'orders', label: 'Lead trang tính' }];
 
 // Danh sách chọn "Xem dữ liệu của", gom theo team; admin có thêm những người chưa vào team.
 function viewOptions({ teams, people }, me) {
@@ -192,16 +191,12 @@ export default function App() {
   const showView = options.length > 1 && !['users', 'teams', 'guide'].includes(current);
   const owners = manager && teamReady ? ownersOf(sel, options, team.teams, me) : '';
   const waiting = manager && !teamReady && MERGE_PAGES.includes(current) && (getViewSel()?.length ?? 1) !== 1;
-  const showLead = LEAD_PAGES.includes(current) && can('orders.settings', 'report.edit') && !(owners && MERGE_PAGES.includes(current));
   // Chọn đúng 1 người khác thì xem như người đó (tải lại web); còn lại gộp ngay trên trang Báo cáo.
   const applySel = (next) => {
     setViewSel(next);
     const one = next.length === 1 && isPerson(next[0]) ? next[0] : '';
     if (one !== getViewAs()) { setViewAs(one); window.location.reload(); return; }
     setSel(next);
-  };
-  const changeLeadSource = async (leadSource) => {
-    try { await api('/me/lead-source', { method: 'PUT', body: { leadSource } }); await load(); } catch (err) { message.error(err.message); }
   };
   // Người đang xem luôn có tên trong ô chọn, kể cả lúc danh sách chưa tải xong.
   if (me.viewing && !options.some((o) => o.options?.some((p) => p.value === me.viewing.id))) options.push({ value: me.viewing.id, label: me.viewing.name });
@@ -254,7 +249,7 @@ export default function App() {
             <h1>{title}</h1>
             <p>{about}</p>
           </div>
-          {(showView || showLead) && (
+          {showView && (
             <ConfigProvider theme={THEME}>
               <div className="page-picks">
                 {showView && (
@@ -262,14 +257,11 @@ export default function App() {
                     onChange={(v) => (picking.current ? setDraft(v) : applySel(v))}
                     onOpenChange={(o) => { picking.current = o; if (!o && draft) { setDraft(null); applySel(draft); } }} />
                 )}
-                {showLead && (
-                  <Select className="page-pick" aria-label="Số lead lấy từ" prefix={<span className="pick-label"><FunnelPlotOutlined /> Số lead từ</span>} value={me.leadSource || 'meta'} options={LEAD_SOURCES} onChange={changeLeadSource} popupMatchSelectWidth={260} placement="bottomRight" />
-                )}
               </div>
             </ConfigProvider>
           )}
         </div>
-        {!waiting && <Page key={LEAD_PAGES.includes(current) ? `${me.leadSource}|${MERGE_PAGES.includes(current) ? owners : ''}` : current} owners={owners} me={me} reload={load} goTo={open} can={can} viewAs={(id) => viewAs(id, 'report')} />}
+        {!waiting && <Page key={LEAD_PAGES.includes(current) ? `${current}|${MERGE_PAGES.includes(current) ? owners : ''}` : current} owners={owners} me={me} reload={load} goTo={open} can={can} viewAs={(id) => viewAs(id, 'report')} />}
         <StickyHead />
       </main>
     </>

@@ -83,7 +83,7 @@ function useMobile() {
 
 export default function PriceGrid({ goTo, can }) {
   const users = useUsers();
-  const [filter, setFilter] = useState({ from: day(), to: day(), productCode: '', accountId: '', userId: '', leadSource: '', platform: 'facebook' });
+  const [filter, setFilter] = useState({ from: day(), to: day(), productCode: '', accountId: '', userId: '', platform: 'facebook' });
   const [status, setStatus] = useState('');
   const [compact, setCompact] = useState(true);
   const [page, setPage] = useState(1);
@@ -187,7 +187,6 @@ export default function PriceGrid({ goTo, can }) {
             {(data?.products || []).map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
-        <label>Nguồn lead<select value={filter.leadSource} onChange={(e) => set({ leadSource: e.target.value })}><option value="">Mặc định (theo cài đặt)</option><option value="meta">{google ? 'Google Ads' : 'Meta'}</option><option value="orders">Đơn hàng</option></select></label>
         <label>Trạng thái
           <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
             <option value="">Tất cả</option>

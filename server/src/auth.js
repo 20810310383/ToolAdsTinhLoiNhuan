@@ -9,7 +9,7 @@ const WEEK = 7 * 24 * 3600 * 1000;
 const attempts = new Map();
 
 export const hashPassword = (password) => bcrypt.hash(password, 11);
-export const publicUser = (u) => ({ id: String(u._id), username: u.username, name: u.name, role: roleOf(u), permissions: effectivePermissions(u), customPerms: Array.isArray(u.permissions) && u.permissions.length > 0, hasToken: Boolean(u.metaToken), hasGoogle: Boolean(u.googleToken), hasSheet: Boolean(u.sheetUrl && u.sheetSecret), sheetMode: u.sheetMode || 'server', leadSource: u.leadSource || 'meta', dedupeOrders: Boolean(u.dedupeOrders) });
+export const publicUser = (u) => ({ id: String(u._id), username: u.username, name: u.name, role: roleOf(u), permissions: effectivePermissions(u), customPerms: Array.isArray(u.permissions) && u.permissions.length > 0, hasToken: Boolean(u.metaToken), hasGoogle: Boolean(u.googleToken), hasSheet: Boolean(u.sheetUrl && u.sheetSecret), sheetMode: u.sheetMode || 'server', dedupeOrders: Boolean(u.dedupeOrders) });
 
 const cookieOptions = (req) => ({ httpOnly: true, sameSite: 'strict', secure: req.secure, path: '/' });
 

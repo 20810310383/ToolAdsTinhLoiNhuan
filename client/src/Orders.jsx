@@ -77,9 +77,8 @@ function DupList({ dups, from, to }) {
   );
 }
 
-export default function Orders({ can }) {
-  const setup = can('orders.settings');
-  const source = can('orders.settings', 'report.edit');
+export default function Orders({ me, can }) {
+  const setup = !me.readOnly; // mỗi người tự quản lý API nhận đơn; leader xem nhân viên thì chỉ xem
   const del = can('orders.delete');
   const [q, setQ] = useState({ from: day(), to: day(), adsetId: '', sku: '', source: '', noid: '', search: '' });
   const [page, setPage] = useState(1);
@@ -134,9 +133,6 @@ export default function Orders({ can }) {
     catch (e) { setPwErr(e.message); }
     setPwBusy(false);
   }
-  async function setSource(leadSource) {
-    try { await api('/me/lead-source', { method: 'PUT', body: { leadSource } }); await loadInfo(); say(leadSource === 'orders' ? 'Đã chuyển: lead tính theo đơn hàng.' : 'Đã chuyển: lead lấy từ Meta.'); } catch (e) { say(e.message, true); }
-  }
   async function setDedupe(on) {
     try {
       await api('/me/order-dedupe', { method: 'PUT', body: { on } });
@@ -166,7 +162,7 @@ export default function Orders({ can }) {
           <span>{setup ? 'API nhận đơn hàng' : 'Nguồn đơn hàng'}</span>
           <button type="button" aria-expanded={apiOpen} onClick={(e) => { e.stopPropagation(); toggleApi(); }}>{apiOpen ? <>Thu gọn <UpOutlined /></> : <>Mở rộng <DownOutlined /></>}</button>
         </h3>
-        {apiOpen && !setup && <ViewOnly>Địa chỉ API và lọc đơn trùng do người có quyền cài đặt đơn hàng quản lý.</ViewOnly>}
+        {apiOpen && !setup && <ViewOnly>Địa chỉ API và lọc đơn trùng do chính nhân viên này quản lý.</ViewOnly>}
         {apiOpen && setup && <p className="hint">Dán URL này vào web bán hàng của khách (gửi POST JSON mỗi khi đặt đơn thành công). Đơn đổ về đây và có thể dùng để tính lead theo ngày và ID nhóm quảng cáo.</p>}
         {apiOpen && info && (
           <>
@@ -175,12 +171,7 @@ export default function Orders({ can }) {
               <button type="button" onClick={copy}>Copy URL</button>
               <button type="button" onClick={regenerate}>Tạo URL mới</button>
             </div>}
-            <div className="tg-actions">
-              <span>Nguồn lead cho báo cáo:</span>
-              <button type="button" disabled={!source} className={info.leadSource === 'orders' ? 'primary' : ''} onClick={() => setSource('orders')}>Lead trang tính</button>
-              <button type="button" disabled={!source} className={info.leadSource === 'meta' ? 'primary' : ''} onClick={() => setSource('meta')}>Lead Meta trả về</button>
-            </div>
-            <p className="hint"><b>Lead trang tính:</b> lead là số đơn thật đổ về qua URL API ở trên, đếm theo ngày, số điện thoại và ID nhóm quảng cáo (cùng SĐT trong cùng ngày + nhóm chỉ tính 1 lead). Sát thực tế hơn, nhưng chỉ đúng khi web bán hàng đã gửi đơn về đây.<br /><b>Lead Meta trả về:</b> lead đếm theo số Meta trả về, có thể lệch so với đơn thật.</p>
+            <p className="hint"><b>Lead trang tính:</b> lead là số đơn thật đổ về qua URL API ở trên, đếm theo ngày, số điện thoại và ID nhóm quảng cáo (cùng SĐT trong cùng ngày + nhóm chỉ tính 1 lead). Web bán hàng cần gửi đơn về đây thì báo cáo mới có lead.</p>
           </>
         )}
         {msg && <p className={bad ? 'error' : 'hint'}>{msg}</p>}
@@ -230,7 +221,7 @@ export default function Orders({ can }) {
         {info && (
           <div className="ord-dedupe">
             <span className="ord-dedupe-label">Lọc đơn trùng</span>
-            <button type="button" disabled={!setup} title={setup ? undefined : 'Cần quyền cài đặt đơn hàng'} className={info.dedupeOrders ? 'primary' : ''} onClick={() => setDedupe(!info.dedupeOrders)}>{info.dedupeOrders ? <><CheckOutlined /> Đang bật</> : 'Bật lọc trùng'}</button>
+            <button type="button" disabled={!setup} title={setup ? undefined : 'Chỉ xem'} className={info.dedupeOrders ? 'primary' : ''} onClick={() => setDedupe(!info.dedupeOrders)}>{info.dedupeOrders ? <><CheckOutlined /> Đang bật</> : 'Bật lọc trùng'}</button>
             <button type="button" onClick={openDups}>Xem đơn trùng</button>
             <span className="hint">Cùng SĐT + cùng SKU đặt lại trong {info.dedupeDays || 2} ngày chỉ tính đơn sớm nhất; đơn không bị xóa, chỉ không được đếm lead.</span>
           </div>

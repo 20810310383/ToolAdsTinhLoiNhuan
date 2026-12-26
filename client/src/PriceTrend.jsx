@@ -118,7 +118,7 @@ function UserSelect({ users, value, onChange }) {
 
 export default function PriceTrend() {
   const users = useUsers();
-  const [filter, setFilter] = useState({ date: day(), productCode: '', accountId: '', campaignId: '', userId: '', leadSource: '' });
+  const [filter, setFilter] = useState({ date: day(), productCode: '', accountId: '', campaignId: '', userId: '' });
   const [data, setData] = useState(null);
   const [message, setMessage] = useState('');
   const set = (patch) => setFilter((f) => ({ ...f, ...patch }));
@@ -170,7 +170,6 @@ export default function PriceTrend() {
             {(data?.campaigns || []).map((c) => <option key={`${c.account}:${c.id}`} value={c.id}>{c.name}</option>)}
           </select>
         </label>
-        <label>Nguồn lead<select value={filter.leadSource} onChange={(e) => set({ leadSource: e.target.value })}><option value="">Mặc định (theo cài đặt)</option><option value="meta">Meta</option><option value="orders">Đơn hàng</option></select></label>
         <label>Nền tảng<input value="Facebook" disabled /></label>
       </section>
 

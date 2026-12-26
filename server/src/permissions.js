@@ -4,7 +4,7 @@ export const PAGES = [
   { key: 'setup', label: 'Cài đặt', actions: { view: 'Xem trang', edit: 'Sửa kết nối, token, tài khoản & mã sản phẩm' } },
   { key: 'report', label: 'Báo cáo', actions: { view: 'Xem trang', sync: 'Lấy số / đẩy Google Sheet', edit: 'Sửa % & ngưỡng đề xuất' } },
   { key: 'daily', label: 'Chi tiêu hàng ngày', actions: { view: 'Xem trang', sync: 'Lấy số / đẩy Google Sheet' } },
-  { key: 'orders', label: 'Đơn hàng', actions: { view: 'Xem trang', delete: 'Xóa đơn', settings: 'Đổi nguồn lead, URL nhận đơn, lọc trùng' } },
+  { key: 'orders', label: 'Đơn hàng', actions: { view: 'Xem trang', delete: 'Xóa đơn' } },
   { key: 'trend', label: 'Giá số', actions: { view: 'Xem trang' } },
   { key: 'grid', label: 'Giá số theo giờ', actions: { view: 'Xem trang' } },
   { key: 'care', label: 'Care ads', actions: { view: 'Xem trang' } },

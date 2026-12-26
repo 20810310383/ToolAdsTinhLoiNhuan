@@ -346,7 +346,7 @@ async function combinedReport(params, owners) {
   const picked = params.accountId ? String(params.accountId).split(',') : [];
   const scope = picked.length ? owners.filter((o) => accounts.some((a) => String(a.owner) === o.id && picked.includes(String(a._id)))) : owners;
   const parts = await Promise.all((scope.length ? scope : owners.slice(0, 1)).map(async (owner) => ({
-    owner, report: await loadReport({ ...params, ownerId: owner.id, leadSource: '' }),
+    owner, report: await loadReport({ ...params, ownerId: owner.id }),
   })));
   // % lợi nhuận / % chi tiêu mỗi người tự đặt, để trình duyệt áp đúng vào dòng của người đó.
   const overrides = {};
@@ -359,7 +359,7 @@ router.get('/report', can('report.view'), async (req, res) => {
   const owners = await reportOwners(req);
   const params = reportParams(req.query);
   const [report, budgetLimit] = await Promise.all([
-    owners ? combinedReport(params, owners) : loadReport({ ...params, ownerId: req.user._id, leadSource: leadSourceOf(req) }),
+    owners ? combinedReport(params, owners) : loadReport({ ...params, ownerId: req.user._id }),
     activeLimit(),
   ]);
   res.json({ ...report, budgetLimit, refreshMinutes: live });
@@ -370,7 +370,7 @@ router.get('/advisor', can('report.view'), async (req, res) => {
   const level = text(req.query.level) === 'adset' ? 'adset' : 'campaign';
   const onlyActive = text(req.query.onlyActive) !== '0';
   const live = config.liveMinutes || config.syncMinutes;
-  res.json({ ...(await loadAdvisor({ from, to, level, accountId, onlyActive, ownerId: req.user._id, leadSource: leadSourceOf(req) })), refreshMinutes: live });
+  res.json({ ...(await loadAdvisor({ from, to, level, accountId, onlyActive, ownerId: req.user._id })), refreshMinutes: live });
 });
 
 router.get('/budget-effect', can('report.view'), async (req, res) => {
@@ -378,7 +378,7 @@ router.get('/budget-effect', can('report.view'), async (req, res) => {
   const until = isDate(req.query.to) ? text(req.query.to) : today();
   const since = isDate(req.query.from) ? text(req.query.from) : addDays(until, -13);
   if (since > until || since < addDays(until, -92)) throw fail(400, 'Chọn khoảng ngày tối đa 3 tháng, từ ngày không sau đến ngày');
-  res.json(await loadBudgetEffect({ days, since, until, ownerId: req.user._id, leadSource: leadSourceOf(req) }));
+  res.json(await loadBudgetEffect({ days, since, until, ownerId: req.user._id }));
 });
 
 // Chỉ chủ web được xem người khác: userId = id một người, hoặc "all". Nhân viên luôn chỉ thấy của mình.
@@ -390,32 +390,24 @@ const trendOwner = (req) => {
   return u;
 };
 
-/** Nguồn lead người dùng chọn trên màn hình: 'meta' | 'orders'; rỗng = theo cài đặt mặc định. */
-const leadSourceOf = (req) => {
-  if (['meta', 'orders'].includes(req.query.leadSource)) return req.query.leadSource;
-  // Admin xem dữ liệu của người khác: không giấu gì, luôn tính lead từ đơn hàng (trừ khi tự chọn Meta).
-  const u = text(req.query.userId);
-  return ((req.user.role === 'admin') && u && u !== String(req.user._id)) ? 'orders' : '';
-};
-
 router.get('/trend', can('trend.view'), async (req, res) => {
   const date = isDate(req.query.date) ? req.query.date : today();
   const live = config.liveMinutes || config.syncMinutes;
   const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
-  res.json({ ...(await loadTrend({ date, productCode: text(req.query.productCode), accountId, campaignId: /^\d+$/.test(text(req.query.campaignId)) ? text(req.query.campaignId) : '', ownerId: trendOwner(req), leadSource: leadSourceOf(req) })), refreshMinutes: live });
+  res.json({ ...(await loadTrend({ date, productCode: text(req.query.productCode), accountId, campaignId: /^\d+$/.test(text(req.query.campaignId)) ? text(req.query.campaignId) : '', ownerId: trendOwner(req) })), refreshMinutes: live });
 });
 
 router.get('/care', can('care.view'), async (req, res) => {
   const date = isDate(req.query.date) ? req.query.date : today();
   const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
-  res.json({ ...(await loadCare({ date, accountId, ownerId: trendOwner(req), leadSource: leadSourceOf(req) })), refreshMinutes: 2 });
+  res.json({ ...(await loadCare({ date, accountId, ownerId: trendOwner(req) })), refreshMinutes: 2 });
 });
 
 router.get('/price-sheet', can('pricesheet.view'), async (req, res) => {
   const date = isDate(req.query.date) ? req.query.date : today();
   const accountId = isId(req.query.accountId) ? text(req.query.accountId) : '';
   const live = config.liveMinutes || config.syncMinutes;
-  res.json({ ...(await loadPriceSheet({ date, accountId, ownerId: trendOwner(req), leadSource: leadSourceOf(req) })), refreshMinutes: live });
+  res.json({ ...(await loadPriceSheet({ date, accountId, ownerId: trendOwner(req) })), refreshMinutes: live });
 });
 
 const gridPct = (v) => ({ on: v?.on === true, pct: Math.min(1000, Math.max(0, Number(v?.pct) || 0)) });
@@ -430,7 +422,7 @@ router.get('/trend-grid', can('grid.view'), async (req, res) => {
   const platform = ['facebook', 'google'].includes(req.query.platform) ? req.query.platform : '';
   // Google có nhịp riêng (mục Cài đặt), Script thì mỗi giờ một lần: quá mốc này mới coi là trễ số.
   const staleMinutes = platform === 'google' ? Math.max(await googleMinutes(), 60) + 15 : 5;
-  res.json({ ...(await loadTrendGrid({ from, to, productCode: text(req.query.productCode), accountId, ownerId: trendOwner(req), leadSource: leadSourceOf(req), platform })), refreshMinutes: live, staleMinutes });
+  res.json({ ...(await loadTrendGrid({ from, to, productCode: text(req.query.productCode), accountId, ownerId: trendOwner(req), platform })), refreshMinutes: live, staleMinutes });
 });
 
 router.get('/advisor/settings', async (req, res) => {
@@ -501,7 +493,7 @@ router.get('/report/matrix', can('daily.view'), async (req, res) => {
   const end = isDate(req.query.to) ? req.query.to : today();
   const start = isDate(req.query.from) ? req.query.from : `${end.slice(0, 8)}01`;
   if (start > end) throw fail(400, 'Khoảng ngày không hợp lệ');
-  const report = await loadReport({ from: start, to: end, group: 'daily', ownerId: req.user._id, leadSource: leadSourceOf(req) });
+  const report = await loadReport({ from: start, to: end, group: 'daily', ownerId: req.user._id });
   const on = await orphanOn(req.user._id);
   const products = on ? await Product.find({ owner: req.user._id }).lean() : [];
   const extra = on ? addOrphanLeads(report, products) : null;
@@ -642,26 +634,19 @@ async function ensureKey(user) {
 }
 
 router.get('/me/orders-api', can('orders.view'), async (req, res) => {
-  // Địa chỉ nhận đơn chứa khóa bí mật: chỉ trả cho người có quyền cài đặt đơn hàng.
-  const secret = req.perms.includes('orders.settings');
+  // Địa chỉ nhận đơn chứa khóa bí mật: mỗi người chỉ thấy của mình (admin xem hộ được, leader thì không).
+  const secret = !req.actor || req.actor.role === 'admin';
   if (secret) await ensureKey(req.user);
-  res.json({ url: !secret ? '' : `${publicBase(req)}/api/orders/ingest/${req.user.orderKey}`, leadSource: req.user.leadSource || 'meta', dedupeOrders: Boolean(req.user.dedupeOrders), dedupeDays: DEDUPE_DAYS });
+  res.json({ url: !secret ? '' : `${publicBase(req)}/api/orders/ingest/${req.user.orderKey}`, dedupeOrders: Boolean(req.user.dedupeOrders), dedupeDays: DEDUPE_DAYS });
 });
 
-router.post('/me/orders-api/regenerate', can('orders.settings'), async (req, res) => {
+router.post('/me/orders-api/regenerate', can('orders.view'), async (req, res) => {
   req.user.orderKey = newOrderKey();
   await req.user.save();
-  res.json({ url: `${publicBase(req)}/api/orders/ingest/${req.user.orderKey}`, leadSource: req.user.leadSource || 'meta' });
+  res.json({ url: `${publicBase(req)}/api/orders/ingest/${req.user.orderKey}` });
 });
 
-router.put('/me/lead-source', can('orders.settings', 'report.edit'), async (req, res) => {
-  if (!['meta', 'orders'].includes(req.body?.leadSource)) throw fail(400, 'Nguồn lead không hợp lệ');
-  req.user.leadSource = req.body.leadSource;
-  await req.user.save();
-  res.json({ ok: true });
-});
-
-router.put('/me/order-dedupe', can('orders.settings'), async (req, res) => {
+router.put('/me/order-dedupe', can('orders.view'), async (req, res) => {
   req.user.dedupeOrders = req.body?.on === true;
   await req.user.save();
   res.json({ ok: true, dedupeOrders: req.user.dedupeOrders });
