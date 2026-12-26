@@ -15,6 +15,7 @@ import { decrypt, encrypt } from './secret.js';
 import { accessToken, authUrl, cleanCustomerId, exchangeCode, fetchGoogleAccounts, isCustomerId } from './google.js';
 import { fetchAdAccounts } from './meta.js';
 import { activeLimit, alertAdmins, budgetMailHtml, budgetMessages, budgetSetting, canReceive, hasMail, hasTelegram, mailSubject, REPEATS, runBudgetAlerts } from './budgetAlert.js';
+import { googleMailHtml, googleMessages, googleSubject } from './budgetGoogle.js';
 import { sendTelegram, tokenOf } from './notify.js';
 import { isEmail, mailReady, sendMail } from './mail.js';
 import { addOrphanLeads, buildMatrix } from './matrix.js';
@@ -379,11 +380,12 @@ router.get('/report', can('report.view'), async (req, res) => {
   const live = config.liveMinutes || config.syncMinutes;
   const owners = await reportOwners(req);
   const params = { ...reportParams(req.query), surcharge: req.query.surcharge === '1' };
-  const [report, budgetLimit] = await Promise.all([
+  const [report, budgetLimit, googleBudgetLimit] = await Promise.all([
     owners ? combinedReport(params, owners) : loadReport({ ...params, ownerId: req.user._id }),
     activeLimit(),
+    activeLimit('google'),
   ]);
-  res.json({ ...report, budgetLimit, refreshMinutes: live });
+  res.json({ ...report, budgetLimit, googleBudgetLimit, refreshMinutes: live });
 });
 
 router.get('/advisor', can('report.view'), async (req, res) => {
@@ -848,9 +850,9 @@ router.use(requireAdmin);
 
 // Cảnh báo hạn mức ngân sách: một hạn mức chung cho mọi tài khoản, tin gửi về Telegram và mail của các admin.
 async function budgetView(me) {
-  const [{ enabled, limit, repeat }, admins, members] = await Promise.all([budgetSetting(), alertAdmins(), User.countDocuments()]);
+  const [{ enabled, limit, googleLimit, repeat }, admins, members] = await Promise.all([budgetSetting(), alertAdmins(), User.countDocuments()]);
   return {
-    enabled, limit, repeat, members, minutes: config.budgetMinutes, mailReady: mailReady(), mine: { hasToken: Boolean(me.tgToken), chatId: me.tgChatId || '', email: me.alertEmail || '' },
+    enabled, limit, googleLimit, repeat, members, minutes: config.budgetMinutes, mailReady: mailReady(), mine: { hasToken: Boolean(me.tgToken), chatId: me.tgChatId || '', email: me.alertEmail || '' },
     admins: admins.map((u) => ({ id: u._id, name: u.name || u.username, username: u.username, ready: canReceive(u), telegram: hasTelegram(u), mail: hasMail(u) })),
   };
 }
@@ -875,6 +877,8 @@ router.put('/budget-alert', async (req, res) => {
   const enabled = req.body?.enabled === undefined ? old.enabled : Boolean(req.body.enabled);
   const limit = req.body?.limit === undefined ? old.limit : Number(req.body.limit);
   if (!Number.isSafeInteger(limit) || limit < 1000 || limit > 1e12) throw fail(400, 'Hạn mức phải là số tiền từ 1.000đ trở lên');
+  const googleLimit = req.body?.googleLimit === undefined ? old.googleLimit : Number(req.body.googleLimit);
+  if (!Number.isSafeInteger(googleLimit) || googleLimit < 1000 || googleLimit > 1e12) throw fail(400, 'Hạn mức Google Ads phải là số tiền từ 1.000đ trở lên');
   const repeat = req.body?.repeat === undefined ? old.repeat : Number(req.body.repeat);
   if (!REPEATS.includes(repeat)) throw fail(400, 'Nhịp nhắc lại không hợp lệ');
   // Token và Chat ID của chính admin đang bấm, dùng chung với trang Telegram. Để trống token = giữ token cũ.
@@ -886,7 +890,7 @@ router.put('/budget-alert', async (req, res) => {
   if (!hasTelegram(me)) me.tgEnabled = false;
   await me.save();
   // Vừa bật lại thì đổi epoch để nhắc lại các nhóm đang vượt (đổi hạn mức, bot, Chat ID cũng báo lại, xem sentMark).
-  await AppSetting.updateOne({ key: 'budget' }, { $set: { enabled, limit, repeat, ...(enabled && !old.enabled ? { epoch: Date.now() } : {}) } }, { upsert: true });
+  await AppSetting.updateOne({ key: 'budget' }, { $set: { enabled, limit, googleLimit, repeat, ...(enabled && !old.enabled ? { epoch: Date.now() } : {}) } }, { upsert: true });
   if (enabled) runBudgetAlerts().catch((err) => console.warn('Cảnh báo ngân sách lỗi:', err.message));
   res.json(await budgetView(me));
 });
@@ -899,14 +903,24 @@ router.post('/budget-alert/test', async (req, res) => {
   const email = req.body?.email === undefined ? admin.alertEmail : readAlertEmail(req.body.email);
   const useTg = Boolean(token && chatId);
   if (!useTg && !email) throw fail(400, 'Hãy nhập Bot token và Chat ID, hoặc mail nhận tin trước');
-  const limit = Number(req.body?.limit) || (await budgetSetting()).limit;
-  const vnd = limit * 10;
-  const sample = {
+  const google = req.body?.platform === 'google';
+  const limit = google
+    ? Number(req.body?.googleLimit) || (await budgetSetting()).googleLimit
+    : Number(req.body?.limit) || (await budgetSetting()).limit;
+  const vnd = google ? Math.round(limit * 1.25) : limit * 10;
+  const owners = [{ name: 'Nguyễn Văn A', username: 'nguyenvana' }];
+  const sample = google ? {
+    key: 'mau', level: 'campaign', vnd, budget: vnd, budgetType: 'daily', currency: 'VND', platform: 'google', limit,
+    campaign: 'Chiến dịch mẫu', campaignId: '12000000001', account: 'Tài khoản mẫu', actId: '1000000000', owners,
+  } : {
     key: 'mau', level: 'adset', vnd, budget: vnd, budgetType: 'daily', currency: 'VND', platform: 'facebook',
     campaign: 'Chiến dịch mẫu', campaignId: '120000000000001', adset: 'Nhóm quảng cáo mẫu', adsetId: '120000000000002',
-    account: 'Tài khoản mẫu', actId: '1000000000', owners: [{ name: 'Nguyễn Văn A', username: 'nguyenvana' }],
+    account: 'Tài khoản mẫu', actId: '1000000000', owners,
   };
-  const text = `🧪 <i>Tin gửi thử, số liệu không có thật</i>\n${budgetMessages([sample], limit)[0].text}`;
+  const [message] = google ? googleMessages([sample]) : budgetMessages([sample], limit);
+  const text = `🧪 <i>Tin gửi thử, số liệu không có thật</i>\n${message.text}`;
+  const subject = `[Gửi thử] ${google ? googleSubject([sample]) : mailSubject(1)}`;
+  const html = google ? googleMailHtml([sample], { test: true }) : budgetMailHtml([sample], limit, { test: true });
   const sent = [];
   const failed = [];
   const attempt = async (name, send) => {
@@ -921,7 +935,7 @@ router.post('/budget-alert/test', async (req, res) => {
     }
   };
   if (useTg) await attempt('Telegram', () => sendTelegram(token, chatId, text));
-  if (email) await attempt('Mail', () => sendMail(email, `[Gửi thử] ${mailSubject(1)}`, text, budgetMailHtml([sample], limit, { test: true })));
+  if (email) await attempt('Mail', () => sendMail(email, subject, text, html));
   if (failed.length) throw fail(400, [...failed, ...(sent.length ? [`Đã gửi được qua ${sent.join(', ')}`] : [])].join('. '));
   res.json({ ok: true, sent });
 });

@@ -159,7 +159,7 @@ async function syncStatuses(account, token, levels = ['campaign', 'adset'], read
     // Mục đã xóa/lưu trữ không còn được trả về, không đánh dấu thì giữ trạng thái cũ và bị cảnh báo mãi.
     if (statuses.complete) await Model.updateMany({ account: account._id, [key]: { $nin: [...statuses.keys()] }, budget: { $gt: 0 } }, { $set: { status: 'DELETED' } });
   }
-  const limit = await activeLimit();
+  const limit = await activeLimit(account.platform);
   if (limit && (account.currency || isGoogle(account))) {
     const over = overToSave({ campaigns: got.campaign, adsets: got.adset, unit, account, limit });
     await saveNew(Campaign, 'campaignId', over.campaigns, account);
@@ -367,7 +367,7 @@ async function watchBudgets() {
   if (watching) return;
   watching = true;
   try {
-    if (!(await activeLimit()) || !(await alertAdmins()).some(canReceive)) return;
+    if (!((await activeLimit()) || (await activeLimit('google'))) || !(await alertAdmins()).some(canReceive)) return;
     const accounts = await AdAccount.find();
     const owners = await User.find({ _id: { $in: accounts.map((a) => a.owner) } }, 'metaToken googleToken googleLogins role');
     const byId = new Map(owners.map((u) => [String(u._id), u]));

@@ -54,7 +54,7 @@ function finish(row) {
     profitPerLead: profit !== null && knownLeads ? profit / knownLeads : null,
     profit,
     complete,
-    // Chỉ dòng theo ngày có nền tảng, để trang Chi tiêu hàng ngày tách Facebook / Google.
+    // Dòng theo ngày / chiến dịch / nhóm có nền tảng: tách Facebook / Google và chọn hạn mức.
     platform: row.platform,
   };
 }
@@ -97,7 +97,8 @@ export function buildReport(facts, group = 'daily') {
     if (!row) {
       row = newRow();
       if (group === 'daily' || group === 'day' || group === 'adset') row.date = f.date;
-      if (group === 'daily') row.platform = f.platform;
+      // Trang Báo cáo cần nền tảng để so đúng hạn mức ngân sách (Meta / Google Ads riêng).
+      if (['daily', 'campaign', 'adset', 'adsetAll'].includes(group)) row.platform = f.platform;
       if (group === 'daily' || group === 'campaign' || group === 'adset' || group === 'adsetAll') {
         row.campaign = f.campaignName;
         row.campaignId = f.campaignId;

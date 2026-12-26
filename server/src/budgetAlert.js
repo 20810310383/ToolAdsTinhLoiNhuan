@@ -1,8 +1,13 @@
 import { Adset, AdAccount, AppSetting, Campaign, User } from './models.js';
 import { b, esc, LINE, money, sendTelegram, tokenOf } from './notify.js';
 import { mailReady, sendMail } from './mail.js';
+import { googleMailHtml, googleMessages, googleSubject } from './budgetGoogle.js';
 
 export const DEFAULT_LIMIT = 10_000_000;
+// Google Ads có hạn mức riêng cho ngân sách chiến dịch.
+export const DEFAULT_GOOGLE_LIMIT = 20_000_000;
+/** Hạn mức áp cho tài khoản theo nền tảng. */
+export const limitFor = (account, { limit, googleLimit }) => (account?.platform === 'google' ? googleLimit ?? limit : limit);
 // Telegram nhận tối đa 4096 ký tự một tin, chừa chỗ cho dòng giờ ở cuối.
 const MAX_CHARS = 3600;
 // Số phút giữa hai lần nhắc khi vẫn còn vượt: 0 = không nhắc lại, 1 = mỗi lần dò.
@@ -58,8 +63,7 @@ export const campaignsWithAdsetBudget = (adsets) =>
  * Các nhóm QC (hoặc chiến dịch, nếu ngân sách đặt ở chiến dịch) có ngân sách lớn hơn hạn mức, kể cả đang tắt.
  * Hai người cùng thêm một tài khoản quảng cáo thì gộp thành một mục, ghi đủ tên cả hai.
  */
-export function findOver({ adsets, campaigns, accounts, limit }) {
-  if (!(limit > 0)) return [];
+export function findOver({ adsets, campaigns, accounts, limit, googleLimit }) {
   const accountOf = new Map(accounts.map((a) => [String(a._id), a]));
   const campaignOf = new Map(campaigns.map((c) => [`${c.account}:${c.campaignId}`, c]));
   const byAdset = campaignsWithAdsetBudget(adsets);
@@ -68,7 +72,8 @@ export function findOver({ adsets, campaigns, accounts, limit }) {
     const account = accountOf.get(String(doc.account));
     if (!account || !(doc.budget > 0)) return;
     const vnd = budgetVnd(doc.budget, account);
-    if (vnd <= limit) return;
+    const max = limitFor(account, { limit, googleLimit });
+    if (!(max > 0) || vnd <= max) return;
     const key = level === 'adset' ? `a_${doc.adsetId}` : `c_${doc.campaignId}`;
     const same = found.get(key);
     if (same) {
@@ -77,7 +82,7 @@ export function findOver({ adsets, campaigns, accounts, limit }) {
       return;
     }
     found.set(key, {
-      key, level, off, vnd, budget: doc.budget, budgetType: doc.budgetType, currency: account.currency || 'VND',
+      key, level, off, vnd, limit: max, budget: doc.budget, budgetType: doc.budgetType, currency: account.currency || 'VND',
       adset: level === 'adset' ? doc.name || doc.adsetId : '', adsetId: level === 'adset' ? doc.adsetId : '',
       campaign: campaign?.name || doc.campaignId, campaignId: doc.campaignId,
       account: account.name, actId: account.actId, platform: account.platform, owners: [account.owner], accounts: [String(account._id)],
@@ -96,16 +101,16 @@ export function findOver({ adsets, campaigns, accounts, limit }) {
 }
 
 const PLATFORM = { facebook: 'Facebook', google: 'Google Ads', zalo: 'Zalo' };
-const cut = (t, n = 200) => (String(t).length > n ? `${String(t).slice(0, n)}…` : String(t));
-const stateText = (item) => (item.off ? '⏸ Đang tắt' : '🟢 Đang chạy');
-const person = (u) => (!u ? 'Chưa gán người dùng' : u.name && u.name !== u.username ? `${u.name} (${u.username})` : u.username);
+export const cut = (t, n = 200) => (String(t).length > n ? `${String(t).slice(0, n)}…` : String(t));
+export const stateText = (item) => (item.off ? '⏸ Đang tắt' : '🟢 Đang chạy');
+export const person = (u) => (!u ? 'Chưa gán người dùng' : u.name && u.name !== u.username ? `${u.name} (${u.username})` : u.username);
 
 const isCampaign = (item) => item.level === 'campaign';
 const kindName = (item) => (isCampaign(item) ? 'CHIẾN DỊCH' : 'NHÓM QC');
 const kindIcon = (item) => (isCampaign(item) ? '📁' : '📂');
 const perOf = (item) => (item.budgetType === 'lifetime' ? 'trọn đời' : 'ngày');
 const platformName = (item) => PLATFORM[item.platform] || item.platform || 'Facebook';
-const overText = (item, limit) => {
+export const overText = (item, limit) => {
   const ratio = item.vnd / limit;
   return ratio >= 2 ? `gấp ${ratio.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} lần hạn mức` : `hơn ${Math.max(1, Math.round((ratio - 1) * 100))}%`;
 };
@@ -235,13 +240,14 @@ export const sentItems = (saved, mark) => (saved?.for === mark ? saved.items || 
 
 export async function budgetSetting() {
   const s = await AppSetting.findOne({ key: 'budget' }).lean();
-  return { enabled: Boolean(s?.enabled), limit: s?.limit ?? DEFAULT_LIMIT, repeat: s?.repeat ?? 1, epoch: s?.epoch || 0, sent: s?.sent || {} };
+  return { enabled: Boolean(s?.enabled), limit: s?.limit ?? DEFAULT_LIMIT, googleLimit: s?.googleLimit ?? DEFAULT_GOOGLE_LIMIT, repeat: s?.repeat ?? 1, epoch: s?.epoch || 0, sent: s?.sent || {} };
 }
 
 /** Hạn mức đang áp dụng, hoặc null nếu chưa bật. */
-export async function activeLimit() {
+export async function activeLimit(platform) {
   const s = await budgetSetting();
-  return s.enabled && s.limit > 0 ? s.limit : null;
+  const limit = limitFor({ platform }, s);
+  return s.enabled && limit > 0 ? limit : null;
 }
 
 export const alertAdmins = () => User.find({ role: 'admin' }).sort('username');
@@ -255,15 +261,17 @@ export const mailSubject = (count, again = false) => `${again ? '🔁 Vẫn còn
  * Các kênh nhận tin của một admin. Mỗi kênh có dấu "đã báo" riêng, nên kênh này lỗi không chặn kênh kia,
  * và kênh mới thêm (ví dụ vừa nhập mail) được báo ngay các mục đang vượt.
  */
-function channelsOf(u, { limit, epoch }) {
+function channelsOf(u, { limit, epoch }, google) {
   const list = [];
+  // Google Ads đánh dấu "đã báo" riêng, đổi hạn mức bên này không làm bên kia báo lại.
+  const suffix = google ? '_gg' : '';
   if (hasTelegram(u)) {
     const token = tokenOf(u);
-    if (token) list.push({ name: 'Telegram', key: String(u._id), mark: sentMark({ limit, epoch, chatId: u.tgChatId, token }), send: (m) => sendTelegram(token, u.tgChatId, m.text) });
+    if (token) list.push({ name: 'Telegram', key: `${u._id}${suffix}`, mark: sentMark({ limit, epoch, chatId: u.tgChatId, token }), send: (m) => sendTelegram(token, u.tgChatId, m.text) });
     else console.warn(`Cảnh báo ngân sách ${u.username}: không đọc được token bot, hãy nhập lại token`);
   }
   if (hasMail(u)) {
-    list.push({ name: 'mail', key: `${u._id}_mail`, mark: [limit, epoch || 0, u.alertEmail].join('|'), send: (m, again) => sendMail(u.alertEmail, mailSubject(m.items.length, again), m.text, budgetMailHtml(m.items, limit, { again })) });
+    list.push({ name: 'mail', key: `${u._id}_mail${suffix}`, mark: [limit, epoch || 0, u.alertEmail].join('|'), send: (m, again) => sendMail(u.alertEmail, google ? googleSubject(m.items, again) : mailSubject(m.items.length, again), m.text, google ? googleMailHtml(m.items, { again }) : budgetMailHtml(m.items, limit, { again })) });
   }
   return list;
 }
@@ -296,8 +304,8 @@ export function remindBudgets() {
 async function sendBudgetAlerts() {
   const remind = remindDue;
   remindDue = false;
-  const { enabled, limit, repeat, epoch, sent } = await budgetSetting();
-  if (!enabled || !(limit > 0)) return;
+  const { enabled, limit, googleLimit, repeat, epoch, sent } = await budgetSetting();
+  if (!enabled) return;
   const admins = (await alertAdmins()).filter(canReceive);
   if (!admins.length) return;
   const accounts = await AdAccount.find({}, 'name actId platform currency spendFactor owner').populate('owner', 'name username').lean();
@@ -305,14 +313,18 @@ async function sendBudgetAlerts() {
     Adset.find({ budget: { $gt: 0 } }).lean(),
     Campaign.find({}, 'campaignId account name status budget budgetType ownBudget').lean(),
   ]);
-  const items = findOver({ adsets, campaigns, accounts, limit });
+  const items = findOver({ adsets, campaigns, accounts, limit, googleLimit });
+  const groups = [
+    { google: false, max: limit, items: items.filter((it) => it.platform !== 'google') },
+    { google: true, max: googleLimit, items: items.filter((it) => it.platform === 'google') },
+  ];
   for (const u of admins) {
-    for (const channel of channelsOf(u, { limit, epoch })) {
+    for (const { channel, group } of groups.flatMap((g) => channelsOf(u, { limit: g.max, epoch }, g.google).map((c) => ({ channel: c, group: g })))) {
       const { key, mark } = channel;
-      const { fresh, again, keep } = splitSent(items, sentItems(sent[key], mark), { repeat: remind ? repeat : 0, now: Date.now(), fetched: fetchedAt });
+      const { fresh, again, keep } = splitSent(group.items, sentItems(sent[key], mark), { repeat: remind ? repeat : 0, now: Date.now(), fetched: fetchedAt });
       try {
         for (const [list, repeated] of [[fresh, false], [again, true]]) {
-          for (const m of budgetMessages(list, limit, repeated)) {
+          for (const m of (group.google ? googleMessages(list, repeated) : budgetMessages(list, group.max, repeated))) {
             await channel.send(m, repeated);
             for (const it of m.items) keep[it.key] = { budget: it.budget, at: Date.now() };
             console.log(`Cảnh báo ngân sách: đã ${repeated ? 'nhắc lại' : 'gửi'} ${m.items.length} mục cho ${u.username} qua ${channel.name}`);

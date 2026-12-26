@@ -238,6 +238,8 @@ const appSetting = new Schema({
   key: { type: String, required: true, unique: true },
   enabled: { type: Boolean, default: false },
   limit: { type: Number, default: 10000000, min: 0 },
+  // Hạn mức riêng cho ngân sách chiến dịch Google Ads.
+  googleLimit: { type: Number, default: 20000000, min: 0 },
   // Còn vượt thì bao nhiêu phút nhắc lại một lần: 0 = không nhắc, 1 = mỗi lần dò.
   repeat: { type: Number, default: 1, min: 0 },
   // Mục 'google': bao nhiêu phút tự đọc số liệu hôm nay một lần.

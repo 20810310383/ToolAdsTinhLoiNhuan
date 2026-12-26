@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { coalesce, budgetMessages, budgetVnd, findOver, overToSave, sentItems, sentMark, splitSent, statusFields, canReceive, mailSubject } from '../src/budgetAlert.js';
+import { coalesce, budgetMessages, budgetVnd, findOver, overToSave, sentItems, sentMark, splitSent, statusFields, canReceive, mailSubject, DEFAULT_GOOGLE_LIMIT } from '../src/budgetAlert.js';
+import { customerId, googleMailHtml, googleMessages, googleSubject } from '../src/budgetGoogle.js';
 import { config } from '../src/config.js';
 import { isEmail, mailBody } from '../src/mail.js';
 import { fetchStatuses } from '../src/meta.js';
@@ -169,4 +170,29 @@ test('mail cảnh báo: kiểm tra địa chỉ, đổi tin Telegram sang mail, 
   } finally {
     Object.assign(config, { emailUser: before[0], emailPass: before[1] });
   }
+});
+
+const gg = [{ _id: 'G', name: 'TK Google', actId: '1234567890', platform: 'google', currency: 'VND', spendFactor: 1, owner: an }];
+
+test('Google Ads có hạn mức riêng, không đụng tới hạn mức Meta', () => {
+  assert.equal(DEFAULT_GOOGLE_LIMIT, 20_000_000);
+  const campaigns = [camp('G', '1', { budget: 25_000_000, budgetType: 'daily' }), camp('G', '2', { budget: 20_000_000, budgetType: 'daily' })];
+  const adsets = [set('A', '3', 's3', 15_000_000)];
+  const over = findOver({ adsets, campaigns, accounts: [...accounts, ...gg], limit, googleLimit: DEFAULT_GOOGLE_LIMIT });
+  assert.deepEqual(over.map((x) => [x.key, x.limit]), [['c_1', 20_000_000], ['a_s3', 10_000_000]]);
+});
+
+test('tin và mail Google Ads: mã khách hàng, hạn mức, mức chi tối đa', () => {
+  assert.equal(customerId('1234567890'), '123-456-7890');
+  const over = findOver({ adsets: [], campaigns: [camp('G', '1', { budget: 25_000_000, budgetType: 'daily' })], accounts: gg, limit, googleLimit: DEFAULT_GOOGLE_LIMIT });
+  const [{ text, items }] = googleMessages(over);
+  assert.equal(items.length, 1);
+  for (const part of [/GOOGLE ADS/, /123-456-7890/, /CD 1/]) assert.match(text, part);
+  assert.match(googleMailHtml(over), /123-456-7890/);
+  assert.match(googleSubject(over), /\[Google Ads\]/);
+});
+
+test('dòng báo cáo mang nền tảng để chọn đúng hạn mức', () => {
+  const fact = { date: '2026-12-23', campaignId: 'c1', campaignName: 'CD', adsetId: 's1', account: 'TK', platform: 'google', productCode: '', breakeven: null, spend: 1, leads: 0 };
+  for (const group of ['daily', 'campaign', 'adset', 'adsetAll']) assert.equal(buildReport([fact], group).rows[0].platform, 'google');
 });

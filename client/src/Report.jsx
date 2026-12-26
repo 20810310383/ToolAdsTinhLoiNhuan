@@ -709,13 +709,14 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
     );
   };
   // Ngân sách vượt hạn mức admin đặt (trang Cài đặt): báo đỏ để người chạy sửa lại, kể cả đang tắt (đã xóa/lưu trữ thì thôi).
-  const overBudget = (r) => data.budgetLimit > 0 && r.budgetVnd > data.budgetLimit && (r.budgetLevel === 'campaign' || !['DELETED', 'ARCHIVED'].includes(r.adsetStatus));
+  const limitOf = (r) => (r.platform === 'google' ? data.googleBudgetLimit : data.budgetLimit);
+  const overBudget = (r) => limitOf(r) > 0 && r.budgetVnd > limitOf(r) && (r.budgetLevel === 'campaign' || !['DELETED', 'ARCHIVED'].includes(r.adsetStatus));
   const budgetWarn = (r) => {
     const camp = r.budgetLevel === 'campaign';
     return (
       <span className="bud-over">
         <b><WarningFilled /> Ngân sách{camp && ' chiến dịch'}: {money(camp ? r.budgetVnd : r.adsetBudget)}/{r.budgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</b>
-        <small>Vượt hạn mức {money(data.budgetLimit)}đ, kiểm tra lại</small>
+        <small>Vượt hạn mức {money(limitOf(r))}đ, kiểm tra lại</small>
       </span>
     );
   };
