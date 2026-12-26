@@ -206,7 +206,7 @@ export default function Setup({ me, reload, goTo, can }) {
             <button className="primary" disabled={!!busy}>Thêm tài khoản đã chọn</button>
           </form>
         )}
-        <p className="hint">Chạy Google Ads? Kết nối và thêm tài khoản ở thẻ <a href="#google-ads">Google Ads</a> bên dưới.</p>
+        <p className="hint">Chạy Google Ads? Kết nối và thêm tài khoản ở thẻ <a href="#ggx-connect">Google Ads</a> bên dưới.</p>
         <details>
           <summary>Nhập ID bằng tay</summary>
           <form className="setup-row" onSubmit={addById}>

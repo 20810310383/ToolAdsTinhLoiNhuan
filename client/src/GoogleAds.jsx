@@ -68,7 +68,7 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
       : { error: true, text: `Kết nối Google Ads thất bại${flag.get('message') ? `: ${flag.get('message')}` : ''}` });
     window.history.replaceState({}, '', window.location.pathname);
     reload();
-    document.getElementById('google-ads')?.scrollIntoView({ behavior: 'smooth' });
+    document.getElementById('ggx-connect')?.scrollIntoView({ behavior: 'smooth' });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function run(name, job) {
@@ -178,60 +178,60 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
   const level = percent >= 90 ? 'bad' : percent >= 70 ? 'warn' : '';
 
   return (
-    <section className="card gads" id="google-ads">
+    <section className="card ggx" id="ggx-connect">
       {holder}
-      <header className="gads-head">
-        <span className="gads-logo"><GoogleOutlined /></span>
+      <header className="ggx-head">
+        <span className="ggx-logo"><GoogleOutlined /></span>
         <div>
           <h3>Google Ads</h3>
           <p className="hint">Tài khoản ai thêm thì chỉ người đó thấy. Hạn mức đọc là dùng chung cả web.</p>
         </div>
-        <span className={`gads-badge ${me.hasGoogle || scripted ? 'on' : ''}`}>{me.hasGoogle ? 'Đã kết nối' : scripted ? 'Nhận từ script' : 'Chưa kết nối'}</span>
+        <span className={`ggx-badge ${me.hasGoogle || scripted ? 'on' : ''}`}>{me.hasGoogle ? 'Đã kết nối' : scripted ? 'Nhận từ script' : 'Chưa kết nối'}</span>
       </header>
 
-      <h4 className="gads-first">Tài khoản Google Ads của bạn</h4>
+      <h4 className="ggx-first">Tài khoản Google Ads của bạn</h4>
       {!mine.length && <p className="hint">Chưa có tài khoản nào.</p>}
       {mine.length > 0 && (
-        <ul className="gads-list">
+        <ul className="ggx-list">
           {mine.map((a) => (
             <li key={a._id}>
               <div>
                 <b>{a.name}</b>
                 <span className="hint">{dashed(a.actId)}{a.currency && ` · ${a.currency}`}{!edit && ` · hệ số ${num(a.spendFactor)}`}</span>
-                {several && a.feed !== 'script' && <span className="gads-via">{gmailOf(a.googleLogin)}</span>}
-                {a.feed === 'script' && a.lastScriptAt && <span className="gads-received">Script gửi lúc {when(a.lastScriptAt)}</span>}
-                {a.lastError && <span className="gads-error">{a.lastError}</span>}
-                {foreign(a) && a.spendFactor === 1 && <span className="gads-error">Tài khoản tính bằng {a.currency}: hãy nhập tỷ giá, nếu không chi tiêu sẽ sai.</span>}
+                {several && a.feed !== 'script' && <span className="ggx-via">{gmailOf(a.googleLogin)}</span>}
+                {a.feed === 'script' && a.lastScriptAt && <span className="ggx-received">Script gửi lúc {when(a.lastScriptAt)}</span>}
+                {a.lastError && <span className="ggx-error">{a.lastError}</span>}
+                {foreign(a) && a.spendFactor === 1 && <span className="ggx-error">Tài khoản tính bằng {a.currency}: hãy nhập tỷ giá, nếu không chi tiêu sẽ sai.</span>}
               </div>
               {edit && (
-                <label className="gads-factor">{factorLabel(a.currency)}
+                <label className="ggx-factor">{factorLabel(a.currency)}
                   <input key={a.spendFactor} type="number" step="any" min="0" defaultValue={a.spendFactor} disabled={!!busy}
                     onBlur={(e) => saveFactor(a, e.target)} onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }} />
                 </label>
               )}
-              {edit && <button type="button" className="gads-icon danger" title="Xóa" aria-label={`Xóa ${a.name}`} disabled={!!busy} onClick={() => remove(a)}><DeleteOutlined /></button>}
+              {edit && <button type="button" className="ggx-icon danger" title="Xóa" aria-label={`Xóa ${a.name}`} disabled={!!busy} onClick={() => remove(a)}><DeleteOutlined /></button>}
             </li>
           ))}
         </ul>
       )}
 
       <h4>Cách lấy số</h4>
-      <Segmented className="gads-methods" block options={METHODS} value={method} onChange={(value) => { setMethod(value); setMsg(null); }} />
+      <Segmented className="ggx-methods" block options={METHODS} value={method} onChange={(value) => { setMethod(value); setMsg(null); }} />
 
       {!connecting && (
-        <div className="gads-script">
+        <div className="ggx-script">
           <p className="hint">Dán một đoạn mã vào tài khoản Google Ads, mã tự gửi số về web. Không cần đăng nhập Google ở đây, không tốn lượt đọc.</p>
           {!edit && <p className="hint">Bạn chưa có quyền chỉnh mục Cài đặt nên không lấy được script.</p>}
           {edit && script === '' && <p className="hint">Không lấy được script khi đang xem hộ người khác.</p>}
           {edit && script !== '' && (
             <>
-              <div className="gads-actions">
+              <div className="ggx-actions">
                 <button type="button" className="primary" disabled={!script || !!busy} onClick={copyScript}><CopyOutlined /> Sao chép script</button>
                 <button type="button" className="link" disabled={!script} onClick={() => setShowCode(!showCode)}>{showCode ? 'Ẩn mã' : 'Xem mã'}</button>
                 <button type="button" className="link" disabled={!script || !!busy} onClick={newKey}><KeyOutlined /> Đổi khóa</button>
               </div>
-              {showCode && <textarea className="gads-code" readOnly rows={10} value={script || ''} aria-label="Mã script" onFocus={(e) => e.target.select()} />}
-              <ol className="gads-steps">
+              {showCode && <textarea className="ggx-code" readOnly rows={10} value={script || ''} aria-label="Mã script" onFocus={(e) => e.target.select()} />}
+              <ol className="ggx-steps">
                 <li>Mở Google Ads → <b>Công cụ</b> → <b>Thao tác hàng loạt</b> → <b>Tập lệnh</b>.</li>
                 <li>Bấm dấu <b>+</b> để tạo tập lệnh mới, xóa mã mẫu rồi dán script vào.</li>
                 <li>Bấm <b>Ủy quyền</b>, sau đó bấm <b>Chạy</b> (đừng chỉ bấm Xem trước).</li>
@@ -245,21 +245,21 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
       )}
 
       {connecting && usage && (
-        <div className="gads-quota">
-          <div className="gads-numbers">
+        <div className="ggx-quota">
+          <div className="ggx-numbers">
             <div><strong className={level}>{num(usage.remaining)}</strong><span>lượt còn lại hôm nay</span></div>
             <div><strong>{num(usage.used)}</strong><span>đã dùng / {num(usage.limit)}</span></div>
-            <button type="button" className="gads-icon" title="Làm mới" aria-label="Làm mới" onClick={loadUsage}><ReloadOutlined /></button>
+            <button type="button" className="ggx-icon" title="Làm mới" aria-label="Làm mới" onClick={loadUsage}><ReloadOutlined /></button>
           </div>
-          <div className="gads-meter" role="meter" aria-valuenow={usage.used} aria-valuemin={0} aria-valuemax={usage.limit} aria-label="Lượt đã dùng">
+          <div className="ggx-meter" role="meter" aria-valuenow={usage.used} aria-valuemin={0} aria-valuemax={usage.limit} aria-label="Lượt đã dùng">
             <i className={level} style={{ width: `${percent}%` }} />
           </div>
           {usage.users.length > 0 && (
-            <table className="gads-users">
+            <table className="ggx-users">
               <thead><tr><th>Người dùng</th><th>Tài khoản</th><th>Lượt đọc hôm nay</th></tr></thead>
               <tbody>
                 {usage.users.map((u) => (
-                  <tr key={u.id} className={u.id === me.id ? 'gads-me' : ''}>
+                  <tr key={u.id} className={u.id === me.id ? 'ggx-me' : ''}>
                     <td>{u.name}{u.id === me.id && <em>bạn</em>}</td>
                     <td>{u.accounts}</td>
                     <td>{num(u.ops)}</td>
@@ -268,9 +268,9 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
               </tbody>
             </table>
           )}
-          <div className="gads-interval">
-            <label htmlFor="gads-minutes">Tự đọc số mỗi</label>
-            <select id="gads-minutes" value={chosenMinutes} disabled={!usage.canEdit || !!busy} onChange={(e) => setDraft(Number(e.target.value))}>
+          <div className="ggx-interval">
+            <label htmlFor="ggx-minutes">Tự đọc số mỗi</label>
+            <select id="ggx-minutes" value={chosenMinutes} disabled={!usage.canEdit || !!busy} onChange={(e) => setDraft(Number(e.target.value))}>
               {MINUTES.map((m) => <option key={m} value={m}>{m} phút{m === 15 ? ' (khuyên dùng)' : ''}</option>)}
             </select>
             {usage.canEdit && (
@@ -291,7 +291,7 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
       {connecting && me.hasGoogle && (
         <>
           <h4>Gmail đã kết nối</h4>
-          <ul className="gads-list">
+          <ul className="ggx-list">
             {logins.map((l) => (
               <li key={l.id}>
                 <GoogleOutlined />
@@ -299,12 +299,12 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
                   <b>{l.email || 'Gmail kết nối trước đây'}</b>
                   {!l.email && <span className="hint">Kết nối từ bản cũ nên chưa lưu địa chỉ.</span>}
                 </div>
-                {edit && <button type="button" className="gads-icon danger" title="Ngắt kết nối" aria-label={`Ngắt kết nối ${l.email || 'Gmail này'}`} disabled={!!busy} onClick={() => disconnect(l)}><DeleteOutlined /></button>}
+                {edit && <button type="button" className="ggx-icon danger" title="Ngắt kết nối" aria-label={`Ngắt kết nối ${l.email || 'Gmail này'}`} disabled={!!busy} onClick={() => disconnect(l)}><DeleteOutlined /></button>}
               </li>
             ))}
           </ul>
           {edit && (
-            <div className="gads-actions">
+            <div className="ggx-actions">
               <button type="button" className="primary" disabled={!!busy} onClick={list}>{busy === 'list' ? 'Đang đọc…' : 'Hiện tài khoản của tôi'}</button>
               <button type="button" disabled={!!busy} onClick={connect}><PlusOutlined /> {busy === 'connect' ? 'Đang mở…' : 'Thêm Gmail khác'}</button>
             </div>
@@ -316,7 +316,7 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
         <form onSubmit={addChosen}>
           {fresh.map((a) => (
             <div className="setup-row pick" key={a.actId}>
-              <label><input type="checkbox" value={a.actId} defaultChecked={fresh.length === 1} />{a.name} <span className="hint">({dashed(a.actId)}{a.currency && `, ${a.currency}`})</span>{several && <span className="gads-via">{gmailOf(a.googleLogin)}</span>}</label>
+              <label><input type="checkbox" value={a.actId} defaultChecked={fresh.length === 1} />{a.name} <span className="hint">({dashed(a.actId)}{a.currency && `, ${a.currency}`})</span>{several && <span className="ggx-via">{gmailOf(a.googleLogin)}</span>}</label>
               <label>{factorLabel(a.currency)}
                 <input name={`gfactor-${a.actId}`} type="number" step="any" min="0" defaultValue={a.currency && a.currency !== 'VND' ? '' : 1} required={Boolean(a.currency && a.currency !== 'VND')} />
               </label>
@@ -326,7 +326,7 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
         </form>
       )}
       {connecting && edit && me.hasGoogle && (
-        <details className="gads-manual">
+        <details className="ggx-manual">
           <summary>Thêm bằng ID khách hàng</summary>
           <form className="setup-row" onSubmit={addManual}>
             {several && (
