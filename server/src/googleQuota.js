@@ -1,4 +1,5 @@
 // Hạn mức Google Ads API: cả project dùng chung một số lượt gọi mỗi ngày (mức Basic: 15.000), nên đếm lại để mọi người cùng thấy.
+import { loginsOf } from './googleLogins.js';
 import { today } from './dates.js';
 import { AdAccount, AppSetting, GoogleUsage, User } from './models.js';
 
@@ -18,7 +19,7 @@ export function summarize({ rows, users, accounts, limit = DAILY_LIMIT }) {
   const list = users
     .map((u) => {
       const id = String(u._id);
-      return { id, name: u.name || u.username, ops: ops.get(id) || 0, accounts: owned.get(id) || 0, connected: Boolean(u.googleToken) };
+      return { id, name: u.name || u.username, ops: ops.get(id) || 0, accounts: owned.get(id) || 0, connected: loginsOf(u).length > 0 };
     })
     .filter((u) => u.ops || u.accounts || u.connected)
     .sort((a, b) => b.ops - a.ops || a.name.localeCompare(b.name, 'vi'));
@@ -44,7 +45,7 @@ export async function usageToday() {
   const day = today();
   const [rows, users, accounts, minutes] = await Promise.all([
     GoogleUsage.find({ day }).lean(),
-    User.find({}, 'name username googleToken').lean(),
+    User.find({}, 'name username googleToken googleLogins').lean(),
     // Tài khoản nhận số từ Google Ads Script không tốn lượt gọi.
     AdAccount.find({ platform: 'google', feed: { $ne: 'script' } }, 'owner').lean(),
     googleMinutes(),

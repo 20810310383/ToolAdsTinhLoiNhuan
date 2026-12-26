@@ -28,6 +28,9 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
   const [showCode, setShowCode] = useState(false);
   const [draft, setDraft] = useState(null); // nhịp đang chọn mà chưa lưu
   const [toast, holder] = message.useMessage();
+  const [logins, setLogins] = useState([]); // các Gmail đã kết nối
+  const several = logins.length > 1;
+  const gmailOf = (id) => (logins.find((l) => l.id === id) || logins[0])?.email || 'Gmail kết nối trước đây';
 
   const mine = accounts.items.filter((a) => a.platform === 'google');
   const added = new Set(accounts.items.map((a) => String(a.actId)));
@@ -41,6 +44,9 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
     const timer = setInterval(() => { if (!document.hidden) loadUsage(); }, 60000);
     return () => clearInterval(timer);
   }, [loadUsage]);
+
+  const loadLogins = useCallback(() => api('/google/logins').then(setLogins, () => {}), []);
+  useEffect(() => { loadLogins(); }, [loadLogins, me.hasGoogle]);
 
   // Lấy sẵn script để lúc bấm sao chép là chép được ngay (trình duyệt chặn chép sau khi chờ mạng).
   useEffect(() => {
@@ -86,12 +92,18 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
   const connect = () => run('connect', async () => {
     window.location.href = (await api('/google/auth-url')).url;
   });
-  const list = () => run('list', async () => setFound(await api('/google/adaccounts')));
-  const disconnect = () => {
-    if (!window.confirm('Ngắt kết nối Google Ads? Số đã lấy vẫn còn, nhưng web sẽ không đọc thêm được.')) return;
+  const list = () => run('list', async () => {
+    const { accounts: rows, errors } = await api('/google/adaccounts');
+    setFound(rows);
+    await accounts.reload(); // tài khoản đã thêm có thể được chuyển sang Gmail đọc được nó
+    if (errors.length) setMsg({ error: true, text: errors.map((x) => `${x.email || 'Gmail kết nối trước đây'}: ${x.message}`).join(' · ') });
+  });
+  const disconnect = (login) => {
+    if (!window.confirm(`Ngắt kết nối ${login.email || 'Gmail này'}? Số đã lấy vẫn còn, nhưng web sẽ không đọc thêm được bằng Gmail này.`)) return;
     run('disconnect', async () => {
-      await api('/me/google-token', { method: 'DELETE' });
+      await api(`/me/google-logins/${login.id}`, { method: 'DELETE' });
       setFound(null);
+      await loadLogins();
       await reload();
     });
   };
@@ -103,7 +115,7 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
     run('add', async () => {
       for (const id of chosen) {
         const a = fresh.find((x) => x.actId === id);
-        await add({ actId: a.actId, name: a.name, loginCustomerId: a.loginCustomerId, spendFactor: Number(form.elements[`gfactor-${id}`].value) || 1 });
+        await add({ actId: a.actId, name: a.name, loginCustomerId: a.loginCustomerId, googleLogin: a.googleLogin, spendFactor: Number(form.elements[`gfactor-${id}`].value) || 1 });
       }
     });
   };
@@ -186,6 +198,7 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
               <div>
                 <b>{a.name}</b>
                 <span className="hint">{dashed(a.actId)}{a.currency && ` · ${a.currency}`}{!edit && ` · hệ số ${num(a.spendFactor)}`}</span>
+                {several && a.feed !== 'script' && <span className="gads-via">{gmailOf(a.googleLogin)}</span>}
                 {a.feed === 'script' && a.lastScriptAt && <span className="gads-received">Script gửi lúc {when(a.lastScriptAt)}</span>}
                 {a.lastError && <span className="gads-error">{a.lastError}</span>}
                 {foreign(a) && a.spendFactor === 1 && <span className="gads-error">Tài khoản tính bằng {a.currency}: hãy nhập tỷ giá, nếu không chi tiêu sẽ sai.</span>}
@@ -275,18 +288,35 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
       {connecting && edit && !me.hasGoogle && (
         <button type="button" className="primary" disabled={!!busy} onClick={connect}><ApiOutlined /> {busy === 'connect' ? 'Đang mở…' : 'Kết nối Google Ads'}</button>
       )}
-      {connecting && edit && me.hasGoogle && (
-        <div className="gads-actions">
-          <button type="button" className="primary" disabled={!!busy} onClick={list}>{busy === 'list' ? 'Đang đọc…' : 'Hiện tài khoản của tôi'}</button>
-          <button type="button" className="link" disabled={!!busy} onClick={disconnect}>Ngắt kết nối</button>
-        </div>
+      {connecting && me.hasGoogle && (
+        <>
+          <h4>Gmail đã kết nối</h4>
+          <ul className="gads-list">
+            {logins.map((l) => (
+              <li key={l.id}>
+                <GoogleOutlined />
+                <div>
+                  <b>{l.email || 'Gmail kết nối trước đây'}</b>
+                  {!l.email && <span className="hint">Kết nối từ bản cũ nên chưa lưu địa chỉ.</span>}
+                </div>
+                {edit && <button type="button" className="gads-icon danger" title="Ngắt kết nối" aria-label={`Ngắt kết nối ${l.email || 'Gmail này'}`} disabled={!!busy} onClick={() => disconnect(l)}><DeleteOutlined /></button>}
+              </li>
+            ))}
+          </ul>
+          {edit && (
+            <div className="gads-actions">
+              <button type="button" className="primary" disabled={!!busy} onClick={list}>{busy === 'list' ? 'Đang đọc…' : 'Hiện tài khoản của tôi'}</button>
+              <button type="button" disabled={!!busy} onClick={connect}><PlusOutlined /> {busy === 'connect' ? 'Đang mở…' : 'Thêm Gmail khác'}</button>
+            </div>
+          )}
+        </>
       )}
       {connecting && fresh && !fresh.length && <p className="hint">{found.length ? 'Đã thêm hết các tài khoản tìm thấy.' : 'Không tìm thấy tài khoản Google Ads nào.'}</p>}
       {connecting && edit && !!fresh?.length && (
         <form onSubmit={addChosen}>
           {fresh.map((a) => (
             <div className="setup-row pick" key={a.actId}>
-              <label><input type="checkbox" value={a.actId} defaultChecked={fresh.length === 1} />{a.name} <span className="hint">({dashed(a.actId)}{a.currency && `, ${a.currency}`})</span></label>
+              <label><input type="checkbox" value={a.actId} defaultChecked={fresh.length === 1} />{a.name} <span className="hint">({dashed(a.actId)}{a.currency && `, ${a.currency}`})</span>{several && <span className="gads-via">{gmailOf(a.googleLogin)}</span>}</label>
               <label>{factorLabel(a.currency)}
                 <input name={`gfactor-${a.actId}`} type="number" step="any" min="0" defaultValue={a.currency && a.currency !== 'VND' ? '' : 1} required={Boolean(a.currency && a.currency !== 'VND')} />
               </label>
@@ -299,6 +329,11 @@ export default function GoogleAds({ me, accounts, reload, edit }) {
         <details className="gads-manual">
           <summary>Thêm bằng ID khách hàng</summary>
           <form className="setup-row" onSubmit={addManual}>
+            {several && (
+              <label>Đọc bằng Gmail
+                <select name="googleLogin">{logins.map((l) => <option key={l.id} value={l.id}>{l.email || 'Gmail kết nối trước đây'}</option>)}</select>
+              </label>
+            )}
             <label>ID tài khoản<input name="actId" placeholder="123-456-7890" required /></label>
             <label>Tên dễ nhớ<input name="name" required /></label>
             <label>ID tài khoản quản lý (nếu có)<input name="loginCustomerId" placeholder="Để trống nếu không có" /></label>

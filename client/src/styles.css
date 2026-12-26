@@ -1361,6 +1361,7 @@ button.gads-icon { flex: none; width: 34px; min-height: 34px; padding: 0; displa
 .gads-list li > div { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
 .gads-error { flex-basis: 100%; color: var(--loss); font-size: 12px; overflow-wrap: anywhere; }
 .gads-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.gads-via { padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .gads-manual summary { cursor: pointer; margin: 12px 0; color: var(--muted); }
 .gads .notice { margin: 12px 0 0; }
 .gads h4.gads-first { margin-top: 0; }

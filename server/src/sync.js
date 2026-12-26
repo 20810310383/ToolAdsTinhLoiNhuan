@@ -1,6 +1,7 @@
 import { config } from './config.js';
 import { addDays, chunks, today } from './dates.js';
 import { accessToken, fetchGoogleInsights, fetchGoogleStatuses } from './google.js';
+import { loginFor, loginsOf } from './googleLogins.js';
 import { countOp, due, googleMinutes } from './googleQuota.js';
 import { fetchCurrency, fetchInsights as fetchMetaInsights, fetchStatuses as fetchMetaStatuses, fetchBudgetActivities } from './meta.js';
 import { recordBudgetChanges, syncMetaBudgetLog } from './budgetLog.js';
@@ -31,7 +32,7 @@ const isGoogle = (account) => account.platform === 'google';
 
 // Google: mỗi người kết nối bằng tài khoản Google của mình (refresh token); chỉ cần OAuth Client ID/Secret của project Google Cloud (không còn dùng developer token).
 async function googleAuth(account, owners) {
-  const sealed = owners.get(String(account.owner))?.googleToken;
+  const sealed = loginFor(owners.get(String(account.owner)), account)?.token;
   if (!sealed) throw new Error('Chưa kết nối Google Ads: vào mục Cài đặt để kết nối');
   if (!config.googleClientId || !config.googleClientSecret) {
     throw new Error('Máy chủ chưa cấu hình Google Ads (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET)');
@@ -268,7 +269,7 @@ export async function syncAll({ since, until, ownerId, auto = false } = {}) {
   until ||= today();
   since ||= addDays(until, 1 - config.syncDays);
   const accounts = await AdAccount.find(ownerId ? { owner: ownerId } : {});
-  const owners = await User.find({ _id: { $in: accounts.map((a) => a.owner).filter(Boolean) } }, 'metaToken googleToken role');
+  const owners = await User.find({ _id: { $in: accounts.map((a) => a.owner).filter(Boolean) } }, 'metaToken googleToken googleLogins role');
   const byId = new Map(owners.map((u) => [String(u._id), u]));
   const results = [];
   // Tính nhịp từ lúc vòng bắt đầu: tài khoản đứng sau phải chờ tài khoản trước, ghi giờ lúc đến lượt thì nhịp 5 phút bị lỡ một vòng.
@@ -279,7 +280,7 @@ export async function syncAll({ since, until, ownerId, auto = false } = {}) {
     const id = String(account._id);
     // Tài khoản đang dùng Google Ads Script: số do script tự gửi; chỉ gọi API bù khi chủ đã kết nối và script im quá lâu.
     if (account.feed === 'script') {
-      const connected = Boolean(byId.get(String(account.owner))?.googleToken);
+      const connected = loginsOf(byId.get(String(account.owner))).length > 0;
       if (!connected) {
         const error = scriptFresh(account) ? '' : SCRIPT_STALE;
         if (account.lastError !== error) {
@@ -336,7 +337,7 @@ async function watchAccount(account, owners) {
   const miss = misses.get(id);
   if (blocked.get(id) > now || miss?.until > now) return;
   // Script đã gửi kèm trạng thái và ngân sách; không có kết nối API thì cũng không có gì để dò.
-  if (account.feed === 'script' && (scriptFresh(account) || !owners.get(String(account.owner))?.googleToken)) return;
+  if (account.feed === 'script' && (scriptFresh(account) || !loginsOf(owners.get(String(account.owner))).length)) return;
   // Đợt đồng bộ vừa lấy xong thì dùng luôn số đó.
   if (now - (fetchedAt.get(id) || 0) < Math.min(90000, config.budgetMinutes * 45000)) return;
   // Đợt đọc số liệu đã kèm trạng thái, nên với Google chỉ dò thêm khi đợt đó bị trễ.
@@ -368,7 +369,7 @@ async function watchBudgets() {
   try {
     if (!(await activeLimit()) || !(await alertAdmins()).some(canReceive)) return;
     const accounts = await AdAccount.find();
-    const owners = await User.find({ _id: { $in: accounts.map((a) => a.owner) } }, 'metaToken googleToken role');
+    const owners = await User.find({ _id: { $in: accounts.map((a) => a.owner) } }, 'metaToken googleToken googleLogins role');
     const byId = new Map(owners.map((u) => [String(u._id), u]));
     for (let i = 0; i < accounts.length; i += WATCH_BATCH) {
       await Promise.all(accounts.slice(i, i + WATCH_BATCH).map((a) => watchAccount(a, byId)));

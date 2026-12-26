@@ -22,6 +22,7 @@ import { isScriptUrl, pushMatrix, pushSheet, sheetEnabled, targetFor } from './s
 import { ingestGoogle, resyncOwner, syncAll } from './sync.js';
 import { buildScript, hasActivity, parsePayload, scriptDays } from './googleScript.js';
 import { countOp, googleMinutes, MINUTE_CHOICES, usageToday } from './googleQuota.js';
+import { loginsOf, reassignments, removeLogin, saveLogin } from './googleLogins.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const text = (v) => String(v ?? '').trim();
@@ -93,8 +94,8 @@ router.get('/google/callback', async (req, res) => {
   const user = userId && isId(userId) ? await User.findById(userId) : null;
   if (!user || !req.query.code) return res.redirect('/?google=error');
   try {
-    const refresh = await exchangeCode({ code: String(req.query.code), clientId: config.googleClientId, clientSecret: config.googleClientSecret, redirectUri: googleRedirect(req) });
-    user.googleToken = encrypt(refresh, config.jwtSecret);
+    const { refreshToken, email } = await exchangeCode({ code: String(req.query.code), clientId: config.googleClientId, clientSecret: config.googleClientSecret, redirectUri: googleRedirect(req) });
+    saveLogin(user, { email, sealed: encrypt(refreshToken, config.jwtSecret) });
     await user.save();
     resyncOwner(user._id).catch(() => {});
     res.redirect('/?google=ok');
@@ -142,15 +143,35 @@ router.get('/google/auth-url', can('setup.edit'), (req, res) => {
   res.json({ url: authUrl({ clientId: config.googleClientId, redirectUri: googleRedirect(req), state: signState(String(req.user._id)) }) });
 });
 
+// Gộp tài khoản của mọi Gmail đã kết nối: một Gmail lỗi thì các Gmail còn lại vẫn hiện.
 router.get('/google/adaccounts', can('setup.edit'), async (req, res) => {
-  if (!req.user.googleToken) throw fail(400, 'Hãy kết nối Google Ads trước');
-  try {
-    const token = await accessToken({ refreshToken: decrypt(req.user.googleToken, config.jwtSecret), clientId: config.googleClientId, clientSecret: config.googleClientSecret });
-    const onCall = () => countOp(req.user._id);
-    res.json(await fetchGoogleAccounts({ token, devToken: config.googleDevToken, version: config.googleVersion, onCall }));
-  } catch (err) {
-    throw fail(400, err.message);
+  const logins = loginsOf(req.user);
+  if (!logins.length) throw fail(400, 'Hãy kết nối Google Ads trước');
+  const onCall = () => countOp(req.user._id);
+  const found = new Map();
+  const seen = new Map();
+  const failed = new Map();
+  for (const login of logins) {
+    try {
+      const token = await accessToken({ refreshToken: decrypt(login.token, config.jwtSecret), clientId: config.googleClientId, clientSecret: config.googleClientSecret });
+      for (const item of await fetchGoogleAccounts({ token, devToken: config.googleDevToken, version: config.googleVersion, onCall })) {
+        if (!found.has(item.actId)) found.set(item.actId, { ...item, googleLogin: login.id });
+        seen.set(item.actId, [...(seen.get(item.actId) ?? []), { loginId: login.id, loginCustomerId: item.loginCustomerId }]);
+      }
+    } catch (err) {
+      failed.set(login.id, { id: login.id, email: login.email, message: err.message });
+    }
   }
+  if (failed.size === logins.length) throw fail(400, [...failed.values()][0].message);
+  const added = await AdAccount.find({ owner: req.user._id, platform: 'google' }, 'actId googleLogin').lean();
+  const moves = reassignments(req.user, added, seen, new Set(failed.keys()));
+  await Promise.all(moves.map(({ id, ...fields }) => AdAccount.updateOne({ _id: id }, fields)));
+  if (moves.length) resyncOwner(req.user._id).catch(() => {});
+  res.json({ accounts: [...found.values()], errors: [...failed.values()] });
+});
+
+router.get('/google/logins', can('setup.view'), (req, res) => {
+  res.json(loginsOf(req.user).map(({ id, email }) => ({ id, email })));
 });
 
 // Hạn mức Google Ads dùng chung cả web: ai xem được mục Cài đặt đều thấy còn bao nhiêu và ai đã dùng bao nhiêu.
@@ -179,8 +200,8 @@ router.get('/google/usage', can('setup.view'), async (req, res) => {
   res.json({ ...(await usageToday()), canEdit: (req.actor ?? req.user).role === 'admin' });
 });
 
-router.delete('/me/google-token', can('setup.edit'), async (req, res) => {
-  req.user.googleToken = '';
+router.delete('/me/google-logins/:id', can('setup.edit'), async (req, res) => {
+  removeLogin(req.user, req.params.id);
   await req.user.save();
   res.json({ ok: true });
 });
@@ -558,6 +579,11 @@ router.post('/accounts', can('accounts.edit', 'setup.edit'), async (req, res) =>
   if (google ? !isCustomerId(actId) : !/^\d{5,25}$/.test(actId)) throw fail(400, google ? 'ID khách hàng Google Ads gồm 10 chữ số (xxx-xxx-xxxx)' : 'ID tài khoản quảng cáo là dãy số');
   const fields = { ...accountFields(req.body), owner: req.user._id };
   if (google && !text(req.body?.leadAction)) fields.leadAction = 'conversions';
+  const googleLogin = google ? text(req.body?.googleLogin) : '';
+  if (googleLogin) {
+    if (!loginsOf(req.user).some((l) => l.id === googleLogin)) throw fail(400, 'Gmail này không còn kết nối');
+    fields.googleLogin = googleLogin;
+  }
   // Chỉ báo trùng khi chính người này đã thêm; tài khoản của người khác không liên quan.
   if (await AdAccount.exists({ actId, owner: req.user._id })) throw fail(409, 'Tài khoản quảng cáo này đã được thêm rồi');
   res.status(201).json(await AdAccount.create({ actId, ...fields }));

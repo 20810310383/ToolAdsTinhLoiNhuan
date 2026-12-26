@@ -12,6 +12,8 @@ export const User = model('User', new Schema({
   // Token Meta riêng (đã mã hóa); để trống thì dùng META_TOKEN chung của máy chủ.
   metaToken: { type: String, default: '' },
   googleToken: { type: String, default: '' },
+  // Các Gmail kết nối thêm để đọc Google Ads (token đã mã hóa). googleToken ở trên là Gmail kết nối từ trước.
+  googleLogins: [{ email: { type: String, default: '' }, token: { type: String, required: true } }],
   // Khóa trong đường link mà Google Ads Script dùng để gửi số về (cách thứ hai, không cần kết nối).
   adsScriptKey: { type: String, default: '', index: true },
   // Google Sheet riêng của người này (URL Apps Script và mã bí mật đã mã hóa).
@@ -69,6 +71,8 @@ export const Order = model('Order', order);
 
 const adAccount = new Schema({
   actId: { type: String, required: true },
+  // Gmail nào đọc tài khoản Google Ads này (xem googleLogins.js).
+  googleLogin: { type: String, default: '' },
   loginCustomerId: { type: String, default: '' },
   name: { type: String, required: true, trim: true },
   owner: { type: Schema.Types.ObjectId, ref: 'User', default: null },

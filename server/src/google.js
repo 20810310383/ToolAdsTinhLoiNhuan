@@ -49,7 +49,20 @@ export async function exchangeCode({ code, clientId, clientSecret, redirectUri, 
   const body = await res.json().catch(() => null);
   if (!res.ok || !body) throw googleError(body, res.status);
   if (!body.refresh_token) throw new Error('Google không trả refresh token: vào myaccount.google.com/permissions gỡ quyền của ứng dụng rồi kết nối lại');
-  return body.refresh_token;
+  // Google cho bỏ tích từng quyền: thiếu quyền Google Ads thì token này vô dụng.
+  if (body.scope && !body.scope.split(' ').includes(GOOGLE_SCOPE)) {
+    throw new Error('Chưa cấp quyền Google Ads: kết nối lại và tích ô quyền xem, quản lý Google Ads');
+  }
+  return { refreshToken: body.refresh_token, email: idTokenEmail(body.id_token) };
+}
+
+// id_token lấy thẳng từ máy chủ Google qua HTTPS nên chỉ cần đọc phần nội dung.
+function idTokenEmail(idToken) {
+  try {
+    return String(JSON.parse(Buffer.from(idToken.split('.')[1], 'base64url')).email || '').toLowerCase();
+  } catch {
+    return '';
+  }
 }
 
 export function authUrl({ clientId, redirectUri, state }) {
@@ -58,9 +71,10 @@ export function authUrl({ clientId, redirectUri, state }) {
     client_id: clientId,
     redirect_uri: redirectUri,
     response_type: 'code',
-    scope: GOOGLE_SCOPE,
+    // email: để phân biệt các Gmail đã kết nối.
+    scope: `openid email ${GOOGLE_SCOPE}`,
     access_type: 'offline',
-    prompt: 'consent',
+    prompt: 'consent select_account',
     include_granted_scopes: 'true',
     state,
   });
