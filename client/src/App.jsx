@@ -30,7 +30,6 @@ import StickyHead from './StickyHead';
 const TABS = [
   ['setup', 'Cài đặt', Setup, false, 'Nhập các key một lần để số hiện lên Google Sheet của bạn.'],
   ['report', 'Báo cáo', Report, false, 'Chi tiêu, lead và lợi nhuận theo ngày, theo chiến dịch.'],
-  ['summary', 'Tổng hợp mã', Summary, false, 'Lợi nhuận, số lead, giá số của từng mã sản phẩm theo ngày.'],
   ['budgeteffect', 'Hiệu quả đổi ngân sách', BudgetEffect, false, 'Giá số trước và sau mỗi lần tăng / giảm ngân sách.'],
   ['daily', 'Chi tiêu hàng ngày', Daily, false, 'Bảng mỗi ngày một dòng, mỗi mã sản phẩm có chi tiêu, lead, giá số, hòa vốn; đỏ là lỗ, tím là hơi lỗ.'],
   ['orders', 'Đơn hàng', Orders, false, 'Đơn đặt từ web khách đổ về qua API, dùng để tính lead theo ngày và nhóm quảng cáo.'],
@@ -41,6 +40,7 @@ const TABS = [
   ['accounts', 'Tài khoản ads', Accounts, false, 'Các tài khoản quảng cáo cần thống kê.'],
   ['products', 'Hòa vốn', Products, false, 'Giá hòa vốn mỗi lead của từng mã sản phẩm.'],
   ['campaigns', 'Chiến dịch', Campaigns, false, 'Gán mã sản phẩm cho chiến dịch.'],
+  ['summary', 'Tổng hợp mã', Summary, false, 'Lợi nhuận, số lead, giá số của từng mã sản phẩm theo ngày.'],
   ['telegram', 'Telegram', Telegram, false, 'Nhận thông báo lead mới và tóm tắt cuối ngày về Telegram.'],
   ['teams', 'Team', Teams, ['admin', 'leader'], 'Gom nhân viên MKT thành team để leader theo dõi số của họ.'],
   ['users', 'Người dùng', Users, ['admin'], 'Tài khoản đăng nhập, vai trò và quyền vào từng trang.'],
