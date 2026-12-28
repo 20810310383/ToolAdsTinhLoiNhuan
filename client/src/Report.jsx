@@ -1,8 +1,9 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { AppstoreOutlined, ArrowDownOutlined, ArrowUpOutlined, FacebookFilled, GoogleOutlined, CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, ClockCircleOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined, WarningFilled } from '@ant-design/icons';
+import { ArrowDownOutlined, ArrowUpOutlined, FacebookFilled, GoogleOutlined, CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, ClockCircleOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined, WarningFilled } from '@ant-design/icons';
 import { Button, Checkbox, Drawer, Popover, Tooltip } from 'antd';
 import { api, copyText, day, getViewAs, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
+import { askProfitPct, askSpendPct } from './pctEdit.js';
 import { addSpend, rowKey, scaleProfit } from './rows.js';
 import { mergeDays } from './mergeDays.js';
 import { FLAGS, Settings, VERDICTS } from './Advisor.jsx';
@@ -86,13 +87,13 @@ const budgetStep = (i) => (
 );
 
 // Ô lịch sử ngân sách: hiện lần đổi gần nhất, bấm để xem toàn bộ.
-function BudgetHistory({ items }) {
+export function BudgetHistory({ items }) {
   if (!items?.length) return <span className="bh-none">—</span>;
   return (
     <Popover trigger="click" placement="bottom" title="Lịch sử thay đổi ngân sách (2 ngày qua)" content={(
       <ul className="bh-list">
         {items.map((i, n) => (
-          <li key={n}><small>{bhStamp(i.at)}{i.by ? ` · ${i.by}` : ''}</small>{budgetStep(i)}</li>
+          <li key={n}><small>{bhStamp(i.at)}{i.by ? ` · ${i.by}` : ''}</small>{i.name && <small>{i.name}</small>}{budgetStep(i)}</li>
         ))}
       </ul>
     )}>
@@ -104,7 +105,7 @@ function BudgetHistory({ items }) {
   );
 }
 
-function NoGroup({ list }) {
+export function NoGroup({ list }) {
   const [open, setOpen] = useState(false);
   if (!list?.length) return null;
   return (
@@ -134,7 +135,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
     return k.length > 0 && canAll(...k);
   } : canAll;
   const edit = can('report.edit');
-  const [filter, setFilter] = useState({ from: day(), to: day(), group: 'adset', platform: '', accountId: '', product: '', campaign: '', adset: '' });
+  const [filter, setFilter] = useState({ from: day(), to: day(), group: 'adset', platform: 'facebook', accountId: '', product: '', campaign: '', adset: '' });
   const [showSettings, setShowSettings] = useState(false);
   const [accounts, setAccounts] = useState([]);
   const pickedAcc = filter.accountId ? filter.accountId.split(',') : [];
@@ -501,7 +502,6 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
   // Hiển thị/nhập theo "% cộng thêm": +10 là tăng 10%, -5 là giảm 5%, 0 là giữ nguyên.
   const adj = (f) => Math.round((f - 1) * 10000) / 100;
   const adjText = (f) => { const a = adj(f); return (a > 0 ? '+' : '') + a + '%'; };
-  const parseAdj = (v) => { if (String(v).trim() === '') return 0; const n = Number(String(v).replace(',', '.').replace(/[%\s]/g, '')); return Number.isFinite(n) && n > -100 ? n : null; };
   const platOf = (name) => { const a = accounts.find((x) => x.name === name); return PLATFORMS[a?.platform || 'facebook'] || a?.platform; };
   const keyOf = (r) => `${r.owner || ''}|${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
   // Khóa không kèm ngày ("*..."): dấu tích giữ lại khi chuyển ngày, khớp cùng nhóm/chiến dịch ở mọi ngày đang xem.
@@ -619,32 +619,17 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
   const dayRowsOf = (r) => r.parts || [r];
   const spendAdjText = (r) => { const s = new Set(dayRowsOf(r).map(adjOf)); return s.size > 1 ? 'nhiều mức' : adjText(1 + [...s][0] / 100); };
   function editSpend(picks) {
-    const rows = picks.flatMap(dayRowsOf);
-    const keys = [...new Set(rows.map(ek))];
-    const cur = new Set(rows.map((r) => Number(sadj[ek(r)]) || 0));
     const label = picks.length > 1 ? `${picks.length} dòng đã chọn` : 'dòng này';
-    const v = window.prompt(`CHI TIÊU của ${label}\nCộng thêm bao nhiêu % so với số hiện tại?\n\n• Nhập 10  → chi tiêu tăng 10% (VD 1.000.000 thành 1.100.000)\n• Nhập -5  → chi tiêu giảm 5%\n• Nhập 0 hoặc để trống → giữ nguyên\n\nChỉ áp dụng cho ${label}; lợi nhuận tự trừ phần chênh lệch.`, cur.size === 1 ? String([...cur][0]) : '');
-    if (v === null) return;
-    const pct = parseAdj(v);
-    if (pct === null) { setMessage('Nhập số % cộng thêm (VD 10, -5, 0). Không được nhỏ hơn hoặc bằng -100.'); return; }
-    const next = { ...sadj };
-    for (const k of keys) { if (!pct) delete next[k]; else next[k] = pct; }
-    saveSadj(next);
-    setMessage(`Đã đặt chi tiêu ${pct > 0 ? '+' : ''}${pct}% cho ${picks.length} dòng.`);
+    const res = askSpendPct(sadj, picks.flatMap(dayRowsOf), label, `${picks.length} dòng`);
+    if (!res) return;
+    if (res.next) saveSadj(res.next);
+    setMessage(res.error || res.message);
   }
   function editProfitPct(picks) {
-    const rows = picks.flatMap(dayRowsOf);
-    const keys = [...new Set(rows.map(ek))];
-    const cur = new Set(rows.map((r) => (Number(pctOf(r)) > 0 ? Math.round(Number(pctOf(r)) * 100) / 100 : 100)));
-    const v = window.prompt(`TỔNG LỢI NHUẬN của ${picks.length} dòng\nChỉ lấy bao nhiêu % tổng lợi nhuận?\n\n• Nhập 80  → lấy 80% (lợi nhuận 100.000 hiển thị 80.000)\n• Nhập 100, 0 hoặc để trống → giữ nguyên\n• Nhập 120 → lấy 120%\n\nÁp dụng cho cả dòng lãi lẫn dòng lỗ (lỗ 100.000 với 80% hiển thị -80.000).\nChỉ đổi cách hiển thị trong bảng này (lưu trên trình duyệt), không ảnh hưởng Google Sheet/Telegram.`, cur.size === 1 ? [...cur][0] : '100');
-    if (v === null) return;
-    let n = String(v).trim() === '' ? 100 : Number(String(v).replace(',', '.').replace(/[%\s]/g, ''));
-    if (n === 0) n = 100; // bỏ trống hoặc 0 = giữ nguyên
-    if (!(n > 0)) { setMessage('Nhập số % lớn hơn 0 (VD 80), hoặc để trống/0 để giữ nguyên.'); return; }
-    const next = { ...pcts };
-    for (const k of keys) { if (n === 100) delete next[k]; else next[k] = n; }
-    savePcts(next);
-    setMessage(`Đã đặt tổng lợi nhuận lấy ${n}% cho ${picks.length} dòng.`);
+    const res = askProfitPct(pcts, picks.flatMap(dayRowsOf), `${picks.length} dòng`, `${picks.length} dòng`);
+    if (!res) return;
+    if (res.next) savePcts(res.next);
+    setMessage(res.error || res.message);
   }
   const grid = () => [cols.map(([h]) => h), ...chosen.map((r) => cols.map(([, f]) => { const v = f(r); return v === null || v === undefined ? '' : v; }))];
   async function copyPicked() {
@@ -787,8 +772,8 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
 
   const platTabs = (
     <nav className="plat-tabs" aria-label="Nền tảng quảng cáo">
-      {[['', 'Tất cả', <AppstoreOutlined />], ['facebook', 'Facebook Ads', <FacebookFilled />], ['google', 'Google Ads', <GoogleOutlined />]].map(([key, label, icon]) => (
-        <button key={key} type="button" className={`${key || 'all'}${filter.platform === key ? ' active' : ''}`} aria-pressed={filter.platform === key}
+      {[['facebook', 'Facebook Ads', <FacebookFilled />], ['google', 'Google Ads', <GoogleOutlined />]].map(([key, label, icon]) => (
+        <button key={key} type="button" className={`${key}${filter.platform === key ? ' active' : ''}`} aria-pressed={filter.platform === key}
           onClick={() => filter.platform !== key && set({ platform: key, accountId: '', campaign: '', adset: '' })}>
           {icon}<span>{label}</span><em title="Số tài khoản quảng cáo đã kết nối">{accounts.filter((a) => inPlat(a, key)).length}</em>
         </button>

@@ -204,6 +204,18 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
   built.rows = built.rows.map(judge);
   // Xem nhóm QC nhiều ngày: kèm dòng gộp cả khoảng (đánh giá tính trên cả khoảng); trình duyệt cộng số từ các dòng ngày.
   if (group === 'adset' && from !== to) built.merged = buildReport(facts, 'adsetAll').rows.map(judge);
+  // Trang Tổng hợp mã: đề xuất tính trên cả khoảng, gộp mọi nhóm QC của cùng một mã.
+  // Ngân sách của mã = tổng ngân sách ngày của các nhóm QC đang chạy.
+  if (group === 'adset') {
+    built.byCode = buildReport(facts, 'product').rows.filter((r) => r.product).map((r) => {
+      const own = facts.filter((f) => f.productCode === r.product);
+      const active = own.filter((f) => f.adsetStatus === 'ACTIVE');
+      const budgets = new Map(active.filter((f) => f.adsetBudgetType === 'daily' && f.adsetBudget).map((f) => [f.adsetId, f.adsetBudget]));
+      const budget = [...budgets.values()].reduce((s, n) => s + n, 0) || null;
+      const { verdict, reasons, flags } = evaluate({ ...r, status: active.length ? 'ACTIVE' : own[0]?.adsetStatus, budget, budgetType: 'daily', days: rangeDays }, settings);
+      return { product: r.product, verdict, reasons, flags };
+    });
+  }
   // Trả riêng, không trộn vào rows: trình duyệt quyết định ẩn/hiện.
   const organic = organicRows(left?.list ?? [], breakeven, !['campaign', 'product', 'adsetAll'].includes(group));
   const organicMerged = built.merged ? organicRows(left?.list ?? [], breakeven, false) : [];

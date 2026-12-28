@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
-import { Button, message, Switch } from 'antd';
+import { Button, message, Segmented, Switch } from 'antd';
 import { CameraOutlined, CloudDownloadOutlined, ReloadOutlined, UndoOutlined } from '@ant-design/icons';
-import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
+import { CalendarOutlined, CheckOutlined, CloseOutlined, FacebookFilled, GoogleOutlined, SplitCellsOutlined } from '@ant-design/icons';
 import { api, day, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
 
 const viDate = (d) => d.split('-').reverse().join('/');
@@ -39,6 +39,13 @@ function EditCell({ text, onSave }) {
 }
 
 const PLATFORM_NAMES = { facebook: 'Facebook', google: 'Google' };
+const VIEW_KEY = 'dailyView1';
+const VIEWS = [
+  { value: 'day', label: 'Gộp theo ngày', icon: <CalendarOutlined /> },
+  { value: 'split', label: 'Tách nền tảng', icon: <SplitCellsOutlined /> },
+  { value: 'facebook', label: 'Facebook', icon: <FacebookFilled /> },
+  { value: 'google', label: 'Google', icon: <GoogleOutlined /> },
+];
 // Chi tiêu server trả về đã cộng phụ phí (xem server/src/markup.js), giá số = chi tiêu / lead.
 const costOf = (spend, leads) => (leads > 0 ? spend / leads : null);
 const KEYS = ['spend', 'leads', 'costPerLead', 'breakeven'];
@@ -53,6 +60,8 @@ export default function Daily({ can }) {
   const [compact, setCompact] = useState(true); // cột gọn cho dễ chụp
   const [shot, setShot] = useState(false); // đang chụp: ô hiện chữ thường thay vì ô nhập
   const tableRef = useRef(null);
+  const [mode, setMode] = useState(() => readLocal(VIEW_KEY).mode || 'day'); // kiểu xem, nhớ trên máy này
+  const changeMode = (m) => { setMode(m); writeLocal(VIEW_KEY, { mode: m }); };
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -152,6 +161,54 @@ export default function Daily({ can }) {
     );
   };
 
+  // Chỉ có một nền tảng thì không cần chọn kiểu xem.
+  const multi = (view?.totals.length || 0) > 1;
+  const shownMode = multi ? mode : 'day';
+  const parts = !view ? [] : shownMode === 'day' || shownMode === 'split' ? view.totals : view.totals.filter((b) => b.id === shownMode);
+
+  // Một dòng số của một nền tảng trong một ngày; lead là ô ngày (nếu dòng này giữ ô đó).
+  const dayRow = (b, date, di, lead, rowClass) => (
+    <tr key={`${date}|${b.id}`} className={rowClass}>
+      {lead}
+      <td className={`plat c2 ${b.id}`}>{PLATFORM_NAMES[b.id]}</td>
+      {b.days[di].cells.map((c, i) => KEYS.map((k) => cell(c, k, date, products[i].code, `sk${i % 6}`, b.suffix)))}
+    </tr>
+  );
+  const totalRow = (b, lead) => (
+    <tr key={`total|${b.id}`} className="total">
+      {lead}
+      <td className={`plat c2 ${b.id}`}>{PLATFORM_NAMES[b.id]}</td>
+      {b.total.map((c, i) => KEYS.map((k) => cell(c, k, null, null, `sk${i % 6}`)))}
+    </tr>
+  );
+  const grandRow = (lead) => (
+    <tr key="grand" className="total grand">
+      {lead}
+      <td className="plat c2">Cả hai</td>
+      {view.grand.map((c, i) => KEYS.map((k) => cell(c, k, null, null, `sk${i % 6}`)))}
+    </tr>
+  );
+  const body = () => {
+    // Gộp theo ngày: mỗi ngày một cụm, các nền tảng nằm cạnh nhau, tổng dồn xuống cuối.
+    if (shownMode === 'day') {
+      return [
+        ...data.days.flatMap(({ date }, di) => view.blocks.filter((b) => b.shown.has(date)).map((b, bi, rows) => dayRow(b, date, di,
+          bi === 0 && <td className="c1" rowSpan={rows.length}>{viDate(date)}</td>, bi === 0 && multi ? 'day-start' : ''))),
+        ...parts.map((b, bi) => totalRow(b, bi === 0 && <td className="c1" rowSpan={parts.length + (multi ? 1 : 0)}>Tổng</td>)),
+        multi && grandRow(null),
+      ];
+    }
+    // Tách nền tảng: mỗi nền tảng một khối liền các ngày, có dòng tổng ngay dưới khối.
+    return [
+      ...parts.flatMap((b, bi) => [
+        ...data.days.map(({ date }, di) => ({ date, di })).filter(({ date }) => b.shown.has(date))
+          .map(({ date, di }, n) => dayRow(b, date, di, <td className="c1">{viDate(date)}</td>, n === 0 && bi > 0 ? 'part-start' : '')),
+        totalRow(b, <td className="c1">Tổng</td>),
+      ]),
+      shownMode === 'split' && grandRow(<td className="c1">Tổng</td>),
+    ];
+  };
+
   const capture = async () => {
     setShot(true);
     await new Promise((r) => setTimeout(r, 120));
@@ -192,6 +249,7 @@ export default function Daily({ can }) {
             <Switch size="small" checked={compact} onChange={setCompact} />
             <span>Cột gọn</span>
           </label>
+          {multi && <Segmented className="daily-view" value={mode} options={VIEWS} onChange={changeMode} />}
           {edit && editCount > 0 && <button className="daily-reset" onClick={() => window.confirm('Xóa hết số đã sửa, về số gốc?') && (save({}), message.success('Đã về số gốc'))}><UndoOutlined /> Về số gốc ({editCount} ô đã sửa)</button>}
           <div className="daily-keys">
             <span className="daily-legend"><i className="lg bad" />Lỗ: giá số vượt hòa vốn trên {SLIGHT * 100}%</span>
@@ -213,28 +271,7 @@ export default function Daily({ can }) {
                 {products.map((p, i) => ['Chi tiêu', 'Số lead', 'Giá số', 'Hòa vốn'].map((h) => <th key={`${p.code}${h}`} className={`num sub sk${i % 6}`}>{h}</th>))}
               </tr>
             </thead>
-            <tbody>
-              {data.days.map(({ date }, di) => view.blocks.filter((b) => b.shown.has(date)).map((b, bi, rows) => (
-                <tr key={`${date}|${b.id}`} className={bi === 0 && view.totals.length > 1 ? 'day-start' : ''}>
-                  {bi === 0 && <td className="c1" rowSpan={rows.length}>{viDate(date)}</td>}
-                  <td className={`plat c2 ${b.id}`}>{PLATFORM_NAMES[b.id]}</td>
-                  {b.days[di].cells.map((c, i) => KEYS.map((k) => cell(c, k, date, products[i].code, `sk${i % 6}`, b.suffix)))}
-                </tr>
-              )))}
-              {view.totals.map((b, bi) => (
-                <tr key={b.id} className="total">
-                  {bi === 0 && <td className="c1" rowSpan={view.totals.length + (view.totals.length > 1 ? 1 : 0)}>Tổng</td>}
-                  <td className={`plat c2 ${b.id}`}>{PLATFORM_NAMES[b.id]}</td>
-                  {b.total.map((c, i) => KEYS.map((k) => cell(c, k, null, null, `sk${i % 6}`)))}
-                </tr>
-              ))}
-              {view.totals.length > 1 && (
-                <tr className="total grand">
-                  <td className="plat c2">Cả hai</td>
-                  {view.grand.map((c, i) => KEYS.map((k) => cell(c, k, null, null, `sk${i % 6}`)))}
-                </tr>
-              )}
-            </tbody>
+            <tbody>{body()}</tbody>
           </table>
         )}
       </section>

@@ -23,9 +23,13 @@ export function scaleProfit(r, percent) {
 export function sumRows(rows) {
   let spend = 0, leads = 0, organic = 0, profit = null, knownLeads = 0, breakevenSum = 0, missing = 0;
   const prices = new Set(), accounts = new Set(), owners = new Set(), campaigns = new Set();
+  let impressions = 0, clicks = 0, freqSum = 0, freqImp = 0;
   for (const r of rows) {
     spend += r.spend;
     leads += r.leads;
+    impressions += r.impressions || 0;
+    clicks += r.clicks || 0;
+    if (r.frequency && r.impressions) { freqSum += r.frequency * r.impressions; freqImp += r.impressions; }
     if (r.organic) organic += r.leads;
     else campaigns.add(r.campaign);
     String(r.account || '').split(', ').filter(Boolean).forEach((a) => accounts.add(a));
@@ -37,7 +41,11 @@ export function sumRows(rows) {
     breakevenSum += r.breakeven * r.leads;
   }
   return {
-    spend, leads, organic, profit, missing,
+    spend, leads, organic, profit, missing, impressions, clicks,
+    frequency: freqImp ? freqSum / freqImp : null,
+    ctr: impressions ? clicks / impressions * 100 : null,
+    cpm: impressions ? Math.round(spend / impressions * 1000) : null,
+    cpc: clicks ? Math.round(spend / clicks) : null,
     costPerLead: leads ? spend / leads : null,
     breakeven: knownLeads ? breakevenSum / knownLeads : prices.size === 1 ? [...prices][0] : null,
     profitPerLead: profit !== null && knownLeads ? profit / knownLeads : null,

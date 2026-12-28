@@ -690,6 +690,8 @@ table.daily tr.total td { font-weight: 700; border-top: 2px solid #d5dae3; }
 table.daily tr.day-start td { border-top: 2px solid #c9d1de; }
 table.daily td.plat.google { color: #c5221f; }
 table.daily tr.total.grand td { border-top: 1px dashed #c9d1de; }
+table.daily tr.part-start td { border-top: 4px solid #8fa0bd; }
+.filters .daily-view { max-width: 100%; overflow-x: auto; padding: 4px; border: 1px solid var(--line); border-radius: 12px; font-weight: 600; }
 .daily-legend { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #555; }
 .daily-legend .lg { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .daily-legend .lg.bad { background: #fde2e2; border: 1px solid #b42318; }
@@ -1445,13 +1447,18 @@ button.ggx-icon { flex: none; width: 34px; min-height: 34px; padding: 0; display
 /* Trang Tổng hợp mã */
 .filters .sm-check { flex-direction: row; align-items: center; gap: 6px; white-space: nowrap; }
 .filters .sm-check input { width: auto; }
-.card.table.sm-card { padding: 0; overflow: auto; }
+.card.table.sm-card { padding: 0; overflow: visible; }
+/* Bảng tự cuộn trong khung cao bằng màn hình: thanh kéo ngang luôn với tới được, dòng tiêu đề đứng yên */
+.sm-scroll { overflow: auto; max-height: calc(100vh - 16px); border-radius: 0 0 12px 12px; }
+.card.table .sm-scroll .sm-table thead th { position: sticky; top: 0; z-index: 2; }
+.sm-table .adv-cell { min-width: 220px; max-width: 280px; }
+.sm-count { align-items: center; }
 .sm-head { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 .sm-head h3 { margin: 0; font-size: 15px; }
 .sm-head p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
 .sm-count { display: flex; gap: 6px; }
 .sm-empty { margin: 0; padding: 36px; text-align: center; color: var(--muted); }
-.card.table .sm-table { width: 100%; min-width: 960px; border-collapse: collapse; }
+.card.table .sm-table { width: 100%; min-width: 1750px; border-collapse: collapse; }
 .card.table .sm-table th { background: var(--soft); white-space: nowrap; vertical-align: middle; }
 .card.table .sm-table th, .card.table .sm-table td { padding: 11px 12px; border-bottom: 1px solid var(--line); }
 .card.table .sm-table .num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -1483,9 +1490,12 @@ button.ggx-icon { flex: none; width: 34px; min-height: 34px; padding: 0; display
   .card.table .sm-table th { white-space: normal; letter-spacing: 0; }
   .sm-table th.num button { text-align: right; justify-content: flex-end; }
   .sm-table td > small { max-width: 92px; }
-  .card.table.sm-card { margin-inline: -14px; border-radius: 0; border-left: 0; border-right: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: none; -webkit-overflow-scrolling: touch; }
+  .card.table.sm-card { margin-inline: -14px; border-radius: 0; border-left: 0; border-right: 0; }
+  .sm-scroll { max-height: none; overflow-x: auto; overflow-y: hidden; border-radius: 0; overscroll-behavior-x: none; -webkit-overflow-scrolling: touch; }
+  .card.table .sm-scroll .sm-table thead th { position: static; }
+  .sm-table .adv-cell { min-width: 150px; }
   /* Tiêu đề bảng đứng yên khi kéo ngang */
-  .sm-head { position: sticky; left: 0; padding: 10px 12px; }
+  .sm-head { padding: 10px 12px; }
   .card.table .sm-table { min-width: 0; font-size: 12px; }
   .card.table .sm-table th, .card.table .sm-table td { padding: 6px; border-right: 1px solid #eef1f6; vertical-align: middle; }
   .card.table .sm-table th { font-size: 10.5px; line-height: 1.25; }
@@ -1628,3 +1638,4 @@ td .ant-select.pk { min-width: 130px; max-width: 280px; }
 }
 .multi-list input.multi-find { position: sticky; top: -8px; z-index: 1; width: 100%; min-width: 190px; min-height: 38px; padding: 6px 10px; margin-bottom: 4px; }
 .multi-list label[hidden] { display: none; }
+
