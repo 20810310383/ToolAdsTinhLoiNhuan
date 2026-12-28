@@ -11,9 +11,9 @@ const SLIGHT = 0.1; // vượt hòa vốn tới 10% = hơi lỗ (tím), hơn n�
 
 /** '' = bình thường, 'warn' = hơi lỗ, 'bad' = lỗ. */
 function level(c) {
-  if (!c || c.spend === null || c.spend <= 0 && !c.leads) return '';
+  // Chưa có giá số (không có lead hoặc chưa chi) thì ô để trống, không tô màu.
+  if (!c || !c.leads || !(c.spend > 0)) return '';
   if (c.breakeven === null || c.breakeven === undefined || c.breakeven <= 0) return '';
-  if (!c.leads) return c.spend > 0 ? 'bad' : '';
   const ratio = c.costPerLead / c.breakeven;
   return ratio <= 1 ? '' : ratio <= 1 + SLIGHT ? 'warn' : 'bad';
 }
