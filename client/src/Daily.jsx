@@ -128,10 +128,14 @@ export default function Daily({ can }) {
         return { spend, leads, breakeven, costPerLead: costOf(spend, leads) };
       }) }));
       const total = part.total.map((c, i) => ({ ...sum[i], breakeven: c.breakeven, costPerLead: costOf(sum[i].spend, sum[i].leads) }));
-      return { id: part.id, suffix, days, total };
+      // Dòng Google của ngày không có chi tiêu, không có lead thì ẩn (trừ ngày có ô đã sửa tay).
+      const shown = new Set(days.filter((d) => part.id !== 'google' || d.cells.some((c, i) => c.spend || c.leads
+        || KEYS.some((k) => `${d.date}|${products[i].code}|${k}${suffix}` in edits))).map((d) => d.date));
+      return { id: part.id, suffix, days, total, shown };
     });
     const grand = data.total.map((c, i) => ({ spend: all[i].spend, leads: all[i].leads, breakeven: c.breakeven, costPerLead: costOf(all[i].spend, all[i].leads) }));
-    return { blocks, grand };
+    // Cả khoảng không có dòng Google nào thì bỏ luôn dòng Tổng Google và "Cả hai".
+    return { blocks, totals: blocks.filter((b) => b.shown.size), grand };
   })();
   const editCount = Object.keys(edits).length;
   const cell = (c, k, date, code, sk = '', suffix = '') => {
@@ -210,21 +214,21 @@ export default function Daily({ can }) {
               </tr>
             </thead>
             <tbody>
-              {data.days.map(({ date }, di) => view.blocks.map((b, bi) => (
-                <tr key={`${date}|${b.id}`} className={bi === 0 && view.blocks.length > 1 ? 'day-start' : ''}>
-                  {bi === 0 && <td className="c1" rowSpan={view.blocks.length}>{viDate(date)}</td>}
+              {data.days.map(({ date }, di) => view.blocks.filter((b) => b.shown.has(date)).map((b, bi, rows) => (
+                <tr key={`${date}|${b.id}`} className={bi === 0 && view.totals.length > 1 ? 'day-start' : ''}>
+                  {bi === 0 && <td className="c1" rowSpan={rows.length}>{viDate(date)}</td>}
                   <td className={`plat c2 ${b.id}`}>{PLATFORM_NAMES[b.id]}</td>
                   {b.days[di].cells.map((c, i) => KEYS.map((k) => cell(c, k, date, products[i].code, `sk${i % 6}`, b.suffix)))}
                 </tr>
               )))}
-              {view.blocks.map((b, bi) => (
+              {view.totals.map((b, bi) => (
                 <tr key={b.id} className="total">
-                  {bi === 0 && <td className="c1" rowSpan={view.blocks.length + (view.blocks.length > 1 ? 1 : 0)}>Tổng</td>}
+                  {bi === 0 && <td className="c1" rowSpan={view.totals.length + (view.totals.length > 1 ? 1 : 0)}>Tổng</td>}
                   <td className={`plat c2 ${b.id}`}>{PLATFORM_NAMES[b.id]}</td>
                   {b.total.map((c, i) => KEYS.map((k) => cell(c, k, null, null, `sk${i % 6}`)))}
                 </tr>
               ))}
-              {view.blocks.length > 1 && (
+              {view.totals.length > 1 && (
                 <tr className="total grand">
                   <td className="plat c2">Cả hai</td>
                   {view.grand.map((c, i) => KEYS.map((k) => cell(c, k, null, null, `sk${i % 6}`)))}
