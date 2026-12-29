@@ -409,7 +409,7 @@ small.ids span+span{margin-left:8px}
 .cell-key.warn { background: #fbe3a4; }
 .grid-legend .check { flex-direction: row; align-items: center; gap: 6px; }
 .grid-legend .check input { min-height: 0; width: 16px; height: 16px; }
-.quick { display: flex; gap: 4px; align-items: flex-end; }
+.quick { display: flex; flex-wrap: wrap; gap: 4px; align-items: flex-end; }
 .quick button { min-height: 40px; padding: 6px 12px; font-size: 13px; }
 .quick button.on { background: var(--soft); font-weight: 700; }
 .grid-scroll { overflow-x: auto; }
@@ -1565,7 +1565,7 @@ div.rp-headfix thead, div.rp-headfix thead th { top: auto !important; }
 @media (max-width: 760px) {
   .card.table.rp-table thead th button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .filters > .grid-pct, .filters > .quick { grid-column: 1 / -1; max-width: none; }
-  .filters .quick button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 6px 4px; font-size: 14px; }
+  .filters .quick button { flex: 1 1 28%; min-width: 0; min-height: 40px; padding: 6px 4px; font-size: 14px; }
   .card.grid-card { margin-inline: -14px; border-radius: 0; border-left: 0; border-right: 0; }
   .grid-head { padding: 10px 12px; gap: 8px; }
   .grid-sum, .grid-legend { gap: 6px 12px; font-size: 12.5px; }
@@ -1784,8 +1784,13 @@ tr.ord-sus td, .ord-table tbody tr.ord-sus td:nth-child(1), .ord-table tbody tr.
 .ab-hours-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
 .ab-detail ul.ab-scroll { max-height: 220px; overflow-y: auto; }
 .ab-days { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.ab-days li { display: grid; grid-template-columns: 92px minmax(40px, 1fr) auto; align-items: center; gap: 12px; padding: 7px 8px; border-radius: 8px; }
-.ab-days li:hover { background: var(--soft); }
+.ab-days summary { display: grid; grid-template-columns: 92px minmax(40px, 1fr) auto; align-items: center; gap: 12px; padding: 7px 8px; border-radius: 8px; cursor: pointer; list-style: none; }
+.ab-days summary::-webkit-details-marker { display: none; }
+.ab-days summary:hover, .ab-days li.on summary { background: var(--soft); }
+.ab-days li.on summary { box-shadow: inset 3px 0 0 var(--brand); }
+.ab-day-hours { list-style: none; margin: 0 8px 8px; padding: 4px 10px; border-left: 2px solid var(--brand-soft); }
+.ab-days .ab-day-hours li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 12.5px; }
+.ab-days .hint { margin: 0 8px 8px; }
 .ab-days span b { display: block; font-size: 13px; }
 .ab-days small { color: var(--muted); font-size: 11.5px; }
 .ab-day-bar { height: 8px; }
@@ -1798,7 +1803,13 @@ tr.ord-sus td, .ord-table tbody tr.ord-sus td:nth-child(1), .ord-table tbody tr.
   .ab-stats.three { grid-template-columns: minmax(0, 1fr); }
 }
 .date-bar-in.ab-sum .date-bar-day::before { display: none; }
-.date-bar-in.ab-sum + .ab-table { border-radius: 0 0 14px 14px; margin-top: 0; }
-@media (max-width: 760px) {
-  .date-bar-in.ab-sum + .ab-table { border-radius: 14px; }
+/* Máy tính: tổng là hàng xanh ngay trên tiêu đề, thẳng theo từng cột. Điện thoại: thanh .ab-sum. */
+.ab-table tr.ab-total { display: none; }
+@media (min-width: 761px) {
+  .date-bar-in.ab-sum { display: none; }
+  .ab-table tr.ab-total { display: table-row; }
+  .card.table.stack.ab-table thead tr.ab-total th { background: #2a4597; color: #fff; font-size: 15px; font-weight: 800; text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; vertical-align: middle; border-bottom: 0; }
+  .ab-total th.num { text-align: right; }
+  .ab-total th span { margin-left: 8px; padding: 2px 9px; border-radius: 999px; background: rgba(255,255,255,.16); font-size: 12px; font-weight: 600; }
+  .ab-total th small { display: block; color: rgba(255,255,255,.78); font-size: 11.5px; font-weight: 500; }
 }

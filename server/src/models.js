@@ -279,6 +279,7 @@ const accountBudget = new Schema({
   log: { type: [Schema.Types.Mixed], default: [] },
   today: Schema.Types.Mixed,
   days: { type: [Schema.Types.Mixed], default: [] },
+  ticks: { type: [Schema.Types.Mixed], default: [] },
   checkedAt: Date,
   proposalsAt: Date,
   error: { type: String, default: '' },

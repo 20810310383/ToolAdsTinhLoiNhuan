@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRightOutlined, CheckCircleOutlined, CheckOutlined, DeleteOutlined, DownOutlined, StopOutlined, UpOutlined, WarningOutlined } from '@ant-design/icons';
 import { Drawer, Empty, Modal, Tag } from 'antd';
-import { api, day } from './api.js';
+import { api, day, monthPresets } from './api.js';
 import ViewOnly from './ViewOnly.jsx';
 import Pick from './Pick.jsx';
 import SpamDrawer, { BlockModal, isExcluded, markSpam, SPAM_REASONS, SpamRules } from './SpamDrawer.jsx';
@@ -139,7 +139,7 @@ export default function Orders({ me, can }) {
     apply({ ...q, [e.target.name]: e.target.value });
   }
   function quick(from, to) { // bấm nút là lọc ngay, về trang 1
-    apply({ ...q, from: day(from), to: day(to) });
+    apply({ ...q, from, to });
   }
   const skus = data.skus || [];
   const skuOpts = q.sku && !skus.some((s) => s.sku === q.sku) ? [{ sku: q.sku, count: 0 }, ...skus] : skus; // giữ SKU đang chọn dù kỳ này không có đơn
@@ -220,8 +220,8 @@ export default function Orders({ me, can }) {
       <section className="card">
         <form className="ord-filter" onSubmit={(e) => e.preventDefault()}>
           <div className="chips ord-quick">
-            {QUICK.map(([label, from, to]) => (
-              <button type="button" key={label} className={q.from === day(from) && q.to === day(to) ? 'active' : ''} onClick={() => quick(from, to)}>{label}</button>
+            {[...QUICK.map(([label, a, b]) => [label, day(a), day(b)]), ...monthPresets()].map(([label, from, to]) => (
+              <button type="button" key={label} className={q.from === from && q.to === to ? 'active' : ''} onClick={() => quick(from, to)}>{label}</button>
             ))}
           </div>
           <label>Từ ngày<input type="date" value={q.from} onChange={type('from')} /></label>

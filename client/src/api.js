@@ -53,3 +53,10 @@ export async function copyText(text, label = 'ID') {
   clearTimeout(el._t);
   el._t = setTimeout(() => { el.className = ''; }, 2000);
 }
+
+// Khoảng "Tháng này" (tới hôm nay) và "Tháng trước" (trọn tháng) theo giờ Việt Nam, gọi lúc hiển thị để qua ngày không bị cũ.
+export function monthPresets() {
+  const [y, m] = day().split('-').map(Number);
+  const iso = (month, date) => new Date(Date.UTC(y, month, date)).toISOString().slice(0, 10);
+  return [['Tháng này', iso(m - 1, 1), day()], ['Tháng trước', iso(m - 2, 1), iso(m - 1, 0)]];
+}

@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { flushSync } from 'react-dom';
 import { ArrowDownOutlined, ArrowUpOutlined, FacebookFilled, GoogleOutlined, CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, ClockCircleOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined, WarningFilled } from '@ant-design/icons';
 import { Button, Checkbox, Drawer, Popover, Tooltip } from 'antd';
-import { api, copyText, day, getViewAs, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
+import { api, copyText, day, getViewAs, loadOverride, money, monthPresets, readLocal, saveOverride, writeLocal } from './api.js';
 import { askProfitPct, askSpendPct } from './pctEdit.js';
 import { addSpend, rowKey, scaleProfit } from './rows.js';
 import { mergeDays } from './mergeDays.js';
@@ -804,8 +804,8 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
         <label>Từ ngày<input type="date" value={filter.from} max={filter.to} onChange={(e) => set({ from: e.target.value })} /></label>
         <label>Đến ngày<input type="date" value={filter.to} min={filter.from} onChange={(e) => set({ to: e.target.value })} /></label>
         <div className="chips">
-          {PRESETS.map(([label, a, b]) => (
-            <button key={label} className={filter.from === day(a) && filter.to === day(b) ? 'active' : ''} onClick={() => set({ from: day(a), to: day(b) })}>{label}</button>
+          {[...PRESETS.map(([label, a, b]) => [label, day(a), day(b)]), ...monthPresets()].map(([label, from, to]) => (
+            <button key={label} className={filter.from === from && filter.to === to ? 'active' : ''} onClick={() => set({ from, to })}>{label}</button>
           ))}
         </div>
         <div className="field">Tài khoản

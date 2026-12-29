@@ -24,8 +24,8 @@ const PROPOSAL_QUERY = `SELECT account_budget_proposal.id, account_budget_propos
   FROM account_budget_proposal`;
 
 // Chi tiêu theo ngày và giờ (giờ của tài khoản), lấy riêng vì tài khoản trả bằng thẻ không có ngân sách vẫn có chi tiêu.
-// Một câu truy vấn cho cả hôm nay lẫn 30 ngày để không tốn thêm quota.
-const SPEND_DAYS = 30;
+// Một câu truy vấn cho cả hôm nay lẫn 62 ngày (đủ cho "tháng trước") để không tốn thêm quota.
+const SPEND_DAYS = 62;
 const spendQuery = (from, to) =>
   `SELECT segments.date, segments.hour, metrics.cost_micros FROM customer WHERE segments.date BETWEEN '${from}' AND '${to}'`;
 
@@ -43,8 +43,16 @@ export function parseSpend(rows = [], day = vnTime().slice(0, 10)) {
   const hours = byDay.get(day) || [];
   const days = [...byDay]
     .sort(([a], [b]) => b.localeCompare(a))
-    .map(([date, list]) => ({ date, total: sum(list), from: list[0].hour, to: list[list.length - 1].hour + 1 }));
+    .map(([date, list]) => ({ date, total: sum(list), from: list[0].hour, to: list[list.length - 1].hour + 1, hours: list.map((h) => [h.hour, h.spent]) }));
   return { today: { day, total: sum(hours), hours }, days };
+}
+
+// Mỗi lần đọc thấy tổng trong ngày đổi thì ghi một mốc, để biết số tăng thêm lúc nào. Chỉ giữ mốc của hôm nay.
+export function observeSpend(ticks = [], today, at = vnTime()) {
+  const list = ticks.filter((t) => t.at.startsWith(today.day));
+  const before = list.at(-1)?.total ?? 0;
+  if (today.total === before) return list;
+  return [...list, { at, total: today.total, delta: list.length ? today.total - before : null }].slice(-200);
 }
 
 export function parseBudget(b) {
@@ -134,7 +142,7 @@ function refresh(account, owners, { forceHistory = false } = {}) {
         const day = vnTime().slice(0, 10);
         const from = vnTime(Date.now() - (SPEND_DAYS - 1) * 86400000).slice(0, 10);
         const spend = parseSpend(await search(spendQuery(from, day), auth), day);
-        await AccountBudget.updateOne({ account: account._id }, { $set: spend }, { upsert: true });
+        await AccountBudget.updateOne({ account: account._id }, { $set: { ...spend, ticks: observeSpend(doc?.ticks, spend.today) } }, { upsert: true });
       } catch (err) {
         console.warn(`Đọc chi tiêu hôm nay ${account.actId}:`, err.message);
       }
@@ -246,6 +254,7 @@ export function accountRow(group, docs, owners, now = vnTime()) {
     // Số của hôm trước thì không hiện thành "hôm nay".
     today: doc?.today?.day === now.slice(0, 10) ? doc.today : null,
     days: doc?.days || [],
+    ticks: (doc?.ticks || []).filter((t) => t.at.startsWith(now.slice(0, 10))),
     checkedAt: doc?.checkedAt || null,
     error: doc?.error || '',
     loading: group.some((a) => queued.has(String(a._id)) || inflight.has(String(a._id))),

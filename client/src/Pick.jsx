@@ -3,7 +3,7 @@ import { ConfigProvider, Select } from 'antd';
 import { THEME } from './theme.js';
 
 // Gõ không dấu vẫn tìm ra: "tat ca" khớp "Tất cả".
-const plain = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
+export const plain = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
 export const searchBy = { filterOption: (input, option) => plain(option?.label ?? '').includes(plain(input)) };
 
 const textOf = (node) => React.Children.toArray(node).map((c) => (React.isValidElement(c) ? textOf(c.props.children) : String(c))).join('');

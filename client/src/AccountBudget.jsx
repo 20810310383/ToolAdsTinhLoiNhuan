@@ -4,9 +4,9 @@ import {
   CheckCircleOutlined, CloseCircleOutlined, DollarOutlined, HistoryOutlined, MinusCircleOutlined,
   ReloadOutlined, SearchOutlined, WalletOutlined, WarningOutlined,
 } from '@ant-design/icons';
-import { api, day, money } from './api.js';
+import { api, day, money, monthPresets } from './api.js';
 import Pager, { usePaged } from './Pager.jsx';
-import Pick, { searchBy } from './Pick.jsx';
+import Pick, { plain } from './Pick.jsx';
 import { THEME } from './theme.js';
 
 const WARN = 80;
@@ -98,6 +98,13 @@ const sumOf = (list) => list.reduce((sum, t) => sum + t.amount, 0);
 /** Các lần nạp (không tính giảm hạn mức) trong một ngày. */
 const addedOn = (row, date) => row.topups.filter((t) => t.amount > 0 && t.at.slice(0, 10) === date);
 const hourOf = (at) => at.slice(11, 16);
+const dm = (date) => dmy(date).slice(0, 5);
+/** Mọi từ gõ vào đều phải có (không kể thứ tự, dấu); ID gõ liền hay có gạch đều ra. */
+const matches = (r, q) => {
+  const text = plain(`${r.name} ${r.actId} ${r.budget?.name || ''} ${r.owners.map((o) => o.name).join(' ')}`);
+  const packed = text.replace(/[\s\-_.]+/g, '');
+  return plain(q).split(/\s+/).every((word) => text.includes(word) || packed.includes(word.replace(/[-_.]/g, '')));
+};
 
 function Stat({ label, value, note, tone }) {
   return (
@@ -156,8 +163,9 @@ function Overview({ row }) {
   );
 }
 
-function Spending({ row }) {
-  const { today, days = [], currency } = row;
+function Spending({ row, range }) {
+  const { today, days = [], ticks = [], currency } = row;
+  const inDay = (date) => !!(range.from || range.to) && (!range.from || date >= range.from) && (!range.to || date <= range.to);
   const max = Math.max(...days.map((d) => d.total), 1);
   const total = days.reduce((sum, d) => sum + d.total, 0);
   return (
@@ -178,7 +186,22 @@ function Spending({ row }) {
         </>
       ) : <p className="ab-empty">{today ? 'Hôm nay chưa ghi nhận chi tiêu.' : 'Chưa đọc được chi tiêu hôm nay.'}</p>}
 
-      <h3><HistoryOutlined /> 30 ngày gần đây</h3>
+      {ticks.length > 0 && (
+        <>
+          <h3><ReloadOutlined /> Hôm nay theo từng lần cập nhật</h3>
+          <ul className="ab-timeline ab-scroll">
+            {[...ticks].reverse().map((t) => (
+              <li key={t.at}>
+                <span><b>{hourOf(t.at)}</b><small>{t.delta === null ? 'lần đọc đầu tiên trong ngày' : `cộng dồn ${cash(t.total, currency)}`}</small></span>
+                <span className="num"><b>{t.delta === null ? cash(t.total, currency) : signed(t.delta, currency)}</b></span>
+              </li>
+            ))}
+          </ul>
+          <p className="hint">Giờ ghi nhận là lúc công cụ đọc thấy số mới từ Google, không phải đúng lúc tiền bị trừ (Google trễ vài giờ).</p>
+        </>
+      )}
+
+      <h3><HistoryOutlined /> Theo ngày (tối đa 62 ngày)</h3>
       {days.length ? (
         <>
           <div className="ab-stats">
@@ -187,10 +210,19 @@ function Spending({ row }) {
           </div>
           <ul className="ab-days">
             {days.map((d) => (
-              <li key={d.date}>
-                <span><b>{dmy(d.date)}</b><small>{d.from}h – {d.to}h</small></span>
-                <span className="ab-day-bar"><i style={{ width: `${(d.total / max) * 100}%` }} /></span>
-                <b className="num">{cash(d.total, currency)}</b>
+              <li key={d.date} className={inDay(d.date) ? 'on' : ''}>
+                <details open={range.from === d.date && range.to === d.date}>
+                  <summary>
+                    <span><b>{dmy(d.date)}</b><small>{d.from}h – {d.to}h</small></span>
+                    <span className="ab-day-bar"><i style={{ width: `${(d.total / max) * 100}%` }} /></span>
+                    <b className="num">{cash(d.total, currency)}</b>
+                  </summary>
+                  {d.hours ? (
+                    <ul className="ab-day-hours">
+                      {d.hours.map(([h, spent]) => <li key={h}><span>{h}:00 – {h + 1}:00</span><b className="num">{cash(spent, currency)}</b></li>)}
+                    </ul>
+                  ) : <p className="hint">Chi tiết giờ sẽ có sau lần cập nhật kế tiếp.</p>}
+                </details>
               </li>
             ))}
           </ul>
@@ -254,7 +286,7 @@ function Topups({ row }) {
   );
 }
 
-function Detail({ row, tab, onTab, onClose }) {
+function Detail({ row, range, tab, onTab, onClose }) {
   const state = row && stateOf(row);
   const b = row?.budget;
   return (
@@ -277,7 +309,7 @@ function Detail({ row, tab, onTab, onClose }) {
           <Tabs
             activeKey={tab} onChange={onTab}
             items={[
-              { key: 'spend', label: 'Chi tiêu', children: <Spending row={row} /> },
+              { key: 'spend', label: 'Chi tiêu', children: <Spending row={row} range={range} /> },
               { key: 'topup', label: `Nạp tiền (${row.topups.length})`, children: <Topups row={row} /> },
               { key: 'info', label: 'Thông tin', children: <Overview row={row} /> },
             ]}
@@ -333,16 +365,31 @@ export default function AccountBudget() {
   const inRange = (t) => (!filter.from || t.at.slice(0, 10) >= filter.from) && (!filter.to || t.at.slice(0, 10) <= filter.to);
   const dated = filter.from || filter.to;
 
+  const single = filter.from && filter.from === filter.to ? filter.from : '';
+  const period = single ? `ngày ${dm(single)}` : 'trong khoảng';
+  const periodText = single ? dmy(single) : `${filter.from ? dmy(filter.from) : '…'} – ${dmy(filter.to || day(0))}`;
+  // Chi tiêu của một tài khoản: hôm nay, hoặc cộng các ngày nằm trong bộ lọc. null là chưa đọc được.
+  const spendOf = (r) => {
+    if (!dated) return r.today;
+    if (!r.today && !r.days?.length) return null;
+    const list = (r.days || []).filter((d) => inRange({ at: d.date }));
+    return { total: list.reduce((sum, d) => sum + d.total, 0), list };
+  };
+  const spendNote = (s) => {
+    if (!dated) return spanOf(s.hours);
+    if (!s.list.length) return 'không chi';
+    return single ? `${s.list[0].from}h – ${s.list[0].to}h` : `${s.list.length} ngày có chi`;
+  };
+
   const rows = all
-    .filter((r) => !filter.q || searchBy.filterOption(filter.q, { label: `${r.name} ${r.actId} ${r.actId.replace(/-/g, '')} ${r.budget?.name || ''}` }))
+    .filter((r) => !filter.q.trim() || matches(r, filter.q))
     .filter((r) => !filter.owner || r.owners.some((o) => o.id === filter.owner))
-    .filter((r) => !filter.state || stateOf(r) === filter.state)
-    .filter((r) => !dated || r.topups.some(inRange));
+    .filter((r) => !filter.state || stateOf(r) === filter.state);
 
   const order = {
     pct: (r) => r.budget?.pct ?? -1,
     remaining: (r) => (r.budget?.remaining === null || r.budget?.remaining === undefined ? -Infinity : -r.budget.remaining),
-    spent: (r) => r.budget?.spent ?? -1,
+    spent: (r) => (dated ? spendOf(r)?.total : r.budget?.spent) ?? -1,
     topup: (r) => r.topups[0]?.at || '',
     name: null,
   };
@@ -363,31 +410,38 @@ export default function AccountBudget() {
   const nearly = rows.filter((r) => ['low', 'out'].includes(stateOf(r))).length;
   const added = topups.filter((t) => t.amount > 0);
 
-  // Thanh tổng phía trên bảng: cộng mọi tài khoản đang lọc, không chỉ trang đang xem.
-  const sumBar = () => {
-    const budgets = sorted.filter((r) => r.budget);
-    const unlimited = budgets.filter((r) => r.budget.limit === null).length;
-    const today = sorted.flatMap((r) => addedOn(r, day(0)).map((t) => ({ currency: r.currency, amount: t.amount })));
-    const stat = (label, rows, pick) => <span>{label} <b>{totals(rows, pick).join(' · ')}</b></span>;
-    return (
-      <div className="date-bar-in ab-sum">
-        <span className="date-bar-day">TỔNG</span>
-        <span className="date-bar-sub">{sorted.length} tài khoản</span>
-        <span className="date-bar-stats">
-          {stat('Đã chi trong ngày', sorted, (r) => r.today?.total)}
-          {stat('Tổng chi tiêu', budgets, (r) => r.budget.spent)}
-          {stat('Còn lại', budgets, (r) => r.budget.remaining)}
-          {stat('Tổng ngưỡng', budgets, (r) => r.budget.limit)}
-          {today.length
-            ? <span>Hôm nay nạp <b className="gain">+{totals(today, (t) => t.amount).join(' · +')}</b></span>
-            : <span>Hôm nay chưa nạp</span>}
-          {unlimited > 0 && <span>Ngưỡng chưa gồm {unlimited} tk không giới hạn</span>}
-        </span>
-      </div>
-    );
-  };
+  // Số tổng cộng mọi tài khoản đang lọc, không chỉ trang đang xem.
+  const budgets = sorted.filter((r) => r.budget);
+  const unlimited = budgets.filter((r) => r.budget.limit === null).length;
+  const addedToday = sorted.flatMap((r) => addedOn(r, day(0)).map((t) => ({ currency: r.currency, amount: t.amount })));
+  const sumOfRows = (list, pick) => totals(list, pick).join(' · ');
+  const sums = [
+    [dated ? `Đã chi ${period}` : 'Đã chi trong ngày', sumOfRows(sorted, (r) => spendOf(r)?.total)],
+    ['Tổng chi tiêu', sumOfRows(budgets, (r) => r.budget.spent)],
+    ['Còn lại', sumOfRows(budgets, (r) => r.budget.remaining)],
+    ['Tổng ngưỡng', sumOfRows(budgets, (r) => r.budget.limit)],
+  ];
+  const shownAdds = dated ? added.map((t) => ({ currency: t.row.currency, amount: t.amount })) : addedToday;
+  const todaySum = shownAdds.length ? `+${totals(shownAdds, (t) => t.amount).join(' · +')}` : '';
+  const addLabel = dated ? `Nạp ${period}` : 'Hôm nay nạp';
+  const noAddLabel = dated ? `Không nạp ${period}` : 'Hôm nay chưa nạp';
+  const spenders = sorted.filter((r) => spendOf(r)?.total > 0).length;
+  const unlimitedNote = unlimited > 0 ? `Chưa gồm ${unlimited} tk không giới hạn` : '';
 
-  const quick = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
+  // Điện thoại không có tiêu đề cột nên tổng hiện thành thanh phía trên; máy tính dùng hàng tổng trong bảng.
+  const sumBar = () => (
+    <div className="date-bar-in ab-sum">
+      <span className="date-bar-day">TỔNG</span>
+      <span className="date-bar-sub">{sorted.length} tài khoản</span>
+      <span className="date-bar-stats">
+        {sums.map(([label, value]) => <span key={label}>{label} <b>{value}</b></span>)}
+        {todaySum ? <span>{addLabel} <b className="gain">{todaySum}</b></span> : <span>{noAddLabel}</span>}
+        {unlimitedNote && <span>{unlimitedNote}</span>}
+      </span>
+    </div>
+  );
+
+  const quick = [...[['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0]].map(([l, a, b]) => [l, day(a), day(b)]), ...monthPresets()];
   const latest = all.reduce((max, r) => (r.checkedAt > max ? r.checkedAt : max), '');
   const detail = open && all.find((r) => r.id === open.id);
   const changed = JSON.stringify(filter) !== JSON.stringify(BLANK);
@@ -406,9 +460,18 @@ export default function AccountBudget() {
         {ownOnly && <p className="notice">Bạn chỉ xem được tài khoản của chính mình.</p>}
 
         <div className="tiles">
-          <Tile label="Tổng ngân sách" Icon={WalletOutlined} values={totals(active, (r) => r.budget.limit)} note={`${active.length} tài khoản có ngân sách`} />
-          <Tile label="Đã chi tiêu" Icon={DollarOutlined} values={totals(active, (r) => r.budget.spent)} />
-          <Tile label="Còn lại" Icon={CheckCircleOutlined} values={totals(active, (r) => r.budget.remaining)} />
+          {dated ? (
+            <>
+              <Tile label={`Đã chi ${period}`} Icon={DollarOutlined} values={totals(rows, (r) => spendOf(r)?.total)} note={`${periodText} · ${spenders} tài khoản có chi`} />
+              <Tile label={`Đã nạp ${period}`} Icon={WalletOutlined} values={added.length ? totals(shownAdds, (t) => t.amount) : [cash(0, 'VND')]} note={`${added.length} lần nạp`} />
+            </>
+          ) : (
+            <>
+              <Tile label="Tổng ngân sách" Icon={WalletOutlined} values={totals(active, (r) => r.budget.limit)} note={`${active.length} tài khoản có ngân sách`} />
+              <Tile label="Đã chi tiêu" Icon={DollarOutlined} values={totals(active, (r) => r.budget.spent)} />
+            </>
+          )}
+          <Tile label={dated ? 'Còn lại (hiện tại)' : 'Còn lại'} Icon={CheckCircleOutlined} values={totals(active, (r) => r.budget.remaining)} />
           <Tile label="Sắp hết / đã hết" Icon={WarningOutlined} values={[String(nearly)]} note={`đã dùng từ ${WARN}% trở lên`} tone={nearly ? 'loss' : ''} />
         </div>
 
@@ -441,13 +504,13 @@ export default function AccountBudget() {
               <option value="name">Tên A → Z</option>
             </Pick>
           </label>
-          <label>Nạp từ ngày<input type="date" value={filter.from} max={filter.to || day(0)} onChange={(e) => set('from', e.target.value)} /></label>
+          <label>Từ ngày<input type="date" value={filter.from} max={filter.to || day(0)} onChange={(e) => set('from', e.target.value)} /></label>
           <label>Đến ngày<input type="date" value={filter.to} min={filter.from} max={day(0)} onChange={(e) => set('to', e.target.value)} /></label>
           <div className="actions">
             <div className="chips">
               {quick.map(([label, a, b]) => (
-                <button type="button" key={label} className={filter.from === day(a) && filter.to === day(b) ? 'active' : ''}
-                  onClick={() => { set('from', day(a)); set('to', day(b)); }}>{label}</button>
+                <button type="button" key={label} className={filter.from === a && filter.to === b ? 'active' : ''}
+                  onClick={() => { set('from', a); set('to', b); }}>{label}</button>
               ))}
             </div>
             {changed && <button type="button" onClick={() => { setFilter(BLANK); paged.reset(); history.reset(); }}>Xoá lọc</button>}
@@ -468,14 +531,26 @@ export default function AccountBudget() {
             <section className="card table stack ab-table">
               <table>
                 <thead>
-                  <tr><th className="ab-stt">STT</th><th>Tài khoản</th><th>Tình trạng</th><th className="num">Đã chi trong ngày</th><th className="num">Tổng chi tiêu</th><th className="num">Còn lại</th><th className="num">Tổng ngưỡng</th><th>Nạp gần nhất</th><th /></tr>
+                  {sorted.length > 0 && (
+                    <tr className="ab-total">
+                      <th colSpan={3}>Tổng <span>{sorted.length} tài khoản</span></th>
+                      {sums.map(([label, value], i) => (
+                        <th key={label} className="num">{value}{i === 3 && unlimitedNote && <small>{unlimitedNote}</small>}</th>
+                      ))}
+                      <th>{todaySum ? <>{todaySum}<small>{addLabel}</small></> : <small>{noAddLabel}</small>}</th>
+                      <th />
+                    </tr>
+                  )}
+                  <tr><th className="ab-stt">STT</th><th>Tài khoản</th><th>Tình trạng</th><th className="num">{sums[0][0]}</th><th className="num">Tổng chi tiêu</th><th className="num">Còn lại</th><th className="num">Tổng ngưỡng</th><th>Nạp gần nhất</th><th /></tr>
                 </thead>
                 <tbody>
                   {paged.shown.map((r, index) => {
                     const state = stateOf(r);
                     const b = r.budget;
                     const last = (dated ? r.topups.filter(inRange) : r.topups)[0];
-                    const todayAdds = addedOn(r, day(0));
+                    const todayAdds = dated ? r.topups.filter((t) => t.amount > 0 && inRange(t)) : addedOn(r, day(0));
+                    const spend = spendOf(r);
+                    const tick = !dated && r.ticks?.findLast((t) => t.delta !== null);
                     const show = (tab) => setOpen({ id: r.id, tab });
                     return (
                       <tr key={r.id}>
@@ -486,10 +561,11 @@ export default function AccountBudget() {
                           {r.error && <small className="ab-err" title={r.error}>{r.error}</small>}
                         </td>
                         <td data-label="Tình trạng"><Badge state={state} />{r.loading && state !== 'wait' && <ReloadOutlined spin className="ab-spin" />}</td>
-                        <td className="num" data-label="Đã chi trong ngày">
-                          {r.today ? (
-                            <button type="button" className="ab-cell num" title="Xem chi tiêu theo giờ" onClick={() => show('spend')}>
-                              <b>{cash(r.today.total, r.currency)}</b><small>{spanOf(r.today.hours)}</small>
+                        <td className="num" data-label={sums[0][0]}>
+                          {spend ? (
+                            <button type="button" className="ab-cell num" title="Xem chi tiêu theo ngày, giờ" onClick={() => show('spend')}>
+                              <b>{cash(spend.total, r.currency)}</b><small>{spendNote(spend)}</small>
+                              {tick && <em className="on">{hourOf(tick.at)} cập nhật {signed(tick.delta, r.currency)}</em>}
                             </button>
                           ) : '—'}
                         </td>
@@ -507,7 +583,7 @@ export default function AccountBudget() {
                             <button type="button" className="ab-cell" title="Xem các lần nạp" onClick={() => show('topup')}>
                               <b className={last.kind === 'cut' ? 'cut' : 'add'}>{signed(last.amount, r.currency)}</b>
                               <small>{KIND[last.kind]} · {dmyTime(last.at)} · {ago(last.at)}</small>
-                              <em className={todayAdds.length ? 'on' : ''}>{todayAdds.length ? `Hôm nay +${cash(sumOf(todayAdds), r.currency)} · ${todayAdds.map((t) => hourOf(t.at)).join(', ')}` : 'Hôm nay chưa nạp'}</em>
+                              <em className={todayAdds.length ? 'on' : ''}>{todayAdds.length ? `${dated ? (single ? `Ngày ${dm(single)}` : 'Trong khoảng') : 'Hôm nay'} +${cash(sumOf(todayAdds), r.currency)} · ${dated && !single ? `${todayAdds.length} lần` : todayAdds.map((t) => hourOf(t.at)).join(', ')}` : noAddLabel}</em>
                             </button>
                           ) : '—'}
                         </td>
@@ -547,7 +623,7 @@ export default function AccountBudget() {
         )}
 
         <p className="hint">Số liệu lấy từ Google Ads, chi phí có thể trễ vài giờ so với thực tế. Tài khoản trả bằng thẻ (thanh toán tự động) không có mục ngân sách tài khoản.</p>
-        <Detail row={detail || null} tab={open?.tab} onTab={(tab) => setOpen({ ...open, tab })} onClose={() => setOpen(null)} />
+        <Detail row={detail || null} range={filter} tab={open?.tab} onTab={(tab) => setOpen({ ...open, tab })} onClose={() => setOpen(null)} />
       </div>
     </ConfigProvider>
   );

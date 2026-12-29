@@ -3,10 +3,10 @@ import { toPng } from 'html-to-image';
 import { Button, message, Segmented, Switch } from 'antd';
 import { CameraOutlined, CloudDownloadOutlined, ReloadOutlined, UndoOutlined } from '@ant-design/icons';
 import { CalendarOutlined, CheckOutlined, CloseOutlined, FacebookFilled, GoogleOutlined, SplitCellsOutlined } from '@ant-design/icons';
-import { api, day, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
+import { api, day, loadOverride, money, monthPresets, readLocal, saveOverride, writeLocal } from './api.js';
 
 const viDate = (d) => d.split('-').reverse().join('/');
-const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0], ['Tháng này', null]];
+const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
 const SLIGHT = 0.1; // vượt hòa vốn tới 10% = hơi lỗ (tím), hơn nữa = lỗ (đỏ)
 
 /** '' = bình thường, 'warn' = hơi lỗ, 'bad' = lỗ. */
@@ -228,10 +228,9 @@ export default function Daily({ can }) {
         <label>Từ ngày<input type="date" value={filter.from} max={filter.to} onChange={(e) => setFilter((f) => ({ ...f, from: e.target.value }))} /></label>
         <label>Đến ngày<input type="date" value={filter.to} min={filter.from} max={day()} onChange={(e) => setFilter((f) => ({ ...f, to: e.target.value }))} /></label>
         <div className="chips">
-          {PRESETS.map(([label, a, b]) => {
-            const [from, to] = a === null ? [`${day().slice(0, 8)}01`, day()] : [day(a), day(b)];
-            return <button key={label} className={filter.from === from && filter.to === to ? 'active' : ''} onClick={() => setFilter((f) => ({ ...f, from, to }))}>{label}</button>;
-          })}
+          {[...PRESETS.map(([label, a, b]) => [label, day(a), day(b)]), ...monthPresets()].map(([label, from, to]) => (
+            <button key={label} className={filter.from === from && filter.to === to ? 'active' : ''} onClick={() => setFilter((f) => ({ ...f, from, to }))}>{label}</button>
+          ))}
         </div>
         <div className="daily-tools">
           <button disabled={busy || !data?.days?.length || shot} onClick={capture}><CameraOutlined /> {shot ? 'Đang chụp…' : 'Chụp ảnh bảng'}</button>

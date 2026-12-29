@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EnterOutlined, FacebookFilled, GoogleOutlined } from '@ant-design/icons';
 import { InputNumber, Switch } from 'antd';
-import { api, copyText, day, money } from './api.js';
+import { api, copyText, day, money, monthPresets } from './api.js';
 import Pick from './Pick.jsx';
 
 const PLATFORMS = [['facebook', 'Facebook Ads', <FacebookFilled />], ['google', 'Google Ads', <GoogleOutlined />]];
@@ -155,7 +155,7 @@ export default function PriceGrid({ goTo, can }) {
     scrolled.current = key;
     toNow('auto');
   }, [data, mobile, filter.platform, filter.to, toNow]);
-  const quick = (days) => set({ from: day(-days), to: day() });
+  const quick = [['Hôm nay', today, today], ['7 ngày', day(-6), today], ['30 ngày', day(-29), today], ...monthPresets()];
   const google = filter.platform === 'google';
   const [, platLabel, platIcon] = PLATFORMS.find(([key]) => key === filter.platform);
   const noAccounts = data?.platforms?.[filter.platform] === 0;
@@ -203,9 +203,9 @@ export default function PriceGrid({ goTo, can }) {
           </div>
         </div>
         <div className="quick">
-          <button type="button" className={filter.from === today ? 'on' : ''} onClick={() => quick(0)}>Hôm nay</button>
-          <button type="button" onClick={() => quick(6)}>7 ngày</button>
-          <button type="button" onClick={() => quick(29)}>30 ngày</button>
+          {quick.map(([label, from, to]) => (
+            <button type="button" key={label} className={filter.from === from && filter.to === to ? 'on' : ''} onClick={() => set({ from, to })}>{label}</button>
+          ))}
         </div>
       </section>
 

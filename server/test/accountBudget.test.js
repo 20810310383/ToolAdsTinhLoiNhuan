@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { budgetScope, currentBudget, observeLimits, parseBudget, parseSpend, topupsFromProposals } from '../src/accountBudget.js';
+import { budgetScope, currentBudget, observeLimits, observeSpend, parseBudget, parseSpend, topupsFromProposals } from '../src/accountBudget.js';
 
 test('đọc ngân sách: đổi micros, dùng hạn mức đã điều chỉnh, vô hạn = null', () => {
   const b = parseBudget({ id: '1', status: 'APPROVED', approvedSpendingLimitMicros: '2000000000000', adjustedSpendingLimitMicros: '2100000000000', amountServedMicros: '1748974000000' });
@@ -48,5 +48,17 @@ test('chi tiêu: gộp theo ngày và giờ, bỏ giờ không chi', () => {
     row('2026-12-29', 9, 2000000), row('2026-12-29', 7, 1000000), row('2026-12-29', 8, 0), row('2026-12-28', 23, 5000000),
   ], '2026-12-29');
   assert.deepEqual(today, { day: '2026-12-29', total: 3, hours: [{ hour: 7, spent: 1 }, { hour: 9, spent: 2 }] });
-  assert.deepEqual(days, [{ date: '2026-12-29', total: 3, from: 7, to: 10 }, { date: '2026-12-28', total: 5, from: 23, to: 24 }]);
+  assert.deepEqual(days, [
+    { date: '2026-12-29', total: 3, from: 7, to: 10, hours: [[7, 1], [9, 2]] },
+    { date: '2026-12-28', total: 5, from: 23, to: 24, hours: [[23, 5]] },
+  ]);
+});
+
+test('chi tiêu: ghi mốc mỗi khi số trong ngày đổi, sang ngày mới thì bỏ mốc cũ', () => {
+  const day = '2026-12-29';
+  const old = [{ at: '2026-12-28 23:00:00', total: 9, delta: 1 }];
+  const first = observeSpend(old, { day, total: 3 }, day + ' 08:00:00');
+  assert.deepEqual(first, [{ at: day + ' 08:00:00', total: 3, delta: null }]);
+  assert.deepEqual(observeSpend(first, { day, total: 3 }, day + ' 08:10:00'), first);
+  assert.equal(observeSpend(first, { day, total: 5 }, day + ' 08:20:00').at(-1).delta, 2);
 });
