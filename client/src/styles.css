@@ -1797,3 +1797,12 @@ tr.ord-sus td, .ord-table tbody tr.ord-sus td:nth-child(1), .ord-table tbody tr.
   .ab-table button.ab-cell { align-items: flex-end; text-align: right; white-space: normal; margin: 0; }
   .ab-stats.three { grid-template-columns: minmax(0, 1fr); }
 }
+.ab-table tr.pick-sum td.num b, .ab-table tr.pick-sum td b.add { display: block; white-space: nowrap; }
+.ab-table tr.pick-sum td b.add { color: var(--gain); }
+.ab-table tr.pick-sum td small { display: block; color: var(--muted); font-size: 12px; font-weight: 500; }
+@media (max-width: 760px) {
+  .ab-table tr.pick-sum td.ab-blank { display: none; }
+  .ab-table tr.pick-sum td { border-top: 0; border-bottom: 1px solid #f2d58a; }
+  .ab-table tr.pick-sum td:nth-last-child(2) { border-bottom: 0; }
+  .ab-table tr.pick-sum td small.ab-today-label { display: none; }
+}

@@ -269,7 +269,7 @@ function Detail({ row, tab, onTab, onClose }) {
           <div className="ab-hero">
             <div className="ab-stats three">
               <Stat label="Còn lại" tone="main" value={b && b.remaining !== null ? cash(b.remaining, row.currency) : '—'} />
-              <Stat label="Đã chi" value={b ? cash(b.spent, row.currency) : '—'} />
+              <Stat label="Tổng chi tiêu" value={b ? cash(b.spent, row.currency) : '—'} />
               <Stat label="Tổng ngưỡng" value={b ? (b.limit === null ? 'Không giới hạn' : cash(b.limit, row.currency)) : '—'} />
             </div>
             {b && <Meter budget={b} state={state} />}
@@ -362,6 +362,32 @@ export default function AccountBudget() {
   const active = rows.filter((r) => r.budget);
   const nearly = rows.filter((r) => ['low', 'out'].includes(stateOf(r))).length;
   const added = topups.filter((t) => t.amount > 0);
+
+  // Dòng tổng đầu bảng: cộng mọi tài khoản đang lọc, không chỉ trang đang xem.
+  const sumRow = () => {
+    const lines = (values) => values.map((v) => <b key={v}>{v}</b>);
+    const budgets = sorted.filter((r) => r.budget);
+    const unlimited = budgets.filter((r) => r.budget.limit === null).length;
+    const today = sorted.flatMap((r) => addedOn(r, day(0)).map((t) => ({ currency: r.currency, amount: t.amount })));
+    return (
+      <tr className="pick-sum">
+        <td className="name" colSpan={3}>
+          <span>TỔNG · {sorted.length} tài khoản</span>
+        </td>
+        <td className="num" data-label="Đã chi trong ngày">{lines(totals(sorted, (r) => r.today?.total))}</td>
+        <td className="num" data-label="Tổng chi tiêu">{lines(totals(budgets, (r) => r.budget.spent))}</td>
+        <td className="num" data-label="Còn lại">{lines(totals(budgets, (r) => r.budget.remaining))}</td>
+        <td className="num" data-label="Tổng ngưỡng">
+          {lines(totals(budgets, (r) => r.budget.limit))}
+          {unlimited > 0 && <small>chưa gồm {unlimited} tk không giới hạn</small>}
+        </td>
+        <td data-label="Nạp hôm nay">
+          {today.length ? <><small className="ab-today-label">Hôm nay nạp</small>{totals(today, (t) => t.amount).map((v) => <b key={v} className="add">+{v}</b>)}</> : <small>Hôm nay chưa nạp</small>}
+        </td>
+        <td className="ab-blank" />
+      </tr>
+    );
+  };
   const quick = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
   const latest = all.reduce((max, r) => (r.checkedAt > max ? r.checkedAt : max), '');
   const detail = open && all.find((r) => r.id === open.id);
@@ -441,9 +467,10 @@ export default function AccountBudget() {
           <section className="card table stack ab-table">
             <table>
               <thead>
-                <tr><th className="ab-stt">STT</th><th>Tài khoản</th><th>Tình trạng</th><th className="num">Hôm nay</th><th className="num">Đã chi</th><th className="num">Còn lại</th><th className="num">Tổng ngưỡng</th><th>Nạp gần nhất</th><th /></tr>
+                <tr><th className="ab-stt">STT</th><th>Tài khoản</th><th>Tình trạng</th><th className="num">Đã chi trong ngày</th><th className="num">Tổng chi tiêu</th><th className="num">Còn lại</th><th className="num">Tổng ngưỡng</th><th>Nạp gần nhất</th><th /></tr>
               </thead>
               <tbody>
+                {sorted.length > 0 && sumRow()}
                 {paged.shown.map((r, index) => {
                   const state = stateOf(r);
                   const b = r.budget;
@@ -459,14 +486,14 @@ export default function AccountBudget() {
                         {r.error && <small className="ab-err" title={r.error}>{r.error}</small>}
                       </td>
                       <td data-label="Tình trạng"><Badge state={state} />{r.loading && state !== 'wait' && <ReloadOutlined spin className="ab-spin" />}</td>
-                      <td className="num" data-label="Hôm nay">
+                      <td className="num" data-label="Đã chi trong ngày">
                         {r.today ? (
                           <button type="button" className="ab-cell num" title="Xem chi tiêu theo giờ" onClick={() => show('spend')}>
                             <b>{cash(r.today.total, r.currency)}</b><small>{spanOf(r.today.hours)}</small>
                           </button>
                         ) : '—'}
                       </td>
-                      <td className="num" data-label="Đã chi">
+                      <td className="num" data-label="Tổng chi tiêu">
                         {b ? (
                           <button type="button" className="ab-cell num" title="Xem chi tiêu theo ngày, giờ" onClick={() => show('spend')}>
                             <b>{cash(b.spent, r.currency)}</b><small>{b.pct === null ? 'xem chi tiết' : `${Math.round(b.pct)}% ngưỡng`}</small>
