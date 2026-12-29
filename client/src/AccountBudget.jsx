@@ -547,7 +547,8 @@ export default function AccountBudget() {
                   {paged.shown.map((r, index) => {
                     const state = stateOf(r);
                     const b = r.budget;
-                    const last = (dated ? r.topups.filter(inRange) : r.topups)[0];
+                    // Khoảng đang lọc không có lần nạp thì vẫn hiện lần nạp gần nhất.
+                    const last = (dated && r.topups.find(inRange)) || r.topups[0];
                     const todayAdds = dated ? r.topups.filter((t) => t.amount > 0 && inRange(t)) : addedOn(r, day(0));
                     const spend = spendOf(r);
                     const tick = !dated && r.ticks?.findLast((t) => t.delta !== null);
