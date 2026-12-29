@@ -69,6 +69,17 @@ order.index({ owner: 1, time: -1 });
 order.index({ owner: 1, orderCode: 1 }, { unique: true, partialFilterExpression: { orderCode: { $gt: '' } } });
 export const Order = model('Order', order);
 
+// Danh sách đen (SĐT, IP) và số được khôi phục khi lọc đơn spam. owner = null: áp dụng cả đội.
+const spamRuleSchema = new Schema({
+  owner: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  kind: { type: String, enum: ['phone', 'ip'], required: true },
+  value: { type: String, required: true },
+  type: { type: String, enum: ['block', 'allow'], required: true },
+  by: String,
+}, { timestamps: true });
+spamRuleSchema.index({ owner: 1, kind: 1, value: 1 }, { unique: true });
+export const SpamRule = model('SpamRule', spamRuleSchema);
+
 const adAccount = new Schema({
   actId: { type: String, required: true },
   // Gmail nào đọc tài khoản Google Ads này (xem googleLogins.js).

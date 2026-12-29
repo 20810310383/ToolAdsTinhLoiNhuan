@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { can, hashPassword, login, logout, publicUser, requireAdmin, requireUser } from './auth.js';
@@ -8,8 +9,9 @@ import { config } from './config.js';
 import { normalizeSettings } from './advisor.js';
 import { loadAdvisor, loadAdvisorSettings, loadBudgetEffect, loadReport, loadTrend, loadTrendGrid, loadCare, loadPriceSheet } from './data.js';
 import { addDays, isDate, today } from './dates.js';
-import { AdAccount, Adset, AdsetStat, AdvisorSetting, AppSetting, BudgetLog, Campaign, DailyStat, Order, Product, ReportOverride, Team, User } from './models.js';
-import { countSkus, DEDUPE_DAYS, DEDUPE_LOOKBACK, filterSku, fillAdNames, findDuplicates, NO_SKU, newOrderKey, normalizeOrder, orderChannel, withCode } from './orders.js';
+import { AdAccount, Adset, AdsetStat, AdvisorSetting, AppSetting, BudgetLog, Campaign, DailyStat, Order, Product, ReportOverride, SpamRule, Team, User } from './models.js';
+import { countSkus, DEDUPE_DAYS, DEDUPE_LOOKBACK, filterSku, fillAdNames, findDuplicates, NO_SKU, newOrderKey, normalizeOrder, orderChannel, withCode, spamFor } from './orders.js';
+import { isExcluded, spamIp, spamPhone } from './spam.js';
 import { detectProduct, isGroup } from './report.js';
 import { decrypt, encrypt } from './secret.js';
 import { accessToken, authUrl, cleanCustomerId, exchangeCode, fetchGoogleAccounts, isCustomerId } from './google.js';
@@ -698,6 +700,61 @@ router.get('/orders/duplicates', can('orders.view'), async (req, res) => {
   res.json({ days: DEDUPE_DAYS, enabled: Boolean(req.user.dedupeOrders), groups, dupCount, total, unique: total - dupCount });
 });
 
+/** Đơn spam trong khoảng ngày (kèm lý do), đơn cần xem lại vì trùng IP, và danh sách đen / đã khôi phục. */
+router.get('/orders/spam', can('orders.view'), async (req, res) => {
+  const from = text(req.query.from);
+  const to = text(req.query.to) || from;
+  if (!isDate(from) || !isDate(to)) throw fail(400, 'Ngày không hợp lệ');
+  const { flags, ipWarn, orders, lists } = await spamFor([req.user._id], from, to);
+  await fillAdNames(req.user._id, orders);
+  const inRange = orders.filter((o) => o.date >= from && o.date <= to).reverse();
+  const groups = new Map();
+  const warns = [];
+  for (const o of inRange) {
+    const f = flags.get(String(o._id));
+    if (f) {
+      const k = `${f.reason}|${f.key}`;
+      if (!groups.has(k)) groups.set(k, { reason: f.reason, key: f.key, orders: [] });
+      groups.get(k).orders.push(o);
+    } else if (ipWarn.has(String(o._id))) warns.push({ ...o, ipOf: ipWarn.get(String(o._id)) });
+  }
+  const total = await Order.countDocuments({ owner: req.user._id, date: { $gte: from, $lte: to } });
+  let excludedCount = 0;
+  let suspectCount = 0;
+  for (const g of groups.values()) {
+    if (isExcluded(g.reason)) excludedCount += g.orders.length;
+    else suspectCount += g.orders.length;
+  }
+  const list = lists.map((l) => ({ kind: l.kind, value: l.value, type: l.type, team: !l.owner, by: l.by || '', at: l.updatedAt }));
+  res.json({ total, excludedCount, suspectCount, groups: [...groups.values()], warns, list, canTeam: (req.actor ?? req.user).role === 'admin' });
+});
+
+/** Số đơn và số SĐT khác nhau từng gửi từ một IP: để cân nhắc trước khi chặn. */
+router.get('/orders/spam/ip', can('orders.view'), async (req, res) => {
+  const ip = spamIp(req.query.ip);
+  if (!isIP(ip)) throw fail(400, 'IP không hợp lệ');
+  const match = { owner: req.user._id, ip: { $in: [ip, `::ffff:${ip}`] } };
+  const [orders, phones] = await Promise.all([Order.countDocuments(match), Order.distinct('phone', match)]);
+  res.json({ orders, phones: new Set(phones.map(spamPhone).filter(Boolean)).size });
+});
+
+/** Đưa SĐT/IP vào danh sách đen ('block'), xác nhận số không phải spam ('allow') hoặc bỏ khỏi danh sách ('remove'). */
+router.post('/orders/spam/mark', can('orders.view'), async (req, res) => {
+  const kind = text(req.body?.kind) || 'phone';
+  const action = text(req.body?.action);
+  if (!['phone', 'ip'].includes(kind)) throw fail(400, 'Loại không hợp lệ');
+  if (!['block', 'allow', 'remove'].includes(action) || (kind === 'ip' && action === 'allow')) throw fail(400, 'Thao tác không hợp lệ');
+  const value = kind === 'ip' ? spamIp(req.body?.value) : spamPhone(req.body?.value);
+  if (kind === 'ip' && !isIP(value)) throw fail(400, 'IP không hợp lệ');
+  if (kind === 'phone' && (value.length < 8 || value.length > 15)) throw fail(400, 'Số điện thoại không hợp lệ');
+  const team = req.body?.teamWide === true;
+  if (team && (req.actor ?? req.user).role !== 'admin') throw fail(403, 'Chỉ admin được áp dụng cho cả đội');
+  const who = { owner: team ? null : req.user._id, kind, value };
+  if (action === 'remove') await SpamRule.deleteOne(who);
+  else await SpamRule.updateOne(who, { $set: { type: action, by: (req.actor ?? req.user).username } }, { upsert: true });
+  res.json({ ok: true });
+});
+
 router.get('/orders', can('orders.view'), async (req, res) => {
   const from = text(req.query.from);
   const to = text(req.query.to) || from;
@@ -738,9 +795,29 @@ router.get('/orders', can('orders.view'), async (req, res) => {
     const dup = new Map(findDuplicates(pool).flatMap((g) => g.dups.map((o) => [String(o._id), g.kept.time])));
     for (const o of items) if (dup.has(String(o._id))) { o.dup = true; o.dupOf = dup.get(String(o._id)); }
   }
+  // Gắn nhãn đơn spam và đếm trong khoảng ngày đang lọc: chỉ đơn trong danh sách đen bị loại khỏi lead.
+  let excludedCount = 0;
+  let suspectCount = 0;
+  const days = items.map((o) => o.date).sort();
+  const sFrom = isDate(from) ? from : days[0];
+  const sTo = isDate(from) && isDate(to) ? to : days.at(-1);
+  if (sFrom) {
+    const { flags, ipWarn, orders } = await spamFor([req.user._id], sFrom, sTo);
+    for (const o of items) {
+      const id = String(o._id);
+      if (flags.has(id)) o.spam = flags.get(id).reason;
+      if (ipWarn.has(id)) o.ipWarn = ipWarn.get(id);
+    }
+    for (const o of orders) {
+      const f = o.date >= sFrom && o.date <= sTo && flags.get(String(o._id));
+      if (!f) continue;
+      if (isExcluded(f.reason)) excludedCount += 1;
+      else suspectCount += 1;
+    }
+  }
   // Đơn chỉ có ID chiến dịch (hoặc utm_campaign là số ID): lấy tên từ chiến dịch đã đồng bộ, không ghi vào database.
   await fillAdNames(req.user._id, items);
-  res.json({ items, total, page, size, skus, cod: sum[0]?.cod ?? 0, qty: sum[0]?.qty ?? 0 });
+  res.json({ items, total, page, size, skus, excludedCount, suspectCount, cod: sum[0]?.cod ?? 0, qty: sum[0]?.qty ?? 0 });
 });
 
 router.delete('/orders/:id', can('orders.delete'), async (req, res) => {

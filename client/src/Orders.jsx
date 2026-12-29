@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRightOutlined, CheckOutlined, DeleteOutlined, DownOutlined, UpOutlined } from '@ant-design/icons';
+import { ArrowRightOutlined, CheckCircleOutlined, CheckOutlined, DeleteOutlined, DownOutlined, StopOutlined, UpOutlined, WarningOutlined } from '@ant-design/icons';
 import { Drawer, Empty, Modal, Tag } from 'antd';
 import { api, day } from './api.js';
 import ViewOnly from './ViewOnly.jsx';
 import Pick from './Pick.jsx';
+import SpamDrawer, { BlockModal, isExcluded, markSpam, SPAM_REASONS, SpamRules } from './SpamDrawer.jsx';
 
 const vnd = (n) => `${Number(n || 0).toLocaleString('vi-VN')} ₫`;
 const pad = (n) => String(n).padStart(2, '0');
@@ -94,6 +95,9 @@ export default function Orders({ me, can }) {
   const [pwBusy, setPwBusy] = useState(false);
   const [pwErr, setPwErr] = useState('');
   const [dups, setDups] = useState(null);
+  const [spamOpen, setSpamOpen] = useState(false);
+  const [block, setBlock] = useState(null);
+  const [marked, setMarked] = useState(0); // tăng sau mỗi lần chặn / khôi phục để ngăn kéo tải lại
 
   const last = useRef(''); // truy vấn gần nhất đã bấm Tìm, để tự làm mới đúng bộ lọc đó
   function loadList(p = page, silent = false, query = q) {
@@ -148,6 +152,10 @@ export default function Orders({ me, can }) {
     api('/orders/duplicates?' + p).then(setDups).catch((e) => say(e.message, true));
   }
   function openDups() { setDupOpen(true); loadDups(); }
+  const afterMark = () => { loadList(page, true); setMarked((n) => n + 1); };
+  async function allow(o) {
+    try { await markSpam('phone', o.phone, 'allow'); afterMark(); say(`Đã đánh dấu ${o.phone} không phải spam: đơn của số này được tính lead.`); } catch (e) { say(e.message, true); }
+  }
   async function remove(o) {
     if (!confirm(`Xóa đơn của ${o.name || o.phone}?`)) return;
     try { await api(`/orders/${o._id}`, { method: 'DELETE' }); loadList(); } catch (e) { say(e.message, true); }
@@ -228,6 +236,16 @@ export default function Orders({ me, can }) {
           </div>
         )}
         <p className="hint"><b>{data.total}</b> đơn · <b>{data.qty}</b> sản phẩm · Tổng thu <b>{vnd(data.cod)}</b></p>
+        <div className="ord-dedupe">
+          <span className="ord-dedupe-label">Lọc đơn spam</span>
+          <span className={'spam-count' + (data.excludedCount ? ' on' : '')}><StopOutlined /> Đã loại <b>{data.excludedCount || 0}</b> đơn</span>
+          <span className={'spam-count' + (data.suspectCount ? ' sus' : '')}><WarningOutlined /> Nghi spam <b>{data.suspectCount || 0}</b> đơn</span>
+          <button type="button" onClick={() => setSpamOpen(true)}>Xem đơn spam</button>
+          <SpamRules />
+          <span className="hint">Chỉ SĐT / IP trong danh sách đen bị loại khỏi lead. Đơn "Nghi spam" vẫn được tính.</span>
+        </div>
+        <SpamDrawer open={spamOpen} from={q.from || day()} to={q.to || q.from || day()} readOnly={!setup} version={marked} onClose={() => setSpamOpen(false)} onChanged={() => loadList(page, true)} />
+        <BlockModal target={block} canTeam={me.role === 'admin'} onClose={() => setBlock(null)} onDone={afterMark} />
       </section>
 
       <section className="card ord-sheet">
@@ -241,12 +259,14 @@ export default function Orders({ me, can }) {
           </thead>
           <tbody>
             {data.items.map((o) => (
-              <tr key={o._id} className={o.dup ? 'ord-dup' : ''}>
+              <tr key={o._id} className={o.spam ? (isExcluded(o.spam) ? 'ord-spam' : 'ord-sus') : o.dup ? 'ord-dup' : ''}>
                 {GROUPS.flatMap(([, cols]) => cols.map(([n, f]) => {
                   const v = f(o);
                   const s = v === undefined || v === null || v === '' || v === 0 || v === '0 ₫' ? '' : String(v);
                   const cls = (NUM.has(n) ? 'ord-num ' : '') + (CUT.has(n) ? 'ord-cut ' : '') + (n === 'TỔNG THU (COD)' ? 'ord-total' : '') + (n === 'Họ tên' ? ' ord-strong' : '');
-                  return <td key={n} className={cls.trim()} title={CUT.has(n) ? s : undefined}>{n === 'Thời gian' && o.dup && <span className="ord-dup-tag" title={`Trùng với đơn lúc ${fmtTime(o.dupOf)}${info?.dedupeOrders ? ' – không tính lead' : ' – lọc trùng đang tắt nên vẫn tính lead'}`}>Trùng</span>}{s || <i className="ord-empty">–</i>}</td>;
+                  return <td key={n} className={cls.trim()} title={CUT.has(n) ? s : undefined}>{n === 'Thời gian' && o.spam && <span className={'ord-dup-tag ' + (isExcluded(o.spam) ? 'ord-spam-tag' : 'ord-sus-tag')} title={`${SPAM_REASONS[o.spam].label}: ${SPAM_REASONS[o.spam].note} ${isExcluded(o.spam) ? 'Không tính lead.' : 'Vẫn tính lead.'}`}>{isExcluded(o.spam) ? 'Đơn phá' : 'Nghi spam'}</span>}{n === 'Thời gian' && !o.spam && o.ipWarn && <WarningOutlined className="spam-warn-icon ord-ipwarn" title={`Cùng IP với số bị chặn ${o.ipWarn} – vẫn tính lead, nên xem lại`} />}{n === 'Thời gian' && o.dup && <span className="ord-dup-tag" title={`Trùng với đơn lúc ${fmtTime(o.dupOf)}${info?.dedupeOrders ? ' – không tính lead' : ' – lọc trùng đang tắt nên vẫn tính lead'}`}>Trùng</span>}{s || <i className="ord-empty">–</i>}{n === 'Số điện thoại' && (s || o.ip) && setup && (isExcluded(o.spam)
+                    ? <button type="button" className="ord-mark ok" title="Không phải spam (tính lead lại)" onClick={() => allow(o)}><CheckCircleOutlined /></button>
+                    : <button type="button" className="ord-mark" title="Đơn phá – đưa SĐT / IP vào danh sách đen" onClick={() => setBlock({ phone: o.phone, ip: o.ip })}><StopOutlined /></button>)}</td>;
                 }))}
                 {del && <td><button type="button" className="ord-del" onClick={() => remove(o)} title="Xóa đơn"><DeleteOutlined /></button></td>}
               </tr>

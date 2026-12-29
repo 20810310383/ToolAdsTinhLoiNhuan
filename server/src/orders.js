@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
-import { AdAccount, Adset, Campaign, Order, User } from './models.js';
+import { AdAccount, Adset, Campaign, Order, SpamRule, User } from './models.js';
+import { findSpam, isExcluded } from './spam.js';
 import { addDays } from './dates.js';
 
 const VN_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -274,10 +275,30 @@ export async function duplicateIds(ownerIds, from, to) {
   const users = await User.find({ _id: { $in: ownerIds }, dedupeOrders: true }, '_id').lean();
   if (!users.length) return [];
   const orders = await Order.find(
-    { owner: { $in: users.map((u) => u._id) }, date: { $gte: addDays(from, -DEDUPE_LOOKBACK), $lte: to }, phone: { $gt: '' } },
+    { owner: { $in: users.map((u) => u._id) }, date: { $gte: addDays(from, -DEDUPE_LOOKBACK), $lte: to }, $or: [{ phone: { $gt: '' } }, { ip: { $gt: '' } }] },
     'owner time date phone sku product landingUrl',
   ).lean();
   return findDuplicates(orders).flatMap((g) => g.dups.map((o) => o._id));
+}
+
+const SPAM_LOOKBACK = 7; // nạp thêm đơn trước from để xét cụm và IP
+
+/** Đơn spam của những người này: flags/ipWarn theo _id, kèm các đơn đã nạp và danh sách đen. */
+export async function spamFor(ownerIds, from, to) {
+  const [lists, orders] = await Promise.all([
+    SpamRule.find({ $or: [{ owner: { $in: ownerIds } }, { owner: null }] }).sort({ updatedAt: -1 }).lean(),
+    Order.find(
+      { owner: { $in: ownerIds }, date: { $gte: addDays(from, -SPAM_LOOKBACK), $lte: addDays(to, 1) }, phone: { $gt: '' } },
+      'owner time date name phone product sku color size qty total orderCode campaignId campaignName adsetId adsetName source ip',
+    ).sort({ time: 1 }).lean(),
+  ]);
+  return { ...findSpam(orders, lists), orders, lists };
+}
+
+/** _id các đơn không được tính lead: đơn trùng (nếu bật lọc) và đơn có SĐT/IP trong danh sách đen. */
+async function excludedIds(ownerIds, from, to) {
+  const [dups, { flags, orders }] = await Promise.all([duplicateIds(ownerIds, from, to), spamFor(ownerIds, from, to)]);
+  return [...dups, ...orders.filter((o) => isExcluded(flags.get(String(o._id))?.reason)).map((o) => o._id)];
 }
 
 /**
@@ -285,7 +306,7 @@ export async function duplicateIds(ownerIds, from, to) {
  * ownerIds: danh sách _id (ObjectId) của những người tính lead theo đơn.
  */
 export async function loadOrderLeadHours(ownerIds, from, to, campaignOfAdset = () => '', soleAdset = () => '') {
-  const skip = await duplicateIds(ownerIds, from, to);
+  const skip = await excludedIds(ownerIds, from, to);
   const rows = await Order.aggregate([
     { $match: { owner: { $in: ownerIds }, date: { $gte: from, $lte: to }, ...(skip.length ? { _id: { $nin: skip } } : {}) } },
     { $group: {
@@ -326,7 +347,7 @@ export async function loadOrderLeads(ownerId, from, to, campaignOfAdset = () => 
     : await User.find({ _id: ownerId }, '_id').lean();
   if (!users.length) return null;
   const ids = users.map((u) => u._id);
-  const skip = await duplicateIds(ids, from, to);
+  const skip = await excludedIds(ids, from, to);
   const rows = await Order.aggregate([
     { $match: { owner: { $in: ids }, date: { $gte: from, $lte: to }, ...(skip.length ? { _id: { $nin: skip } } : {}) } },
     { $group: { _id: { owner: '$owner', date: '$date', adsetId: '$adsetId', campaignId: '$campaignId', phone: '$phone', sku: '$sku', product: '$product', landingUrl: '$landingUrl', id: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$phone', ''] } }, 0] }, null, '$_id'] } }, n: { $sum: 1 }, name: { $first: '$name' }, source: { $first: '$source' } } },
