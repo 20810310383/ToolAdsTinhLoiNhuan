@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { budgetScope, currentBudget, observeLimits, parseBudget, topupsFromProposals } from '../src/accountBudget.js';
+import { budgetScope, currentBudget, observeLimits, parseBudget, parseSpend, topupsFromProposals } from '../src/accountBudget.js';
 
 test('đọc ngân sách: đổi micros, dùng hạn mức đã điều chỉnh, vô hạn = null', () => {
   const b = parseBudget({ id: '1', status: 'APPROVED', approvedSpendingLimitMicros: '2000000000000', adjustedSpendingLimitMicros: '2100000000000', amountServedMicros: '1748974000000' });
@@ -40,4 +40,13 @@ test('quyền xem: không phải admin chỉ thấy của mình, kể cả khi �
   assert.deepEqual(budgetScope(admin, admin).filter, {});
   assert.deepEqual(budgetScope(admin, staff).filter, { owner: 's' });
   assert.deepEqual(budgetScope(leader, staff), { filter: { owner: 'l' }, ownOnly: true });
+});
+
+test('chi tiêu: gộp theo ngày và giờ, bỏ giờ không chi', () => {
+  const row = (date, hour, micros) => ({ segments: { date, hour }, metrics: { costMicros: String(micros) } });
+  const { today, days } = parseSpend([
+    row('2026-12-29', 9, 2000000), row('2026-12-29', 7, 1000000), row('2026-12-29', 8, 0), row('2026-12-28', 23, 5000000),
+  ], '2026-12-29');
+  assert.deepEqual(today, { day: '2026-12-29', total: 3, hours: [{ hour: 7, spent: 1 }, { hour: 9, spent: 2 }] });
+  assert.deepEqual(days, [{ date: '2026-12-29', total: 3, from: 7, to: 10 }, { date: '2026-12-28', total: 5, from: 23, to: 24 }]);
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ConfigProvider, Drawer } from 'antd';
+import { ConfigProvider, Drawer, Tabs } from 'antd';
 import {
   CheckCircleOutlined, CloseCircleOutlined, DollarOutlined, HistoryOutlined, MinusCircleOutlined,
   ReloadOutlined, SearchOutlined, WalletOutlined, WarningOutlined,
@@ -43,6 +43,16 @@ const dmy = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : 
 const dmyTime = (s) => (s ? `${dmy(s)} ${s.slice(11, 16)}` : '—');
 const clock = (d) => (d ? new Date(d).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' }) : 'chưa đọc');
 
+// Số ngày tính từ ngày nạp đến hôm nay theo giờ Việt Nam.
+const ago = (s) => {
+  if (!s) return '';
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+  const n = Math.round((Date.parse(today) - Date.parse(s.slice(0, 10))) / 86400000);
+  return n <= 0 ? 'Hôm nay' : n === 1 ? 'Hôm qua' : `${n} ngày trước`;
+};
+
+const spanOf = (hours) => (hours.length ? `${hours[0].hour}h – ${hours.at(-1).hour + 1}h` : 'chưa chi');
+
 const KIND = { new: 'Cấp ngân sách', add: 'Nạp thêm', cut: 'Giảm hạn mức' };
 const BUDGET_STATUS = { APPROVED: 'Đã duyệt', PENDING: 'Chờ duyệt', CANCELLED: 'Đã huỷ' };
 
@@ -84,57 +94,194 @@ const Tile = ({ label, Icon, values, note, tone = '' }) => (
   </div>
 );
 
-function Detail({ row, onClose }) {
-  const state = row && stateOf(row);
-  const b = row?.budget;
+const sumOf = (list) => list.reduce((sum, t) => sum + t.amount, 0);
+/** Các lần nạp (không tính giảm hạn mức) trong một ngày. */
+const addedOn = (row, date) => row.topups.filter((t) => t.amount > 0 && t.at.slice(0, 10) === date);
+const hourOf = (at) => at.slice(11, 16);
+
+function Stat({ label, value, note, tone }) {
   return (
-    <Drawer open={!!row} onClose={onClose} width="min(560px, 100vw)" title={row?.name}>
-      {row && (
-        <div className="ab-detail">
-          <p className="hint">ID {row.actId} · {row.owners.map((o) => o.name).join(', ')} · cập nhật {clock(row.checkedAt)}</p>
-          <Badge state={state} />
-          {row.error && <p className="notice error">{row.error}</p>}
-          {b && (
-            <>
-              <dl className="ab-facts">
-                <div><dt>Ngân sách</dt><dd>{b.limit === null ? 'Không giới hạn' : cash(b.limit, row.currency)}</dd></div>
-                <div><dt>Đã chi</dt><dd>{cash(b.spent, row.currency)}</dd></div>
-                <div><dt>Còn lại</dt><dd>{b.remaining === null ? '—' : cash(b.remaining, row.currency)}</dd></div>
-                <div><dt>Thời gian</dt><dd>{dmy(b.start)} → {b.end ? dmy(b.end) : 'không có ngày kết thúc'}</dd></div>
-              </dl>
-              <Meter budget={b} state={state} />
-              <p className="hint">{b.name}{b.po ? ` · PO ${b.po}` : ''}</p>
-            </>
-          )}
+    <div className={`ab-stat ${tone || ''}`}>
+      <span>{label}</span>
+      <b>{value}</b>
+      {note && <small>{note}</small>}
+    </div>
+  );
+}
 
-          <h3><HistoryOutlined /> Lịch sử nạp tiền</h3>
-          {row.topups.length ? (
-            <ul className="ab-timeline">
-              {row.topups.map((t, i) => (
-                <li key={`${t.at}-${i}`} className={t.kind}>
-                  <span><b>{KIND[t.kind]}</b><small>{dmyTime(t.at)}</small></span>
-                  <span className="num"><b>{signed(t.amount, row.currency)}</b><small>hạn mức: {cash(t.total, row.currency)}</small></span>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="hint">Chưa có lần nạp nào được ghi nhận.</p>}
-          {row.topups.length > 0 && row.topupSource === 'observed' && (
-            <p className="hint">Google không trả lịch sử cho tài khoản này, nên đây là các lần công cụ tự ghi lại. Giờ hiển thị là giờ công cụ phát hiện hạn mức thay đổi (lần đầu lấy ngày bắt đầu ngân sách).</p>
-          )}
+/** Cột chi tiêu 24 giờ; danh sách ngay bên dưới là bản đọc số chính xác. */
+function HourChart({ hours, currency }) {
+  const byHour = new Map(hours.map((h) => [h.hour, h.spent]));
+  const max = Math.max(...hours.map((h) => h.spent), 1);
+  return (
+    <div className="ab-hours" role="img" aria-label="Chi tiêu hôm nay theo giờ">
+      <div className="ab-hours-bars">
+        {Array.from({ length: 24 }, (_, h) => (
+          <span key={h} title={`${h}:00 – ${h + 1}:00: ${cash(byHour.get(h) || 0, currency)}`}>
+            {byHour.has(h) && <i style={{ height: `${Math.max(4, (byHour.get(h) / max) * 100)}%` }} />}
+          </span>
+        ))}
+      </div>
+      <div className="ab-hours-axis"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>
+    </div>
+  );
+}
 
-          {row.budgets.length > 1 && (
-            <>
-              <h3><WalletOutlined /> Tất cả ngân sách của tài khoản</h3>
+function Overview({ row }) {
+  const b = row.budget;
+  return (
+    <>
+      <dl className="ab-facts">
+        <div><dt>ID tài khoản</dt><dd>{row.actId}</dd></div>
+        <div><dt>Người phụ trách</dt><dd>{row.owners.map((o) => o.name).join(', ') || '—'}</dd></div>
+        {b && <div><dt>Ngân sách</dt><dd>{b.name || '—'}{b.po ? ` · PO ${b.po}` : ''}</dd></div>}
+        {b && <div><dt>Thời gian áp dụng</dt><dd>{dmy(b.start)} → {b.end ? dmy(b.end) : 'không có ngày kết thúc'}</dd></div>}
+        <div><dt>Cập nhật lúc</dt><dd>{clock(row.checkedAt)}</dd></div>
+      </dl>
+      {!b && <p className="hint">Tài khoản này không có mục ngân sách tài khoản (thường là trả bằng thẻ, thanh toán tự động).</p>}
+      {row.budgets.length > 1 && (
+        <>
+          <h3><WalletOutlined /> Tất cả ngân sách của tài khoản</h3>
+          <ul className="ab-timeline">
+            {row.budgets.map((x) => (
+              <li key={x.id}>
+                <span><b>{x.name || x.id}</b><small>{dmy(x.start)} → {x.end ? dmy(x.end) : '…'} · {BUDGET_STATUS[x.status] || x.status}</small></span>
+                <span className="num"><b>{x.limit === null ? 'Không giới hạn' : cash(x.limit, row.currency)}</b><small>đã chi {cash(x.spent, row.currency)}</small></span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+function Spending({ row }) {
+  const { today, days = [], currency } = row;
+  const max = Math.max(...days.map((d) => d.total), 1);
+  const total = days.reduce((sum, d) => sum + d.total, 0);
+  return (
+    <>
+      <h3><DollarOutlined /> Hôm nay</h3>
+      {today?.hours.length ? (
+        <>
+          <p className="ab-lead"><b>{cash(today.total, currency)}</b><span>chi trong khoảng {spanOf(today.hours)}</span></p>
+          <HourChart hours={today.hours} currency={currency} />
+          <ul className="ab-timeline ab-scroll">
+            {[...today.hours].reverse().map(({ hour: h, spent }) => (
+              <li key={h}>
+                <span><b>{h}:00 – {h + 1}:00</b></span>
+                <span className="num"><b>{cash(spent, currency)}</b></span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : <p className="ab-empty">{today ? 'Hôm nay chưa ghi nhận chi tiêu.' : 'Chưa đọc được chi tiêu hôm nay.'}</p>}
+
+      <h3><HistoryOutlined /> 30 ngày gần đây</h3>
+      {days.length ? (
+        <>
+          <div className="ab-stats">
+            <Stat label="Tổng chi" value={cash(total, currency)} />
+            <Stat label="Trung bình / ngày có chi" value={cash(Math.round(total / days.length), currency)} note={`${days.length} ngày`} />
+          </div>
+          <ul className="ab-days">
+            {days.map((d) => (
+              <li key={d.date}>
+                <span><b>{dmy(d.date)}</b><small>{d.from}h – {d.to}h</small></span>
+                <span className="ab-day-bar"><i style={{ width: `${(d.total / max) * 100}%` }} /></span>
+                <b className="num">{cash(d.total, currency)}</b>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : <p className="ab-empty">Chưa có dữ liệu chi tiêu.</p>}
+    </>
+  );
+}
+
+function Topups({ row }) {
+  const { currency, topups } = row;
+  const today = addedOn(row, day(0));
+  const added = topups.filter((t) => t.amount > 0);
+  const groups = Object.entries(topups.reduce((all, t) => {
+    (all[t.at.slice(0, 10)] ||= []).push(t);
+    return all;
+  }, {}));
+  return (
+    <>
+      <h3><DollarOutlined /> Nạp hôm nay</h3>
+      {today.length ? (
+        <>
+          <p className="ab-lead gain"><b>+{cash(sumOf(today), currency)}</b><span>{today.length} lần nạp</span></p>
+          <ul className="ab-timeline">
+            {today.map((t, i) => (
+              <li key={`${t.at}-${i}`} className={t.kind}>
+                <span><b>Lúc {hourOf(t.at)}</b><small>{KIND[t.kind]}</small></span>
+                <span className="num"><b>{signed(t.amount, currency)}</b><small>hạn mức: {cash(t.total, currency)}</small></span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : <p className="ab-empty">Hôm nay chưa nạp{added[0] ? `. Lần nạp gần nhất: ${signed(added[0].amount, currency)} lúc ${dmyTime(added[0].at)} (${ago(added[0].at).toLowerCase()}).` : '.'}</p>}
+
+      <h3><HistoryOutlined /> Lịch sử nạp tiền</h3>
+      {groups.length ? (
+        <>
+          <div className="ab-stats">
+            <Stat label="Tổng đã nạp" value={cash(sumOf(added), currency)} />
+            <Stat label="Số lần nạp" value={added.length} />
+          </div>
+          {groups.map(([date, list]) => (
+            <section key={date} className="ab-group">
+              <h4><span>{dmy(date)}</span><small>{ago(date)}</small></h4>
               <ul className="ab-timeline">
-                {row.budgets.map((x) => (
-                  <li key={x.id}>
-                    <span><b>{x.name || x.id}</b><small>{dmy(x.start)} → {x.end ? dmy(x.end) : '…'} · {BUDGET_STATUS[x.status] || x.status}</small></span>
-                    <span className="num"><b>{x.limit === null ? 'Không giới hạn' : cash(x.limit, row.currency)}</b><small>đã chi {cash(x.spent, row.currency)}</small></span>
+                {list.map((t, i) => (
+                  <li key={`${t.at}-${i}`} className={t.kind}>
+                    <span><b>{KIND[t.kind]}</b><small>lúc {hourOf(t.at)}</small></span>
+                    <span className="num"><b>{signed(t.amount, currency)}</b><small>hạn mức: {cash(t.total, currency)}</small></span>
                   </li>
                 ))}
               </ul>
-            </>
-          )}
+            </section>
+          ))}
+        </>
+      ) : <p className="ab-empty">Chưa có lần nạp nào được ghi nhận.</p>}
+      {groups.length > 0 && row.topupSource === 'observed' && (
+        <p className="hint">Google không trả lịch sử cho tài khoản này, nên đây là các lần công cụ tự ghi lại. Giờ hiển thị là giờ công cụ phát hiện hạn mức thay đổi (lần đầu lấy ngày bắt đầu ngân sách).</p>
+      )}
+    </>
+  );
+}
+
+function Detail({ row, tab, onTab, onClose }) {
+  const state = row && stateOf(row);
+  const b = row?.budget;
+  return (
+    <Drawer
+      open={!!row} onClose={onClose} width="min(640px, 100vw)"
+      title={row && <span className="ab-title"><b>{row.name}</b><small>ID {row.actId} · cập nhật {clock(row.checkedAt)}</small></span>}
+      extra={row && <Badge state={state} />}
+    >
+      {row && (
+        <div className="ab-detail">
+          {row.error && <p className="notice error">{row.error}</p>}
+          <div className="ab-hero">
+            <div className="ab-stats three">
+              <Stat label="Còn lại" tone="main" value={b && b.remaining !== null ? cash(b.remaining, row.currency) : '—'} />
+              <Stat label="Đã chi" value={b ? cash(b.spent, row.currency) : '—'} />
+              <Stat label="Tổng ngưỡng" value={b ? (b.limit === null ? 'Không giới hạn' : cash(b.limit, row.currency)) : '—'} />
+            </div>
+            {b && <Meter budget={b} state={state} />}
+          </div>
+          <Tabs
+            activeKey={tab} onChange={onTab}
+            items={[
+              { key: 'spend', label: 'Chi tiêu', children: <Spending row={row} /> },
+              { key: 'topup', label: `Nạp tiền (${row.topups.length})`, children: <Topups row={row} /> },
+              { key: 'info', label: 'Thông tin', children: <Overview row={row} /> },
+            ]}
+          />
         </div>
       )}
     </Drawer>
@@ -217,7 +364,7 @@ export default function AccountBudget() {
   const added = topups.filter((t) => t.amount > 0);
   const quick = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
   const latest = all.reduce((max, r) => (r.checkedAt > max ? r.checkedAt : max), '');
-  const detail = open && all.find((r) => r.id === open);
+  const detail = open && all.find((r) => r.id === open.id);
   const changed = JSON.stringify(filter) !== JSON.stringify(BLANK);
 
   return (
@@ -294,33 +441,54 @@ export default function AccountBudget() {
           <section className="card table stack ab-table">
             <table>
               <thead>
-                <tr><th>Tài khoản</th><th>Tình trạng</th><th className="num">Ngân sách</th><th className="num">Đã chi</th><th className="num">Còn lại</th><th>Đã dùng</th><th>Nạp gần nhất</th><th /></tr>
+                <tr><th className="ab-stt">STT</th><th>Tài khoản</th><th>Tình trạng</th><th className="num">Hôm nay</th><th className="num">Đã chi</th><th className="num">Còn lại</th><th className="num">Tổng ngưỡng</th><th>Nạp gần nhất</th><th /></tr>
               </thead>
               <tbody>
-                {paged.shown.map((r) => {
+                {paged.shown.map((r, index) => {
                   const state = stateOf(r);
                   const b = r.budget;
                   const last = (dated ? r.topups.filter(inRange) : r.topups)[0];
+                  const todayAdds = addedOn(r, day(0));
+                  const show = (tab) => setOpen({ id: r.id, tab });
                   return (
                     <tr key={r.id}>
+                      <td className="ab-stt">{(paged.current - 1) * paged.size + index + 1}</td>
                       <td className="name">
                         <b title={r.name}>{r.name}</b>
                         <small>{r.actId}{!ownOnly && ` · ${r.owners.map((o) => o.name).join(', ')}`}</small>
                         {r.error && <small className="ab-err" title={r.error}>{r.error}</small>}
                       </td>
                       <td data-label="Tình trạng"><Badge state={state} />{r.loading && state !== 'wait' && <ReloadOutlined spin className="ab-spin" />}</td>
-                      <td className="num" data-label="Ngân sách">{b ? (b.limit === null ? 'Không giới hạn' : cash(b.limit, r.currency)) : '—'}</td>
-                      <td className="num" data-label="Đã chi">{b ? cash(b.spent, r.currency) : '—'}</td>
-                      <td className="num" data-label="Còn lại"><b>{b && b.remaining !== null ? cash(b.remaining, r.currency) : '—'}</b></td>
-                      <td data-label="Đã dùng"><Meter budget={b} state={state} /></td>
-                      <td data-label="Nạp gần nhất">
-                        {last ? <span className="ab-last"><b className={last.kind === 'cut' ? 'cut' : ''}>{signed(last.amount, r.currency)}</b><small>{dmyTime(last.at)}</small></span> : '—'}
+                      <td className="num" data-label="Hôm nay">
+                        {r.today ? (
+                          <button type="button" className="ab-cell num" title="Xem chi tiêu theo giờ" onClick={() => show('spend')}>
+                            <b>{cash(r.today.total, r.currency)}</b><small>{spanOf(r.today.hours)}</small>
+                          </button>
+                        ) : '—'}
                       </td>
-                      <td><button type="button" onClick={() => setOpen(r.id)}><HistoryOutlined /> Chi tiết</button></td>
+                      <td className="num" data-label="Đã chi">
+                        {b ? (
+                          <button type="button" className="ab-cell num" title="Xem chi tiêu theo ngày, giờ" onClick={() => show('spend')}>
+                            <b>{cash(b.spent, r.currency)}</b><small>{b.pct === null ? 'xem chi tiết' : `${Math.round(b.pct)}% ngưỡng`}</small>
+                          </button>
+                        ) : '—'}
+                      </td>
+                      <td className="num" data-label="Còn lại"><b>{b && b.remaining !== null ? cash(b.remaining, r.currency) : '—'}</b></td>
+                      <td className="num" data-label="Tổng ngưỡng">{b ? (b.limit === null ? 'Không giới hạn' : cash(b.limit, r.currency)) : '—'}</td>
+                      <td data-label="Nạp gần nhất">
+                        {last ? (
+                          <button type="button" className="ab-cell" title="Xem các lần nạp" onClick={() => show('topup')}>
+                            <b className={last.kind === 'cut' ? 'cut' : 'add'}>{signed(last.amount, r.currency)}</b>
+                            <small>{KIND[last.kind]} · {dmyTime(last.at)} · {ago(last.at)}</small>
+                            <em className={todayAdds.length ? 'on' : ''}>{todayAdds.length ? `Hôm nay +${cash(sumOf(todayAdds), r.currency)} · ${todayAdds.map((t) => hourOf(t.at)).join(', ')}` : 'Hôm nay chưa nạp'}</em>
+                          </button>
+                        ) : '—'}
+                      </td>
+                      <td><button type="button" onClick={() => show('spend')}><HistoryOutlined /> Chi tiết</button></td>
                     </tr>
                   );
                 })}
-                {!paged.total && <tr><td colSpan={8} className="empty">{!data ? 'Đang tải…' : all.length ? 'Không có tài khoản nào khớp bộ lọc.' : 'Chưa có tài khoản Google Ads nào. Thêm ở trang "Tài khoản ads".'}</td></tr>}
+                {!paged.total && <tr><td colSpan={9} className="empty">{!data ? 'Đang tải…' : all.length ? 'Không có tài khoản nào khớp bộ lọc.' : 'Chưa có tài khoản Google Ads nào. Thêm ở trang "Tài khoản ads".'}</td></tr>}
               </tbody>
             </table>
             <Pager paged={paged} />
@@ -329,11 +497,12 @@ export default function AccountBudget() {
           <section className="card table stack ab-table">
             <table>
               <thead>
-                <tr><th>Thời gian</th><th>Tài khoản</th><th>Loại</th><th className="num">Số tiền</th><th className="num">Hạn mức sau đó</th><th>Nguồn</th></tr>
+                <tr><th className="ab-stt">STT</th><th>Thời gian</th><th>Tài khoản</th><th>Loại</th><th className="num">Số tiền</th><th className="num">Hạn mức sau đó</th><th>Nguồn</th></tr>
               </thead>
               <tbody>
-                {history.shown.map((t) => (
-                  <tr key={t.key} className="ab-click" onClick={() => setOpen(t.row.id)}>
+                {history.shown.map((t, index) => (
+                  <tr key={t.key} className="ab-click" onClick={() => setOpen({ id: t.row.id, tab: 'topup' })}>
+                    <td className="ab-stt">{(history.current - 1) * history.size + index + 1}</td>
                     <td data-label="Thời gian">{dmyTime(t.at)}</td>
                     <td className="name"><b title={t.row.name}>{t.row.name}</b><small>{t.row.actId}{!ownOnly && ` · ${t.row.owners.map((o) => o.name).join(', ')}`}</small></td>
                     <td data-label="Loại"><span className={`ab-kind ${t.kind}`}>{KIND[t.kind]}</span></td>
@@ -342,7 +511,7 @@ export default function AccountBudget() {
                     <td data-label="Nguồn" className="hint">{t.row.topupSource === 'google' ? 'Google Ads' : 'Công cụ ghi nhận'}</td>
                   </tr>
                 ))}
-                {!history.total && <tr><td colSpan={6} className="empty">{data ? 'Không có lần nạp nào.' : 'Đang tải…'}</td></tr>}
+                {!history.total && <tr><td colSpan={7} className="empty">{data ? 'Không có lần nạp nào.' : 'Đang tải…'}</td></tr>}
               </tbody>
             </table>
             <Pager paged={history} />
@@ -350,7 +519,7 @@ export default function AccountBudget() {
         )}
 
         <p className="hint">Số liệu lấy từ Google Ads, chi phí có thể trễ vài giờ so với thực tế. Tài khoản trả bằng thẻ (thanh toán tự động) không có mục ngân sách tài khoản.</p>
-        <Detail row={detail || null} onClose={() => setOpen(null)} />
+        <Detail row={detail || null} tab={open?.tab} onTab={(tab) => setOpen({ ...open, tab })} onClose={() => setOpen(null)} />
       </div>
     </ConfigProvider>
   );

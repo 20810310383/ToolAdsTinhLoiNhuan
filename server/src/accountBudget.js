@@ -23,6 +23,30 @@ const PROPOSAL_QUERY = `SELECT account_budget_proposal.id, account_budget_propos
   account_budget_proposal.creation_date_time, account_budget_proposal.approval_date_time
   FROM account_budget_proposal`;
 
+// Chi tiêu theo ngày và giờ (giờ của tài khoản), lấy riêng vì tài khoản trả bằng thẻ không có ngân sách vẫn có chi tiêu.
+// Một câu truy vấn cho cả hôm nay lẫn 30 ngày để không tốn thêm quota.
+const SPEND_DAYS = 30;
+const spendQuery = (from, to) =>
+  `SELECT segments.date, segments.hour, metrics.cost_micros FROM customer WHERE segments.date BETWEEN '${from}' AND '${to}'`;
+
+export function parseSpend(rows = [], day = vnTime().slice(0, 10)) {
+  const byDay = new Map();
+  for (const r of rows) {
+    const spent = amount(r.metrics?.costMicros) ?? 0;
+    const date = r.segments?.date;
+    if (spent <= 0 || !date) continue;
+    if (!byDay.has(date)) byDay.set(date, []);
+    byDay.get(date).push({ hour: Number(r.segments?.hour) || 0, spent });
+  }
+  const sum = (hours) => hours.reduce((total, h) => total + h.spent, 0);
+  for (const hours of byDay.values()) hours.sort((a, b) => a.hour - b.hour);
+  const hours = byDay.get(day) || [];
+  const days = [...byDay]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([date, list]) => ({ date, total: sum(list), from: list[0].hour, to: list[list.length - 1].hour + 1 }));
+  return { today: { day, total: sum(hours), hours }, days };
+}
+
 export function parseBudget(b) {
   const approved = amount(b.approvedSpendingLimitMicros);
   const adjusted = amount(b.adjustedSpendingLimitMicros);
@@ -106,6 +130,14 @@ function refresh(account, owners, { forceHistory = false } = {}) {
     const doc = await AccountBudget.findOne({ account: account._id }).lean();
     try {
       const auth = await googleAuth(account, owners);
+      try {
+        const day = vnTime().slice(0, 10);
+        const from = vnTime(Date.now() - (SPEND_DAYS - 1) * 86400000).slice(0, 10);
+        const spend = parseSpend(await search(spendQuery(from, day), auth), day);
+        await AccountBudget.updateOne({ account: account._id }, { $set: spend }, { upsert: true });
+      } catch (err) {
+        console.warn(`Đọc chi tiêu hôm nay ${account.actId}:`, err.message);
+      }
       const budgets = (await search(BUDGET_QUERY, auth)).map((r) => parseBudget(r.accountBudget || {}));
       const limits = (list) => JSON.stringify(list.map((b) => [b.id, b.limit, b.status]).sort());
       const set = { budgets, checkedAt: new Date(), error: '', log: observeLimits(doc?.log, budgets) };
@@ -211,6 +243,9 @@ export function accountRow(group, docs, owners, now = vnTime()) {
     budgets: budgets.map(({ id, name, status, limit, spent, start, end }) => ({ id, name, status, limit, spent, start, end })),
     topups: topups.sort((a, b) => b.at.localeCompare(a.at)),
     topupSource: fromGoogle.length ? 'google' : 'observed',
+    // Số của hôm trước thì không hiện thành "hôm nay".
+    today: doc?.today?.day === now.slice(0, 10) ? doc.today : null,
+    days: doc?.days || [],
     checkedAt: doc?.checkedAt || null,
     error: doc?.error || '',
     loading: group.some((a) => queued.has(String(a._id)) || inflight.has(String(a._id))),
