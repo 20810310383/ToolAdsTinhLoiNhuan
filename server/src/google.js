@@ -1,5 +1,6 @@
 /** Gọi Google Ads API (chỉ đọc) qua REST. Trả dữ liệu cùng dạng với meta.js để phần còn lại dùng chung. */
 import { createHash } from 'node:crypto';
+import { fetchRetry } from './retry.js';
 
 const OAUTH_TOKEN = 'https://oauth2.googleapis.com/token';
 const ADS_BASE = 'https://googleads.googleapis.com';
@@ -26,11 +27,13 @@ export async function accessToken({ refreshToken, clientId, clientSecret, fetchI
   const key = createHash('sha256').update(refreshToken).digest('hex');
   const hit = accessCache.get(key);
   if (hit && hit.until > Date.now()) return hit.token;
-  const res = await fetchImpl(OAUTH_TOKEN, {
+  const res = await fetchRetry(OAUTH_TOKEN, {
+    fetchImpl,
+    service: 'Google',
+    timeout: 30000,
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, refresh_token: refreshToken, grant_type: 'refresh_token' }),
-    signal: AbortSignal.timeout(30000),
   });
   const body = await res.json().catch(() => null);
   if (!res.ok || !body?.access_token) throw googleError(body, res.status);
@@ -97,11 +100,13 @@ export async function search(query, { customerId, version, fetchImpl = fetch, on
   await onCall?.();
   for (let page = 0; page === 0 || pageToken; page += 1) {
     if (page >= 200) throw new Error('Google Ads trả về quá nhiều trang');
-    const res = await fetchImpl(url, {
+    const res = await fetchRetry(url, {
+      fetchImpl,
+      service: 'Google Ads',
+      timeout: 60000,
       method: 'POST',
       headers: headers(auth),
       body: JSON.stringify({ query, ...(pageToken && { pageToken }) }),
-      signal: AbortSignal.timeout(60000),
     });
     const body = await res.json().catch(() => null);
     if (!res.ok || !body || body.error) throw googleError(body, res.status);
@@ -209,9 +214,11 @@ export async function fetchGoogleStatuses({ level = 'campaign', ...opts }) {
 /** Các tài khoản Google Ads mà người dùng truy cập được (kể cả tài khoản con dưới MCC). */
 export async function fetchGoogleAccounts({ token, devToken, version, fetchImpl = fetch, onCall }) {
   await onCall?.();
-  const res = await fetchImpl(`${ADS_BASE}/${version}/customers:listAccessibleCustomers`, {
+  const res = await fetchRetry(`${ADS_BASE}/${version}/customers:listAccessibleCustomers`, {
+    fetchImpl,
+    service: 'Google Ads',
+    timeout: 30000,
     headers: headers({ token, devToken }),
-    signal: AbortSignal.timeout(30000),
   });
   const body = await res.json().catch(() => null);
   if (!res.ok || !body || body.error) throw googleError(body, res.status);

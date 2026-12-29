@@ -1,3 +1,7 @@
+import { fetchRetry } from './retry.js';
+
+const metaGet = (url, token, timeout, fetchImpl) => fetchRetry(url, { timeout, fetchImpl, service: 'Meta', headers: { Authorization: `Bearer ${token}` } });
+
 /** Gọi Meta Marketing API (chỉ đọc). Token gửi qua header, không nằm trong URL. */
 export async function fetchInsights({ actId, since, until, token, version, base, level = 'campaign', fetchImpl = fetch }) {
   const url = new URL(`${base}/${version}/act_${actId}/insights`);
@@ -16,10 +20,7 @@ export async function fetchInsights({ actId, since, until, token, version, base,
     if (page >= 200) throw new Error('Meta trả về quá nhiều trang');
     const link = new URL(next);
     link.searchParams.delete('access_token');
-    const res = await fetchImpl(link.toString(), {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(60000),
-    });
+    const res = await metaGet(link.toString(), token, 60000, fetchImpl);
     const body = await res.json().catch(() => null);
     if (!res.ok || !body || body.error) {
       const e = body?.error;
@@ -53,10 +54,7 @@ export async function fetchAdAccounts({ token, version, base, fetchImpl = fetch 
   for (let page = 0; next && page < 20; page += 1) {
     const link = new URL(next);
     link.searchParams.delete('access_token');
-    const res = await fetchImpl(link.toString(), {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(60000),
-    });
+    const res = await metaGet(link.toString(), token, 60000, fetchImpl);
     const body = await res.json().catch(() => null);
     if (!res.ok || !body || body.error) {
       const e = body?.error;
@@ -90,7 +88,7 @@ export async function fetchBudgetActivities({ actId, since, token, version, base
     for (let page = 0; next && page < 10; page += 1) {
       const link = new URL(next);
       link.searchParams.delete('access_token');
-      const res = await fetchImpl(link.toString(), { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) });
+      const res = await metaGet(link.toString(), token, 20000, fetchImpl);
       const body = await res.json().catch(() => null);
       if (!res.ok || !body || body.error) {
         warn(body?.error?.message || `HTTP ${res.status}`);
@@ -114,7 +112,7 @@ export async function fetchStatuses({ actId, level, token, version, base, fetchI
     for (let page = 0; next && page < 20; page += 1) {
       const link = new URL(next);
       link.searchParams.delete('access_token');
-      const res = await fetchImpl(link.toString(), { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(60000) });
+      const res = await metaGet(link.toString(), token, 60000, fetchImpl);
       const body = await res.json().catch(() => null);
       if (!res.ok || !body || body.error) {
         warn(body?.error?.message || `HTTP ${res.status}`);
