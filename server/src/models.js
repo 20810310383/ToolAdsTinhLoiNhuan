@@ -286,3 +286,9 @@ const accountBudget = new Schema({
   historyError: { type: String, default: '' },
 });
 export const AccountBudget = model('AccountBudget', accountBudget);
+
+// Tài khoản Google Ads bị bỏ khỏi các số tổng của trang ngân sách (vẫn hiện trong bảng). Theo ID Google Ads nên ai thêm tài khoản đó cũng được áp dụng.
+export const BudgetExclusion = model('BudgetExclusion', new Schema({
+  actId: { type: String, required: true, unique: true },
+  by: String,
+}, { timestamps: true }));

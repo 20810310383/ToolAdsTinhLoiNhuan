@@ -1727,6 +1727,12 @@ tr.ord-sus td, .ord-table tbody tr.ord-sus td:nth-child(1), .ord-table tbody tr.
 .ab-kind.new { color: var(--brand); }
 .ab-kind.add { color: var(--gain); }
 .ab-kind.cut { color: var(--loss); }
+/* Tài khoản bị bỏ tính: làm mờ số liệu, giữ nhãn và nút rõ để bật lại. */
+.ab-table tr.ab-off td:not(.ab-acts):not(.name), .ab-table tr.ab-off td.name > :not(.ab-off-tag) { opacity: .5; }
+.ab-off-tag { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); background: var(--soft); color: var(--muted); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.ab-table td.ab-acts { white-space: nowrap; }
+.ab-table td.ab-acts button + button { margin-left: 6px; }
+.ab-table td.ab-acts button.on { color: var(--brand); border-color: var(--brand); }
 .ab-click { cursor: pointer; }
 .ab-detail h3 { display: flex; align-items: center; gap: 8px; font-size: 15px; margin: 22px 0 10px; }
 .ab-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 14px 0 0; }

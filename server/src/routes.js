@@ -23,7 +23,7 @@ import { isEmail, mailReady, sendMail } from './mail.js';
 import { addOrphanLeads, buildMatrix } from './matrix.js';
 import { isScriptUrl, pushMatrix, pushSheet, sheetEnabled, targetFor } from './sheet.js';
 import { ingestGoogle, resyncOwner, syncAll } from './sync.js';
-import { accountBudgetReport } from './accountBudget.js';
+import { accountBudgetReport, setBudgetExcluded } from './accountBudget.js';
 import { buildScript, hasActivity, parsePayload, scriptDays } from './googleScript.js';
 import { countOp, googleMinutes, MINUTE_CHOICES, usageToday } from './googleQuota.js';
 import { loginsOf, reassignments, removeLogin, saveLogin } from './googleLogins.js';
@@ -930,6 +930,13 @@ router.get('/account-budgets', can('accounts.view'), async (req, res) => {
 });
 
 router.use(requireAdmin);
+
+router.put('/account-budgets/:actId/excluded', async (req, res) => {
+  const { excluded } = req.body || {};
+  if (typeof excluded !== 'boolean') throw fail(400, 'Thiếu trạng thái excluded');
+  if (!(await setBudgetExcluded(text(req.params.actId), excluded, (req.actor || req.user).username))) throw fail(404, 'Không tìm thấy tài khoản Google Ads');
+  res.json({ excluded });
+});
 
 // Cảnh báo hạn mức ngân sách: một hạn mức chung cho mọi tài khoản, tin gửi về Telegram và mail của các admin.
 async function budgetView(me) {

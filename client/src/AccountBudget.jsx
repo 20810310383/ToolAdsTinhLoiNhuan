@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfigProvider, Drawer, Tabs } from 'antd';
 import {
-  CheckCircleOutlined, CloseCircleOutlined, DollarOutlined, HistoryOutlined, MinusCircleOutlined,
+  CheckCircleOutlined, CloseCircleOutlined, DollarOutlined, EyeInvisibleOutlined, EyeOutlined, HistoryOutlined, MinusCircleOutlined,
   ReloadOutlined, SearchOutlined, WalletOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import { api, day, money, monthPresets } from './api.js';
@@ -358,6 +358,7 @@ export default function AccountBudget() {
   }, [every, load]);
 
   const all = data?.rows || [];
+  const canExclude = !!data?.canExclude;
   const ownOnly = data?.ownOnly;
   const owners = useMemo(() => [...new Map((data?.rows || []).flatMap((r) => r.owners.map((o) => [o.id, o.name])))].sort((a, b) => a[1].localeCompare(b[1], 'vi')), [data]);
 
@@ -386,6 +387,23 @@ export default function AccountBudget() {
     .filter((r) => !filter.owner || r.owners.some((o) => o.id === filter.owner))
     .filter((r) => !filter.state || stateOf(r) === filter.state);
 
+  // Tài khoản bị bỏ tính vẫn hiện trong bảng và lịch sử, chỉ không cộng vào số nào.
+  const counted = rows.filter((r) => !r.excluded);
+  const skipped = rows.length - counted.length;
+  const skippedNote = skipped ? ` · không tính ${skipped}` : '';
+  const toggleExclude = async (row) => {
+    const excluded = !row.excluded;
+    const apply = (value) => setData((d) => d && { ...d, rows: d.rows.map((r) => (r.actId === row.actId ? { ...r, excluded: value } : r)) });
+    apply(excluded);
+    try {
+      await api(`/account-budgets/${encodeURIComponent(row.actId)}/excluded`, { method: 'PUT', body: { excluded } });
+      setError('');
+    } catch (err) {
+      apply(!excluded);
+      setError(err.message);
+    }
+  };
+
   const order = {
     pct: (r) => r.budget?.pct ?? -1,
     remaining: (r) => (r.budget?.remaining === null || r.budget?.remaining === undefined ? -Infinity : -r.budget.remaining),
@@ -406,17 +424,18 @@ export default function AccountBudget() {
   const paged = usePaged(sorted, 20);
   const history = usePaged(topups, 20);
 
-  const active = rows.filter((r) => r.budget);
-  const nearly = rows.filter((r) => ['low', 'out'].includes(stateOf(r))).length;
-  const added = topups.filter((t) => t.amount > 0);
+  const active = counted.filter((r) => r.budget);
+  const nearly = counted.filter((r) => ['low', 'out'].includes(stateOf(r))).length;
+  const added = topups.filter((t) => t.amount > 0 && !t.row.excluded);
 
   // Số tổng cộng mọi tài khoản đang lọc, không chỉ trang đang xem.
-  const budgets = sorted.filter((r) => r.budget);
+  const summed = sorted.filter((r) => !r.excluded);
+  const budgets = summed.filter((r) => r.budget);
   const unlimited = budgets.filter((r) => r.budget.limit === null).length;
-  const addedToday = sorted.flatMap((r) => addedOn(r, day(0)).map((t) => ({ currency: r.currency, amount: t.amount })));
-  const sumOfRows = (list, pick) => totals(list, pick).join(' · ');
+  const addedToday = summed.flatMap((r) => addedOn(r, day(0)).map((t) => ({ currency: r.currency, amount: t.amount })));
+  const sumOfRows = (list, pick) => totals(list, pick).join(' · ') || '—';
   const sums = [
-    [dated ? `Đã chi ${period}` : 'Đã chi trong ngày', sumOfRows(sorted, (r) => spendOf(r)?.total)],
+    [dated ? `Đã chi ${period}` : 'Đã chi trong ngày', sumOfRows(summed, (r) => spendOf(r)?.total)],
     ['Tổng chi tiêu', sumOfRows(budgets, (r) => r.budget.spent)],
     ['Còn lại', sumOfRows(budgets, (r) => r.budget.remaining)],
     ['Tổng ngưỡng', sumOfRows(budgets, (r) => r.budget.limit)],
@@ -425,14 +444,14 @@ export default function AccountBudget() {
   const todaySum = shownAdds.length ? `+${totals(shownAdds, (t) => t.amount).join(' · +')}` : '';
   const addLabel = dated ? `Nạp ${period}` : 'Hôm nay nạp';
   const noAddLabel = dated ? `Không nạp ${period}` : 'Hôm nay chưa nạp';
-  const spenders = sorted.filter((r) => spendOf(r)?.total > 0).length;
+  const spenders = summed.filter((r) => spendOf(r)?.total > 0).length;
   const unlimitedNote = unlimited > 0 ? `Chưa gồm ${unlimited} tk không giới hạn` : '';
 
   // Điện thoại không có tiêu đề cột nên tổng hiện thành thanh phía trên; máy tính dùng hàng tổng trong bảng.
   const sumBar = () => (
     <div className="date-bar-in ab-sum">
       <span className="date-bar-day">TỔNG</span>
-      <span className="date-bar-sub">{sorted.length} tài khoản</span>
+      <span className="date-bar-sub">{summed.length} tài khoản{skippedNote}</span>
       <span className="date-bar-stats">
         {sums.map(([label, value]) => <span key={label}>{label} <b>{value}</b></span>)}
         {todaySum ? <span>{addLabel} <b className="gain">{todaySum}</b></span> : <span>{noAddLabel}</span>}
@@ -462,7 +481,7 @@ export default function AccountBudget() {
         <div className="tiles">
           {dated ? (
             <>
-              <Tile label={`Đã chi ${period}`} Icon={DollarOutlined} values={totals(rows, (r) => spendOf(r)?.total)} note={`${periodText} · ${spenders} tài khoản có chi`} />
+              <Tile label={`Đã chi ${period}`} Icon={DollarOutlined} values={totals(counted, (r) => spendOf(r)?.total)} note={`${periodText} · ${spenders} tài khoản có chi`} />
               <Tile label={`Đã nạp ${period}`} Icon={WalletOutlined} values={added.length ? totals(shownAdds, (t) => t.amount) : [cash(0, 'VND')]} note={`${added.length} lần nạp`} />
             </>
           ) : (
@@ -533,7 +552,7 @@ export default function AccountBudget() {
                 <thead>
                   {sorted.length > 0 && (
                     <tr className="ab-total">
-                      <th colSpan={3}>Tổng <span>{sorted.length} tài khoản</span></th>
+                      <th colSpan={3}>Tổng <span>{summed.length} tài khoản{skippedNote}</span></th>
                       {sums.map(([label, value], i) => (
                         <th key={label} className="num">{value}{i === 3 && unlimitedNote && <small>{unlimitedNote}</small>}</th>
                       ))}
@@ -554,11 +573,12 @@ export default function AccountBudget() {
                     const tick = !dated && r.ticks?.findLast((t) => t.delta !== null);
                     const show = (tab) => setOpen({ id: r.id, tab });
                     return (
-                      <tr key={r.id}>
+                      <tr key={r.id} className={r.excluded ? 'ab-off' : ''}>
                         <td className="ab-stt">{(paged.current - 1) * paged.size + index + 1}</td>
                         <td className="name">
                           <b title={r.name}>{r.name}</b>
                           <small>{r.actId}{!ownOnly && ` · ${r.owners.map((o) => o.name).join(', ')}`}</small>
+                          {r.excluded && <span className="ab-off-tag"><EyeInvisibleOutlined /> Không tính vào tổng</span>}
                           {r.error && <small className="ab-err" title={r.error}>{r.error}</small>}
                         </td>
                         <td data-label="Tình trạng"><Badge state={state} />{r.loading && state !== 'wait' && <ReloadOutlined spin className="ab-spin" />}</td>
@@ -588,7 +608,14 @@ export default function AccountBudget() {
                             </button>
                           ) : '—'}
                         </td>
-                        <td><button type="button" onClick={() => show('spend')}><HistoryOutlined /> Chi tiết</button></td>
+                        <td className="ab-acts">
+                          <button type="button" onClick={() => show('spend')}><HistoryOutlined /> Chi tiết</button>
+                          {canExclude && (
+                            <button type="button" className={r.excluded ? 'on' : ''} title={r.excluded ? 'Tính lại vào tổng' : 'Bỏ khỏi các số tổng (vẫn hiện trong bảng)'} onClick={() => toggleExclude(r)}>
+                              {r.excluded ? <><EyeOutlined /> Tính lại</> : <><EyeInvisibleOutlined /> Bỏ tính</>}
+                            </button>
+                          )}
+                        </td>
                       </tr>
                     );
                   })}
@@ -606,10 +633,10 @@ export default function AccountBudget() {
               </thead>
               <tbody>
                 {history.shown.map((t, index) => (
-                  <tr key={t.key} className="ab-click" onClick={() => setOpen({ id: t.row.id, tab: 'topup' })}>
+                  <tr key={t.key} className={t.row.excluded ? 'ab-click ab-off' : 'ab-click'} onClick={() => setOpen({ id: t.row.id, tab: 'topup' })}>
                     <td className="ab-stt">{(history.current - 1) * history.size + index + 1}</td>
                     <td data-label="Thời gian">{dmyTime(t.at)}</td>
-                    <td className="name"><b title={t.row.name}>{t.row.name}</b><small>{t.row.actId}{!ownOnly && ` · ${t.row.owners.map((o) => o.name).join(', ')}`}</small></td>
+                    <td className="name"><b title={t.row.name}>{t.row.name}</b><small>{t.row.actId}{!ownOnly && ` · ${t.row.owners.map((o) => o.name).join(', ')}`}</small>{t.row.excluded && <span className="ab-off-tag"><EyeInvisibleOutlined /> Không tính vào tổng</span>}</td>
                     <td data-label="Loại"><span className={`ab-kind ${t.kind}`}>{KIND[t.kind]}</span></td>
                     <td className="num" data-label="Số tiền"><b>{signed(t.amount, t.row.currency)}</b></td>
                     <td className="num" data-label="Hạn mức sau đó">{cash(t.total, t.row.currency)}</td>

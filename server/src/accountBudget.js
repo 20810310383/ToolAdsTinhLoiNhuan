@@ -3,7 +3,7 @@ import { config } from './config.js';
 import { search } from './google.js';
 import { googleMinutes } from './googleQuota.js';
 import { loginFor } from './googleLogins.js';
-import { AccountBudget, AdAccount, User } from './models.js';
+import { AccountBudget, AdAccount, BudgetExclusion, User } from './models.js';
 import { googleAuth } from './sync.js';
 
 const amount = (v) => (v === undefined || v === null || v === '' ? null : (Number(v) || 0) / 1e6);
@@ -276,8 +276,17 @@ export async function accountBudgetReport({ user, actor, force = false }) {
   const groups = byActId(accounts);
   const minutes = Math.max(await googleMinutes(), 10);
   refreshStale(groups, owners, docs, force ? 60000 : minutes * 60000, { forceHistory: force });
-  const rows = groups.map((group) => accountRow(group, docs, owners));
-  return { rows, refreshing: rows.filter((r) => r.loading).length, minutes, ownOnly };
+  const excluded = new Set((await BudgetExclusion.find().lean()).map((e) => e.actId));
+  const rows = groups.map((group) => accountRow(group, docs, owners)).map((r) => ({ ...r, excluded: excluded.has(r.actId) }));
+  return { rows, refreshing: rows.filter((r) => r.loading).length, minutes, ownOnly, canExclude: (actor ?? user).role === 'admin' };
+}
+
+/** Bỏ tài khoản khỏi số tổng, hoặc tính lại. */
+export async function setBudgetExcluded(actId, excluded, by) {
+  if (!(await AdAccount.exists({ actId, platform: 'google' }))) return false;
+  if (excluded) await BudgetExclusion.updateOne({ actId }, { $set: { by } }, { upsert: true });
+  else await BudgetExclusion.deleteOne({ actId });
+  return true;
 }
 
 // Chạy nền mỗi 15 phút, tài khoản quá 1 giờ chưa đọc thì đọc lại: để ghi được giờ nạp dù không ai mở trang.
