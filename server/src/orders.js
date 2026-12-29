@@ -208,7 +208,7 @@ export const DEDUPE_LOOKBACK = 30;
 /** Nối mã bị tách bằng gạch: "giay-k-202" -> "giayk202", "k_202" -> "k202". */
 export const joinCode = (s) => String(s || '')
   .replace(/(?<![a-z])([a-z])[-_ ]+(?=\d)/gi, '$1')
-  .replace(/(giay|dep)[-_]+(?=[a-z]\d)/gi, '$1');
+  .replace(/(giay|dep|sneaker)[-_]+(?=[a-z]\d)/gi, '$1');
 
 /**
  * Lấy SKU từ link trang đích, vd domain/nvq1giayk343fb: nvq1 = chủ web, giayk343 = SKU, fb = nền tảng (gg, zl...).
@@ -219,7 +219,8 @@ export function skuFromUrl(url) {
   const seg = joinCode((path.split('/').pop() || '').trim().toLowerCase());
   if (!seg || seg.includes('.')) return '';
   const m = seg.match(/[a-z]+\d+/g);
-  return m ? m.at(-1) : '';
+  // sneakerk226 = giày K226: quy về cùng 1 mã với giayk226 để lọc và gộp trùng cho khớp.
+  return m ? m.at(-1).replace(/^sneaker(?=[a-z]\d)/, 'giay') : '';
 }
 
 // Khóa SKU của đơn: SKU > tên sản phẩm > SKU lấy từ link trang đích.

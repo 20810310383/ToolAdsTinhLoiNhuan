@@ -144,3 +144,11 @@ test('orderChannel: nhận nguồn Google / Facebook, đơn cũ thì đoán theo
   assert.equal(orderChannel({ source: 'zalo', landingUrl: 'https://s.vn/a?fbclid=abc' }), '');
   assert.equal(orderChannel({}), '');
 });
+
+test('skuFromUrl: link kalamita không có đuôi nền tảng', () => {
+  for (const [slug, sku] of [['depk255kalamita', 'depk255'], ['giayk236kalamita', 'giayk236'], ['sneakerk226kalamita', 'giayk226']]) {
+    assert.equal(skuFromUrl(`https://www.kalamita.vn/${slug}`), sku);
+    assert.equal(skuFromUrl(`https://www.kalamita.vn/${slug}/?fbclid=abc&utm_term=123456`), sku);
+  }
+  assert.equal(skuFromUrl('https://www.kalamita.vn/sneaker-k-226'), 'giayk226');
+});
