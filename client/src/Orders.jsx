@@ -22,7 +22,7 @@ const GROUPS = [
   ['SẢN PHẨM ĐẶT', [['Sản phẩm', (o) => o.product], ['Mã SKU', (o) => o.sku], ['Màu', (o) => o.color], ['Size', (o) => o.size], ['Số lượng', (o) => o.qty], ['Đơn giá', (o) => vnd(o.unitPrice)], ['Mua kèm', (o) => o.bundle]]],
   ['THANH TOÁN', [['Tạm tính', (o) => vnd(o.subtotal)], ['Phí ship', (o) => vnd(o.ship)], ['Tiền mua kèm', (o) => vnd(o.bundleAmount)], ['TỔNG THU (COD)', (o) => vnd(o.total)]]],
   ['QUẢNG CÁO', [['ID chiến dịch', (o) => o.campaignId], ['Tên chiến dịch', (o) => o.campaignName], ['ID nhóm quảng cáo', (o) => o.adsetId], ['Tên nhóm quảng cáo', (o) => o.adsetName], ['ID quảng cáo', (o) => o.adId], ['Nguồn', (o) => o.source], ['Loại', (o) => o.type], ['Link khách vào', (o) => o.landingUrl]]],
-  ['KHÁC', [['IP', (o) => o.ip], ['ID hệ thống', (o) => o.systemId], ['Mã đơn', (o) => o.orderCode]]],
+  ['KHÁC', [['IP', (o) => o.ip]]],
 ];
 
 const FIELDS = [
@@ -79,6 +79,9 @@ function DupList({ dups, from, to }) {
   );
 }
 
+// [nhãn, lùi bao nhiêu ngày cho "từ ngày", cho "đến ngày"]
+const QUICK = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ...[3, 7, 14, 30, 60].map((n) => [`${n} ngày`, 1 - n, 0])];
+
 export default function Orders({ me, can }) {
   const setup = !me.readOnly; // mỗi người tự quản lý API nhận đơn; leader xem nhân viên thì chỉ xem
   const del = can('orders.delete');
@@ -117,12 +120,26 @@ export default function Orders({ me, can }) {
     return () => clearInterval(t);
   }, [page]);
 
-  const set = (k) => (e) => setQ((s) => ({ ...s, [k]: e.target.value }));
-  const search = (e) => { e.preventDefault(); if (page === 1) loadList(1); else setPage(1); };
-  function pick(e) { // chọn trong ô là lọc ngay (name của ô = khóa lọc)
-    const next = { ...q, [e.target.name]: e.target.value };
+  const timer = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  function apply(next) { // lọc ngay theo bộ lọc mới, về trang 1
+    clearTimeout(timer.current);
     setQ(next);
     if (page === 1) loadList(1, false, next); else setPage(1);
+  }
+  function type(k) { // ô gõ chữ / ngày: chờ ngừng gõ rồi mới lọc
+    return (e) => {
+      const next = { ...q, [k]: e.target.value };
+      clearTimeout(timer.current);
+      setQ(next);
+      timer.current = setTimeout(() => apply(next), 400);
+    };
+  }
+  function pick(e) { // chọn trong ô là lọc ngay (name của ô = khóa lọc)
+    apply({ ...q, [e.target.name]: e.target.value });
+  }
+  function quick(from, to) { // bấm nút là lọc ngay, về trang 1
+    apply({ ...q, from: day(from), to: day(to) });
   }
   const skus = data.skus || [];
   const skuOpts = q.sku && !skus.some((s) => s.sku === q.sku) ? [{ sku: q.sku, count: 0 }, ...skus] : skus; // giữ SKU đang chọn dù kỳ này không có đơn
@@ -201,10 +218,15 @@ export default function Orders({ me, can }) {
       </section>
 
       <section className="card">
-        <form className="ord-filter" onSubmit={search}>
-          <label>Từ ngày<input type="date" value={q.from} onChange={set('from')} /></label>
-          <label>Đến ngày<input type="date" value={q.to} onChange={set('to')} /></label>
-          <label>ID nhóm quảng cáo<input value={q.adsetId} onChange={set('adsetId')} /></label>
+        <form className="ord-filter" onSubmit={(e) => e.preventDefault()}>
+          <div className="chips ord-quick">
+            {QUICK.map(([label, from, to]) => (
+              <button type="button" key={label} className={q.from === day(from) && q.to === day(to) ? 'active' : ''} onClick={() => quick(from, to)}>{label}</button>
+            ))}
+          </div>
+          <label>Từ ngày<input type="date" value={q.from} onChange={type('from')} /></label>
+          <label>Đến ngày<input type="date" value={q.to} onChange={type('to')} /></label>
+          <label>ID nhóm quảng cáo<input value={q.adsetId} onChange={type('adsetId')} /></label>
           <label>Nguồn
             <Pick name="source" value={q.source} onChange={pick}>
               <option value="">Tất cả nguồn</option>
@@ -224,8 +246,7 @@ export default function Orders({ me, can }) {
               {skuOpts.map((s) => <option key={s.sku} value={s.sku}>{s.sku === '-' ? 'Không xác định' : s.sku.toUpperCase()} ({s.count})</option>)}
             </Pick>
           </label>
-          <label className="ord-filter-wide">Tìm kiếm<input placeholder="Tên, SĐT, SKU, mã đơn…" value={q.search} onChange={set('search')} /></label>
-          <button className="primary">Lọc</button>
+          <label className="ord-filter-wide">Tìm kiếm<input type="search" placeholder="Tên, SĐT, SKU, mã đơn…" value={q.search} onChange={type('search')} /></label>
         </form>
         {info && (
           <div className="ord-dedupe">
@@ -252,14 +273,15 @@ export default function Orders({ me, can }) {
         <table className="ord-table">
           <thead>
             <tr>
-              {GROUPS.map(([g, cols]) => <th key={g} colSpan={cols.length} className="ord-group">{g}</th>)}
+              {GROUPS.map(([g, cols], i) => <th key={g} colSpan={cols.length + (i ? 0 : 1)} className="ord-group">{g}</th>)}
               {del && <th rowSpan={2} className="ord-act" />}
             </tr>
-            <tr>{GROUPS.flatMap(([, cols]) => cols.map(([n]) => <th key={n} className={NUM.has(n) ? 'ord-num' : ''}>{n}</th>))}</tr>
+            <tr><th className="ord-stt">STT</th>{GROUPS.flatMap(([, cols]) => cols.map(([n]) => <th key={n} className={NUM.has(n) ? 'ord-num' : ''}>{n}</th>))}</tr>
           </thead>
           <tbody>
-            {data.items.map((o) => (
+            {data.items.map((o, i) => (
               <tr key={o._id} className={o.spam ? (isExcluded(o.spam) ? 'ord-spam' : 'ord-sus') : o.dup ? 'ord-dup' : ''}>
+                <td className="ord-stt">{(page - 1) * data.size + i + 1}</td>
                 {GROUPS.flatMap(([, cols]) => cols.map(([n, f]) => {
                   const v = f(o);
                   const s = v === undefined || v === null || v === '' || v === 0 || v === '0 ₫' ? '' : String(v);
