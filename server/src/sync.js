@@ -31,7 +31,7 @@ function tokenFor(account, owners) {
 const isGoogle = (account) => account.platform === 'google';
 
 // Google: mỗi người kết nối bằng tài khoản Google của mình (refresh token); chỉ cần OAuth Client ID/Secret của project Google Cloud (không còn dùng developer token).
-async function googleAuth(account, owners) {
+export async function googleAuth(account, owners) {
   const sealed = loginFor(owners.get(String(account.owner)), account)?.token;
   if (!sealed) throw new Error('Chưa kết nối Google Ads: vào mục Cài đặt để kết nối');
   if (!config.googleClientId || !config.googleClientSecret) {

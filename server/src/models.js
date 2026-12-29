@@ -270,3 +270,16 @@ const googleUsage = new Schema({
 });
 googleUsage.index({ day: 1, user: 1 }, { unique: true });
 export const GoogleUsage = model('GoogleUsage', googleUsage);
+
+// Ngân sách tài khoản Google Ads đọc được gần nhất, cùng lịch sử nạp (lưu theo tài khoản của từng người).
+const accountBudget = new Schema({
+  account: { type: Schema.Types.ObjectId, ref: 'AdAccount', required: true, unique: true },
+  budgets: { type: [Schema.Types.Mixed], default: [] },
+  proposals: { type: [Schema.Types.Mixed], default: [] },
+  log: { type: [Schema.Types.Mixed], default: [] },
+  checkedAt: Date,
+  proposalsAt: Date,
+  error: { type: String, default: '' },
+  historyError: { type: String, default: '' },
+});
+export const AccountBudget = model('AccountBudget', accountBudget);

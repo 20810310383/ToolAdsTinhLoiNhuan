@@ -4,6 +4,7 @@ import { Button, ConfigProvider, Result, Select, Tag, message } from 'antd';
 import ViewPicker from './ViewPicker.jsx';
 import { api, getViewAs, getViewSel, setViewAs, setViewSel } from './api.js';
 import Accounts from './Accounts.jsx';
+import AccountBudget from './AccountBudget.jsx';
 import Care from './Care.jsx';
 import Daily from './Daily.jsx';
 import PriceSheet from './PriceSheet.jsx';
@@ -38,6 +39,7 @@ const TABS = [
   ['care', 'Care ads', Care, false, 'Bảng chi tiêu, lead, giá số và lợi nhuận theo nhân viên và mã sản phẩm, tự cập nhật 2 phút một lần.'],
   ['pricesheet', 'Giá số (đang thử nghiệm)', PriceSheet, false, 'Bảng giá số từng nhóm quảng cáo: hôm nay, 3 ngày, 7 ngày, kèm cảnh báo CPM, CPC, Ladipage và hòa vốn.'],
   ['accounts', 'Tài khoản ads', Accounts, false, 'Các tài khoản quảng cáo cần thống kê.'],
+  ['accountbudget', 'Ngân sách tài khoản', AccountBudget, false, 'Ngân sách, số tiền đã nạp và đã chi của từng tài khoản Google Ads.'],
   ['products', 'Hòa vốn', Products, false, 'Giá hòa vốn mỗi lead của từng mã sản phẩm.'],
   ['campaigns', 'Chiến dịch', Campaigns, false, 'Gán mã sản phẩm cho chiến dịch.'],
   ['summary', 'Tổng hợp mã', Summary, false, 'Lợi nhuận, số lead, giá số của từng mã sản phẩm theo ngày.'],
@@ -49,7 +51,7 @@ const TABS = [
 
 // Các trang có số lead (lấy từ đơn hàng).
 // Trang không có quyền riêng thì đi theo quyền của trang khác.
-const PERM_OF = { budgeteffect: 'report', summary: 'report' };
+const PERM_OF = { budgeteffect: 'report', summary: 'report', accountbudget: 'accounts' };
 const MERGE_PAGES = ['report', 'summary']; // trang xem gộp được nhiều người
 const LEAD_PAGES = ['report', 'summary', 'budgeteffect', 'daily', 'trend', 'care', 'pricesheet'];
 

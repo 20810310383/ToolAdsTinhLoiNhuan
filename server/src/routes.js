@@ -23,6 +23,7 @@ import { isEmail, mailReady, sendMail } from './mail.js';
 import { addOrphanLeads, buildMatrix } from './matrix.js';
 import { isScriptUrl, pushMatrix, pushSheet, sheetEnabled, targetFor } from './sheet.js';
 import { ingestGoogle, resyncOwner, syncAll } from './sync.js';
+import { accountBudgetReport } from './accountBudget.js';
 import { buildScript, hasActivity, parsePayload, scriptDays } from './googleScript.js';
 import { countOp, googleMinutes, MINUTE_CHOICES, usageToday } from './googleQuota.js';
 import { loginsOf, reassignments, removeLogin, saveLogin } from './googleLogins.js';
@@ -923,6 +924,11 @@ async function assertNoTeams(id) {
 }
 
 // ---- Quản lý đăng nhập: chỉ chủ web ----
+// Ngân sách tài khoản Google Ads: admin xem tất cả, người khác chỉ tài khoản của mình.
+router.get('/account-budgets', can('accounts.view'), async (req, res) => {
+  res.json(await accountBudgetReport({ user: req.user, actor: req.actor || req.user, force: req.query.force === '1' }));
+});
+
 router.use(requireAdmin);
 
 // Cảnh báo hạn mức ngân sách: một hạn mức chung cho mọi tài khoản, tin gửi về Telegram và mail của các admin.

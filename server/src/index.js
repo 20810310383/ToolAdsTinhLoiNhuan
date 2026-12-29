@@ -8,6 +8,7 @@ import { config } from './config.js';
 import { backfillTracking } from './orders.js';
 import { router } from './routes.js';
 import { startScheduler } from './sync.js';
+import { watchAccountBudgets } from './accountBudget.js';
 
 if (config.jwtSecret.length < 32) {
   console.error('Đặt JWT_SECRET (ít nhất 32 ký tự) trong file .env');
@@ -59,4 +60,5 @@ app.use((err, req, res, next) => {
 app.listen(config.port, () => {
   console.log(`AdsReport chạy ở http://localhost:${config.port}`);
   startScheduler();
+  watchAccountBudgets();
 });
