@@ -1136,7 +1136,7 @@ tbody tr:has(.off-tag) td.grp-adset { color: #7a8396; }
 .col-tools { display: inline-flex; align-items: center; gap: 8px; }
 .col-btn.org-btn { width: auto; gap: 6px; padding: 0 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .col-btn.org-btn[aria-pressed="false"] { opacity: .65; }
-.col-pick { display: grid; gap: 0; max-height: 65vh; overflow-y: auto; }
+.col-pick { display: grid; gap: 0; max-height: min(65vh, var(--col-pick-max, 65vh)); overflow-y: auto; }
 .col-pick > small { margin-bottom: 4px; color: var(--muted); }
 .col-row { position: relative; display: flex; align-items: center; gap: 6px; min-height: 32px; border-radius: 6px; }
 .col-grip { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 32px; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 14px; cursor: grab; touch-action: none; }
@@ -1146,7 +1146,7 @@ tbody tr:has(.off-tag) td.grp-adset { color: #7a8396; }
 .col-move button:hover:not(:disabled) { border-color: var(--brand); color: var(--brand); }
 .col-move button:disabled { opacity: .35; cursor: default; }
 .col-pick .ant-checkbox-wrapper { margin: 0; flex-direction: row; align-items: center; gap: 0; font-size: 14px; font-weight: 400; color: var(--ink); }
-@media (max-width: 760px) { .col-pick { max-height: 52vh; } }
+@media (max-width: 760px) { .col-pick { max-height: min(52vh, var(--col-pick-max, 52vh)); } }
 .col-acts { display: flex; gap: 8px; margin-top: 8px; }
 /* Kéo đổi vị trí cột: cột đang kéo nổi lên đi theo chuột, các cột khác trượt nhường chỗ */
 .col-slide { transition: transform .18s ease; }

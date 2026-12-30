@@ -5,6 +5,7 @@ import { Button, Checkbox, Drawer, Popover, Tooltip } from 'antd';
 import { api, copyText, day, loadOverride, money, monthPresets, readLocal, saveOverride, writeLocal } from './api.js';
 import { askProfitPct, askSpendPct } from './pctEdit.js';
 import { addSpend, rowKey, scaleProfit } from './rows.js';
+import { fitColPick } from './colPick.js';
 import { mergeDays } from './mergeDays.js';
 import { FLAGS, Settings, VERDICTS } from './Advisor.jsx';
 import Pick, { FindInList } from './Pick.jsx';
@@ -127,6 +128,14 @@ export function NoGroup({ list }) {
     </small>
   );
 }
+
+// Dấu tích đổi sang khóa không kèm ngày ("*người|nhóm/chiến dịch/mã"), để sang ngày khác vẫn khớp.
+const baseKey = (k) => {
+  if (k[0] === '*') return k;
+  const [owner, , adsetId, campaignId, product, ...rest] = k.split('|');
+  const id = adsetId || campaignId || product || rest.slice(0, -1).join('|');
+  return id ? `*${owner}|${id}` : k;
+};
 
 export default function Report({ me, reload, goTo, can: canAll, owners }) {
   // Xem gộp nhiều người (owners = 'all' hoặc 'id,id'): chỉ xem, không sửa / đồng bộ.
@@ -391,14 +400,21 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
     }, 300);
   };
   const [verdict, setVerdict] = useState('');
-  const pickVerdict = (v) => { setPage(1); setPicked(new Set()); setVerdict((old) => (old === v ? '' : v)); };
-  const [picked, setPicked] = useState(() => new Set());
+  const pickVerdict = (v) => { setPage(1); setVerdict((old) => (old === v ? '' : v)); };
+  // Dấu tích lưu trên trình duyệt (riêng theo tài khoản và người đang xem), chỉ mất khi người dùng bỏ chọn.
+  const pickStore = `reportPicked|${me?.self?.id || ''}|${me?.viewing?.id || owners || ''}`;
+  const [picked, setPicked] = useState(() => {
+    // Mở lại trang thì ngày đang xem là hôm nay, nên khớp theo nhóm/chiến dịch thay vì theo đúng ngày đã tích.
+    try { return new Set(JSON.parse(localStorage.getItem(pickStore) || '[]').map(baseKey)); } catch { return new Set(); }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(pickStore, JSON.stringify([...picked])); } catch { /* trình duyệt chặn lưu: vẫn giữ trong lần xem này */ }
+  }, [pickStore, picked]);
   const [folded, setFolded] = useState(() => new Set());
   const set = (patch) => {
     setPage(1);
-    // Chỉ đổi ngày thì giữ dấu tích theo nhóm/chiến dịch để so sánh; đổi bộ lọc khác thì bỏ chọn.
-    const datesOnly = Object.keys(patch).every((k) => k === 'from' || k === 'to');
-    setPicked((p) => new Set(datesOnly ? [...[...p].filter((k) => k[0] === '*'), ...(data?.rows || []).filter(isPicked).map(baseOf).filter(Boolean)] : []));
+    // Đổi bộ lọc không bỏ tích; đổi ngày thì tích theo nhóm/chiến dịch để so sánh giữa các ngày.
+    if ('from' in patch || 'to' in patch) setPicked((p) => new Set([...p].map(baseKey)));
     setFilter((f) => ({ ...f, ...patch }));
   };
 
@@ -495,7 +511,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
   const adj = (f) => Math.round((f - 1) * 10000) / 100;
   const adjText = (f) => { const a = adj(f); return (a > 0 ? '+' : '') + a + '%'; };
   const platOf = (name) => { const a = accounts.find((x) => x.name === name); return PLATFORMS[a?.platform || 'facebook'] || a?.platform; };
-  const keyOf = (r) => `${r.owner || ''}|${r.date}|${r.adsetId}|${r.campaignId}|${r.product}|${r.campaign}|${r.account}`;
+  const keyOf = (r) => `${r.owner || ''}|${r.date || ''}|${r.adsetId || ''}|${r.campaignId || ''}|${r.product || ''}|${r.campaign || ''}|${r.account || ''}`;
   // Khóa không kèm ngày ("*..."): dấu tích giữ lại khi chuyển ngày, khớp cùng nhóm/chiến dịch ở mọi ngày đang xem.
   const baseOf = (r) => { const id = filter.group === 'day' ? '' : r.adsetId || r.campaignId || r.product || r.campaign; return id ? `*${r.owner || ''}|${id}` : ''; };
   const isPicked = (r) => picked.has(keyOf(r)) || picked.has(baseOf(r));
@@ -579,9 +595,10 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
   });
   const toggleFold = (k) => setFolded((f) => { const n = new Set(f); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const chosen = sorted.filter(isPicked);
-  // Mục đã tích từ ngày khác nhưng không có dòng nào trong bảng đang xem.
+  // Mục đã tích nhưng không có dòng nào trong bảng đang xem (khác ngày, khác tab, đang bị lọc).
   const shownBases = new Set(sorted.map(baseOf));
-  const missing = [...picked].filter((k) => k[0] === '*' && !shownBases.has(k)).length;
+  const shownKeys = new Set(sorted.map(keyOf));
+  const missing = [...picked].filter((k) => !(k[0] === '*' ? shownBases : shownKeys).has(k)).length;
   const pageAll = sorted.length > 0 && sorted.every(isPicked);
   const pageSome = sorted.some(isPicked);
   const toggle = (r) => setPicked((p) => { const n = new Set(p); pick(n, r, !isPicked(r)); return n; });
@@ -737,7 +754,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
         </div>
       </div>
     )}>
-      <button type="button" className="col-btn" aria-label="Cài đặt cột hiển thị" title="Chọn cột hiển thị, đổi vị trí cột"><SettingOutlined /></button>
+      <button type="button" className="col-btn" onClick={fitColPick} aria-label="Cài đặt cột hiển thị" title="Chọn cột hiển thị, đổi vị trí cột"><SettingOutlined /></button>
     </Popover>
   );
   const organicCount = raw?.organic?.length || 0;
@@ -913,7 +930,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
                   <td className="name" colSpan={footSpan}>
                     <input type="checkbox" aria-label="Bỏ tích tất cả" title="Bỏ tích tất cả" checked onChange={() => setPicked(new Set())} />
                     <span>TỔNG ĐÃ TÍCH · {chosen.length} {show.adset ? 'nhóm quảng cáo' : 'dòng'}</span>
-                    <small>{range}{missing > 0 && ` · ${missing} mục đã tích không có số liệu`}</small>
+                    <small>{range}{missing > 0 && ` · ${missing} mục đã tích không có trong bảng`}</small>
                   </td>
                   {cells({
                     spend: <td data-label="Chi tiêu" className="num">{money(a.spend)}</td>,
@@ -1046,14 +1063,14 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
           )}
           {!chosen.length && missing > 0 && (
             <div className="pick-bar" role="status">
-              <span>{missing} mục đã tích không có số liệu trong khoảng ngày này. Dấu tích vẫn được giữ khi chuyển sang ngày khác.</span>
+              <span>{missing} mục đã tích không có trong bảng đang xem (khác ngày hoặc đang bị lọc). Dấu tích vẫn được giữ.</span>
               <div className="pick-actions"><button onClick={() => setPicked(new Set())}>Bỏ chọn</button></div>
             </div>
           )}
           {chosen.length > 0 && (
             <div className="pick-bar" role="region" aria-label="Các dòng đã chọn">
               <b>Đã chọn {chosen.length} dòng</b>
-              {missing > 0 && <span>{missing} mục đã tích không có số liệu ngày này</span>}
+              {missing > 0 && <span>{missing} mục đã tích không có trong bảng đang xem</span>}
               <span>Chi tiêu <b>{money(sel.spend)}</b></span>
               <span>Lead <b>{money(sel.leads)}</b></span>
               <span>Giá số <b>{sel.leads ? money(Math.round(sel.spend / sel.leads)) : '—'}</b></span>

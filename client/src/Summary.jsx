@@ -4,6 +4,7 @@ import { AppstoreOutlined, ArrowDownOutlined, ArrowUpOutlined, CaretDownOutlined
 import { api, day, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
 import { askProfitPct, askSpendPct, signedPct } from './pctEdit.js';
 import { addSpend, byProduct, rowKey, scaleProfit, sumRows } from './rows.js';
+import { fitColPick } from './colPick.js';
 import { BudgetHistory, NoGroup } from './Report.jsx';
 import { FLAGS, VERDICTS } from './Advisor.jsx';
 
@@ -321,7 +322,7 @@ export default function Summary({ can, owners }) {
           <div className="sm-count">
             {picked.length > 0 && <><span className="sm-pill gain">{winners} mã lãi</span><span className="sm-pill loss">{losers} mã lỗ</span></>}
             <Popover trigger="click" placement="bottomRight" title="Cột hiển thị" content={colSettings}>
-              <button type="button" className="col-btn" aria-label="Cài đặt cột hiển thị" title="Chọn cột hiển thị, đổi vị trí cột"><SettingOutlined /></button>
+              <button type="button" className="col-btn" onClick={fitColPick} aria-label="Cài đặt cột hiển thị" title="Chọn cột hiển thị, đổi vị trí cột"><SettingOutlined /></button>
             </Popover>
           </div>
         </header>
