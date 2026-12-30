@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Popover } from 'antd';
-import { ArrowDownOutlined, ArrowUpOutlined, CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, FacebookFilled, GoogleOutlined, ReloadOutlined, RiseOutlined, SettingOutlined, StopOutlined, WarningOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, ArrowDownOutlined, ArrowUpOutlined, CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, FacebookFilled, GoogleOutlined, ReloadOutlined, RiseOutlined, SettingOutlined, StopOutlined, WarningOutlined } from '@ant-design/icons';
 import { api, day, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
 import { askProfitPct, askSpendPct, signedPct } from './pctEdit.js';
 import { addSpend, byProduct, rowKey, scaleProfit, sumRows } from './rows.js';
@@ -8,7 +8,7 @@ import { BudgetHistory, NoGroup } from './Report.jsx';
 import { FLAGS, VERDICTS } from './Advisor.jsx';
 
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['3 ngày', -2, 0], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
-const PLATFORMS = [['facebook', 'Facebook Ads', <FacebookFilled />], ['google', 'Google Ads', <GoogleOutlined />]];
+const PLATFORMS = [['facebook', 'Facebook Ads', <FacebookFilled />], ['google', 'Google Ads', <GoogleOutlined />], ['all', 'Tất cả', <AppstoreOutlined />]];
 const ORGANIC_KEY = 'reportShowOrganic'; // dùng chung lựa chọn với trang Báo cáo
 const tone = (n) => (n === null ? '' : n >= 0 ? 'gain' : 'loss');
 const signed = (n) => (n === null ? '—' : `${n > 0 ? '+' : ''}${money(n)}`);
@@ -193,7 +193,7 @@ export default function Summary({ can, owners }) {
     [next[i], next[i + step]] = [next[i + step], next[i]];
     saveOrder(next);
   };
-  const colName = (key) => (key === 'clicks' && platform !== 'google' ? 'Lượt click vào liên kết' : COLUMNS.find((c) => c[0] === key)[1]);
+  const colName = (key) => (key === 'clicks' && platform === 'facebook' ? 'Lượt click vào liên kết' : COLUMNS.find((c) => c[0] === key)[1]);
   const isNum = (key) => !!COLUMNS.find((c) => c[0] === key)?.[2];
   const cols = order.filter(on);
 
@@ -277,7 +277,7 @@ export default function Summary({ can, owners }) {
       <nav className="plat-tabs" aria-label="Nền tảng quảng cáo">
         {PLATFORMS.map(([key, label, icon]) => (
           <button key={key} type="button" className={`${key}${platform === key ? ' active' : ''}`} aria-pressed={platform === key} onClick={() => { setPlatform(key); setVerdict(''); }}>
-            {icon}<span>{label}</span><em title="Số tài khoản quảng cáo đã kết nối">{accounts.filter((a) => (a.platform || 'facebook') === key).length}</em>
+            {icon}<span>{label}</span><em title="Số tài khoản quảng cáo đã kết nối">{accounts.filter((a) => key === 'all' || (a.platform || 'facebook') === key).length}</em>
           </button>
         ))}
       </nav>
@@ -317,7 +317,7 @@ export default function Summary({ can, owners }) {
 
       <section className="card table sm-card">
         <header className="sm-head">
-          <div><h3>Hiệu quả chiến dịch {platform === 'google' ? 'Google Ads' : 'Facebook Ads'}</h3><p>{title}</p></div>
+          <div><h3>Hiệu quả chiến dịch {platform === 'all' ? 'tất cả nền tảng' : platform === 'google' ? 'Google Ads' : 'Facebook Ads'}</h3><p>{title}</p></div>
           <div className="sm-count">
             {picked.length > 0 && <><span className="sm-pill gain">{winners} mã lãi</span><span className="sm-pill loss">{losers} mã lỗ</span></>}
             <Popover trigger="click" placement="bottomRight" title="Cột hiển thị" content={colSettings}>

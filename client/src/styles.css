@@ -1492,6 +1492,9 @@ button.ggx-icon { flex: none; width: 34px; min-height: 34px; padding: 0; display
   .filters .chips button { flex: 1 1 auto; min-width: 0; min-height: 38px; padding: 6px 2px; font-size: 13px; }
   .plat-tabs { display: flex; flex-wrap: nowrap; }
   .plat-tabs button { flex: 1; justify-content: center; min-width: 0; padding-inline: 6px; white-space: nowrap; }
+  .plat-tabs:has(button.all) button { gap: 5px; padding-inline: 2px; font-size: 13px; }
+  .plat-tabs:has(button.all) button .anticon { font-size: 14px; }
+  .plat-tabs:has(button.all) button em { display: none; }
   .card.table .sm-table th { white-space: normal; letter-spacing: 0; }
   .sm-table th.num button { text-align: right; justify-content: flex-end; }
   .sm-table td > small { max-width: 92px; }
