@@ -163,11 +163,12 @@ export default function Daily({ can }) {
 
   // Chỉ có một nền tảng thì không cần chọn kiểu xem.
   const multi = (view?.totals.length || 0) > 1;
-  const shownMode = multi ? mode : 'day';
+  const shownMode = multi && VIEWS.some((v) => v.value === mode) ? mode : 'day';
   const parts = !view ? [] : shownMode === 'day' || shownMode === 'split' ? view.totals : view.totals.filter((b) => b.id === shownMode);
 
-  // Ngày mới nhất đang có số trong bảng: tô vàng để dễ tìm.
+  // Ngày mới nhất đang có số trong bảng: đánh dấu để dễ tìm.
   const latest = data?.days.filter(({ date }) => parts.some((b) => b.shown.has(date))).map((d) => d.date).sort().pop();
+  const dateLabel = (date) => <>{viDate(date)}{date === latest && <span className="new-tag">Mới nhất</span>}</>;
 
   // Một dòng số của một nền tảng trong một ngày; lead là ô ngày (nếu dòng này giữ ô đó).
   const dayRow = (b, date, di, lead, rowClass) => (
@@ -196,7 +197,7 @@ export default function Daily({ can }) {
     if (shownMode === 'day') {
       return [
         ...data.days.flatMap(({ date }, di) => view.blocks.filter((b) => b.shown.has(date)).map((b, bi, rows) => dayRow(b, date, di,
-          bi === 0 && <td className="c1" rowSpan={rows.length}>{viDate(date)}</td>, bi === 0 && multi ? 'day-start' : ''))),
+          bi === 0 && <td className="c1" rowSpan={rows.length}>{dateLabel(date)}</td>, bi === 0 && multi ? 'day-start' : ''))),
         ...parts.map((b, bi) => totalRow(b, bi === 0 && <td className="c1" rowSpan={parts.length + (multi ? 1 : 0)}>Tổng</td>)),
         multi && grandRow(null),
       ];
@@ -205,7 +206,7 @@ export default function Daily({ can }) {
     return [
       ...parts.flatMap((b, bi) => [
         ...data.days.map(({ date }, di) => ({ date, di })).filter(({ date }) => b.shown.has(date))
-          .map(({ date, di }, n) => dayRow(b, date, di, <td className="c1">{viDate(date)}</td>, n === 0 && bi > 0 ? 'part-start' : '')),
+          .map(({ date, di }, n) => dayRow(b, date, di, <td className="c1">{dateLabel(date)}</td>, n === 0 && bi > 0 ? 'part-start' : '')),
         totalRow(b, <td className="c1">Tổng</td>),
       ]),
       shownMode === 'split' && grandRow(<td className="c1">Tổng</td>),
@@ -251,7 +252,7 @@ export default function Daily({ can }) {
             <Switch size="small" checked={compact} onChange={setCompact} />
             <span>Cột gọn</span>
           </label>
-          {multi && <Segmented className="daily-view" value={mode} options={VIEWS} onChange={changeMode} />}
+          {multi && <Segmented className="daily-view" value={shownMode} options={VIEWS} onChange={changeMode} />}
           {edit && editCount > 0 && <button className="daily-reset" onClick={() => window.confirm('Xóa hết số đã sửa, về số gốc?') && (save({}), message.success('Đã về số gốc'))}><UndoOutlined /> Về số gốc ({editCount} ô đã sửa)</button>}
           <div className="daily-keys">
             <span className="daily-legend"><i className="lg bad" />Lỗ: giá số vượt hòa vốn trên {SLIGHT * 100}%</span>
