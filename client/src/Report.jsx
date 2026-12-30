@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { flushSync } from 'react-dom';
 import { ArrowDownOutlined, ArrowUpOutlined, FacebookFilled, GoogleOutlined, CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, ClockCircleOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, HolderOutlined, InfoCircleOutlined, RightOutlined, RiseOutlined, SettingOutlined, StopOutlined, SwapOutlined, WarningOutlined, WarningFilled } from '@ant-design/icons';
 import { Button, Checkbox, Drawer, Popover, Tooltip } from 'antd';
-import { api, copyText, day, getViewAs, loadOverride, money, monthPresets, readLocal, saveOverride, writeLocal } from './api.js';
+import { api, copyText, day, loadOverride, money, monthPresets, readLocal, saveOverride, writeLocal } from './api.js';
 import { askProfitPct, askSpendPct } from './pctEdit.js';
 import { addSpend, rowKey, scaleProfit } from './rows.js';
 import { mergeDays } from './mergeDays.js';
@@ -454,14 +454,6 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
     return 'Đã ghi vào tab "Báo cáo" của Google Sheet.';
   });
 
-  const [mktOpen, setMktOpen] = useState(false);
-  const [mktUrl, setMktUrl] = useState(() => (getViewAs() ? '' : localStorage.getItem('mktSheetUrl') || ''));
-  const pushMatrix = () => run('matrix', async () => {
-    const r = await api('/sheet/matrix', { method: 'POST', body: { from: filter.from, to: filter.to } });
-    if (r?.url) { setMktUrl(r.url); if (!getViewAs()) localStorage.setItem('mktSheetUrl', r.url); }
-    return `Đã ghi tab "Thống kê ngày" (${filter.from} → ${filter.to}) vào Google Sheet.`;
-  });
-
   const { group } = filter;
   const isAdset = group === 'adset' || group === 'adsetAll';
   const show = { date: group === 'daily' || group === 'day' || (group === 'adset' && !data?.merged), campaign: group !== 'day', adset: isAdset, product: group !== 'day' };
@@ -859,27 +851,6 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
         <div className="actions">
           {edit && <button className={showSettings ? 'active' : ''} title="Chỉnh ngưỡng để cột Đề xuất đánh giá" onClick={() => setShowSettings((v) => !v)}><SettingOutlined /> Cài đặt ngưỡng</button>}
           {can('report.sync', 'setup.edit') && <button className="primary" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Đang lấy…' : 'Lấy số mới'}</button>}
-          {me.sheet && can('daily.view', 'daily.sync') && (
-            <>
-              {false && <Pick value={me.sheetMode} title="Cách tính trên Google Sheet" onChange={async (e) => { await api('/me/sheet-mode', { method: 'PUT', body: { mode: e.target.value } }); reload?.(); }}>
-                <option value="server">Sheet: số cố định (máy chủ tính)</option>
-                <option value="formula">Sheet: công thức (Sheet tự tính)</option>
-              </Pick>}
-              {/* Tạm ẩn nút đẩy báo cáo: <button disabled={!!busy} onClick={push}>{busy === 'sheet' ? 'Đang ghi…' : 'Đẩy sang Google Sheet'}</button> */}
-              <span className="mkt">
-                <button onClick={() => setMktOpen((v) => !v)}>Xem báo cáo MKT</button>
-                {mktOpen && (
-                  <div className="mkt-pop">
-                    <p>Bảng mỗi ngày một dòng, mỗi mã sản phẩm có chi tiêu, lead, giá số, hòa vốn. Tự cập nhật lúc 00:15 hằng ngày.</p>
-                    {goTo && can('daily.view') && <button className="primary" onClick={() => goTo('daily')}>Xem trên web</button>}
-                    {mktUrl && <a className="button primary" href={mktUrl} target="_blank" rel="noreferrer">Mở Google Sheet</a>}
-                    {can('daily.sync') && <button disabled={!!busy} title="Ghi đè các ngày trong khoảng Từ ngày – Đến ngày, giữ nguyên các ngày khác" onClick={pushMatrix}>{busy === 'matrix' ? 'Đang ghi…' : `Cập nhật bảng (${filter.from} → ${filter.to})`}</button>}
-                    {!mktUrl && can('daily.sync') && <small>Bấm “Cập nhật bảng” một lần để hiện nút mở Google Sheet.</small>}
-                  </div>
-                )}
-              </span>
-            </>
-          )}
         </div>
       </section>
       {edit && showSettings && data?.settings && <Settings initial={data.settings} onSaved={() => load(true)} onClose={() => setShowSettings(false)} />}

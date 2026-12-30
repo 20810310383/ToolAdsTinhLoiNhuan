@@ -166,9 +166,12 @@ export default function Daily({ can }) {
   const shownMode = multi ? mode : 'day';
   const parts = !view ? [] : shownMode === 'day' || shownMode === 'split' ? view.totals : view.totals.filter((b) => b.id === shownMode);
 
+  // Ngày mới nhất đang có số trong bảng: tô vàng để dễ tìm.
+  const latest = data?.days.filter(({ date }) => parts.some((b) => b.shown.has(date))).map((d) => d.date).sort().pop();
+
   // Một dòng số của một nền tảng trong một ngày; lead là ô ngày (nếu dòng này giữ ô đó).
   const dayRow = (b, date, di, lead, rowClass) => (
-    <tr key={`${date}|${b.id}`} className={rowClass}>
+    <tr key={`${date}|${b.id}`} className={date === latest ? `${rowClass} latest` : rowClass}>
       {lead}
       <td className={`plat c2 ${b.id}`}>{PLATFORM_NAMES[b.id]}</td>
       {b.days[di].cells.map((c, i) => KEYS.map((k) => cell(c, k, date, products[i].code, `sk${i % 6}`, b.suffix)))}
