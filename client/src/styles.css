@@ -1466,9 +1466,9 @@ button.ggx-icon { flex: none; width: 34px; min-height: 34px; padding: 0; display
 .sm-count { display: flex; gap: 6px; }
 .sm-empty { margin: 0; padding: 36px; text-align: center; color: var(--muted); }
 .card.table .sm-table { width: 100%; min-width: 1750px; border-collapse: collapse; }
-.card.table .sm-table th { background: var(--soft); white-space: nowrap; vertical-align: middle; }
-.card.table .sm-table th, .card.table .sm-table td { padding: 11px 12px; border-bottom: 1px solid var(--line); }
-.card.table .sm-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+:is(.card.table, .rp-headfix) .sm-table th { background: var(--soft); white-space: nowrap; vertical-align: middle; }
+:is(.card.table, .rp-headfix) .sm-table th, :is(.card.table, .rp-headfix) .sm-table td { padding: 11px 12px; border-bottom: 1px solid var(--line); }
+:is(.card.table, .rp-headfix) .sm-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .sm-table th button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
 .sm-table th button:hover, .sm-table th button:focus-visible { color: var(--brand); }
 .sm-table td small { display: block; margin-top: 2px; color: var(--muted); font-size: 11.5px; font-weight: 400; }
@@ -1497,7 +1497,7 @@ button.ggx-icon { flex: none; width: 34px; min-height: 34px; padding: 0; display
   .plat-tabs:has(button.all) button { gap: 5px; padding-inline: 2px; font-size: 13px; }
   .plat-tabs:has(button.all) button .anticon { font-size: 14px; }
   .plat-tabs:has(button.all) button em { display: none; }
-  .card.table .sm-table th { white-space: normal; letter-spacing: 0; }
+  :is(.card.table, .rp-headfix) .sm-table th { white-space: normal; letter-spacing: 0; }
   .sm-table th.num button { text-align: right; justify-content: flex-end; }
   .sm-table td > small { max-width: 92px; }
   .card.table.sm-card { margin-inline: -14px; border-radius: 0; border-left: 0; border-right: 0; }
@@ -1505,12 +1505,12 @@ button.ggx-icon { flex: none; width: 34px; min-height: 34px; padding: 0; display
   .card.table .sm-scroll .sm-table thead th { position: static; }
   .sm-table .adv-cell { min-width: 150px; }
   /* Tiêu đề bảng đứng yên khi kéo ngang */
-  .sm-head { padding: 10px 12px; }
-  .card.table .sm-table { min-width: 0; font-size: 12px; }
-  .card.table .sm-table th, .card.table .sm-table td { padding: 6px; border-right: 1px solid #eef1f6; vertical-align: middle; }
-  .card.table .sm-table th { font-size: 10.5px; line-height: 1.25; }
+  .sm-card .sm-head { position: static; padding: 10px 12px; }
+  :is(.card.table, .rp-headfix) .sm-table { min-width: 0; font-size: 12px; }
+  :is(.card.table, .rp-headfix) .sm-table th, :is(.card.table, .rp-headfix) .sm-table td { padding: 6px; border-right: 1px solid #eef1f6; vertical-align: middle; }
+  :is(.card.table, .rp-headfix) .sm-table th { font-size: 10.5px; line-height: 1.25; }
   .card.table .sm-table td.num { white-space: nowrap; }
-  .card.table .sm-table .sm-stt { width: 1%; padding-inline: 3px; text-align: center; }
+  :is(.card.table, .rp-headfix) .sm-table .sm-stt { width: 1%; padding-inline: 3px; text-align: center; }
   .sm-code { padding: 2px 6px; white-space: nowrap; }
   .sm-acc { min-width: 96px; max-width: 120px; overflow-wrap: anywhere; }
   .sm-acc small { max-width: 108px; }
