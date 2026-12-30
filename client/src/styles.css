@@ -351,6 +351,8 @@ td.budget small { display: block; font-size: 11px; color: var(--muted, #8a94a6);
 @media (max-width: 760px) { td.budget small { display: inline; margin-left: 4px; } }
 
 td.name small.ids{display:block;color:var(--muted,#8a94a6);font-weight:400;font-size:11px;margin-top:2px;font-variant-numeric:tabular-nums;user-select:all;word-break:break-all}
+td.name small.ids.bud { font-size: 12px; }
+td.name small.bud b, td.grp-sum small.grp-meta b { display: inline-block; padding: 1px 8px; border: 1px solid #b9c8f7; border-radius: 6px; background: var(--brand-soft); color: var(--brand-dark); font-size: 12.5px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
 small.ids{cursor:pointer;user-select:none}
 small.ids:hover{color:var(--accent,#2563eb);text-decoration:underline dotted}
 small.ids span{display:inline-block}

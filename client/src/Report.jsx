@@ -686,7 +686,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
             {dateCol && <td data-label="Ngày">{viDate(r.date)}{!show.campaign && !show.product && who(r)}</td>}
             {show.campaign && <td className="name">{campCell}{campCell && who(r)}</td>}
           </>}
-        {show.adset && <td className={`name ${child ? 'grp-adset' : ''}`} data-label="Nhóm QC">{r.adset ? <Clamp text={r.adset} /> : <em>chưa rõ</em>}{!show.campaign && who(r)}{r.adsetStatus && (r.adsetStatus === 'ACTIVE' ? <span className="on-tag" title="Trạng thái: ACTIVE">Bật</span> : <span className="off-tag" title={`Trạng thái: ${r.adsetStatus}`}>Tắt</span>)}{multiProd && r.product && <span className="grp-sp sm">{r.product}</span>}{overBudget(r) && !(show.campaign && r.budgetLevel === 'campaign') ? budgetWarn(r) : r.adsetBudget > 0 && <small className="ids">Ngân sách: {money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</small>}{r.adsetId && !r.organic && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
+        {show.adset && <td className={`name ${child ? 'grp-adset' : ''}`} data-label="Nhóm QC">{r.adset ? <Clamp text={r.adset} /> : <em>chưa rõ</em>}{!show.campaign && who(r)}{r.adsetStatus && (r.adsetStatus === 'ACTIVE' ? <span className="on-tag" title="Trạng thái: ACTIVE">Bật</span> : <span className="off-tag" title={`Trạng thái: ${r.adsetStatus}`}>Tắt</span>)}{multiProd && r.product && <span className="grp-sp sm">{r.product}</span>}{overBudget(r) && !(show.campaign && r.budgetLevel === 'campaign') ? budgetWarn(r) : r.adsetBudget > 0 && <small className="ids bud">Ngân sách: <b>{money(r.adsetBudget)}/{r.adsetBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</b></small>}{r.adsetId && !r.organic && <small className="ids" title="Bấm để sao chép ID nhóm" onClick={() => copyText(r.adsetId, 'ID nhóm quảng cáo')}>ID: {r.adsetId}</small>}</td>}
         {cells({
           product: <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}{!show.campaign && who(r)}</td>,
           verdict: advCell(r),
@@ -720,7 +720,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
     if (over) return budgetWarn(over);
     const r = rs[0];
     if (!(r.campaignBudget > 0) || (!r.campaignOwnBudget && show.adset)) return null;
-    return <small className="ids">{r.campaignOwnBudget ? 'Ngân sách chiến dịch' : 'Tổng ngân sách nhóm'}: {money(r.campaignBudget)}/{r.campaignBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</small>;
+    return <small className="ids bud">{r.campaignOwnBudget ? 'Ngân sách chiến dịch' : 'Tổng ngân sách nhóm'}: <b>{money(r.campaignBudget)}/{r.campaignBudgetType === 'lifetime' ? 'trọn đời' : 'ngày'}</b></small>;
   };
   const colButton = (
     <Popover trigger="click" placement="bottomRight" title="Cột hiển thị" content={(
@@ -974,7 +974,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
                         {!show.campaign && foldBtn}
                         <span className="grp-badge">{rs.length} {r0.organic ? 'sản phẩm' : 'nhóm quảng cáo'}</span>
                         {!r0.organic && <small className="grp-meta">{a.active < rs.length ? `${a.active} đang chạy · ${rs.length - a.active} tắt` : 'Tất cả đang chạy'}</small>}
-                        {a.daily > 0 && <small className="grp-meta">Tổng ngân sách: {money(a.daily)}/ngày</small>}
+                        {a.daily > 0 && <small className="grp-meta">Tổng ngân sách: <b>{money(a.daily)}/ngày</b></small>}
                         {overs.length > 0 && (overs[0].budgetLevel === 'campaign' ? !show.campaign && budgetWarn(overs[0]) : <span className="bud-over"><b><WarningFilled /> {overs.length} nhóm vượt hạn mức ngân sách</b></span>)}
                       </td>
                       {cells({
