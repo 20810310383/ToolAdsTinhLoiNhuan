@@ -107,7 +107,7 @@ export async function fetchStatuses({ actId, level, token, version, base, fetchI
   const edge = level === 'adset' ? 'adsets' : 'campaigns';
   const map = new Map();
   const warn = (reason) => console.warn(`Không lấy được ngân sách ${edge} của act_${actId}: ${String(reason).replaceAll(token, '***')}`);
-  let next = `${base}/${version}/act_${actId}/${edge}?fields=id,name,${level === 'adset' ? 'campaign_id,' : ''}effective_status,daily_budget,lifetime_budget&limit=500`;
+  let next = `${base}/${version}/act_${actId}/${edge}?fields=id,name,${level === 'adset' ? 'campaign_id,learning_stage_info,' : ''}effective_status,daily_budget,lifetime_budget&limit=500`;
   try {
     for (let page = 0; next && page < 20; page += 1) {
       const link = new URL(next);
@@ -122,6 +122,7 @@ export async function fetchStatuses({ actId, level, token, version, base, fetchI
         map.set(r.id, {
           name: r.name || '', campaignId: r.campaign_id || '', status: r.effective_status || '',
           daily: Number(r.daily_budget) || 0, lifetime: Number(r.lifetime_budget) || 0,
+          ...(r.learning_stage_info && { learning: r.learning_stage_info.status || '', learningConversions: Number(r.learning_stage_info.conversions) || 0 }),
         });
       }
       next = body.paging?.next;

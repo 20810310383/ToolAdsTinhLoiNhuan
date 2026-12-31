@@ -15,7 +15,7 @@ const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['3 ngày', -2, 0], [
 // Thẻ đề xuất phía trên bảng: bấm để lọc, bấm lại để bỏ lọc. "Có cảnh báo" độc lập với đề xuất nên có thể trùng dòng với thẻ khác.
 const VCARDS = [['kill', 'Nên tắt', <StopOutlined key="i" />], ['scale', 'Nên nuôi', <RiseOutlined key="i" />], ['keep', 'Giữ', <CheckCircleOutlined key="i" />], ['warn', 'Có cảnh báo', <WarningOutlined key="i" />], ['watch', 'Chưa đủ dữ liệu', <ClockCircleOutlined key="i" />]];
 // Các cột có thể ẩn/hiện bằng nút "Cột hiển thị" (chiến dịch, nhóm quảng cáo, ngày luôn hiện). Lưu trên trình duyệt.
-const COLS = [['product', 'Mã SP'], ['verdict', 'Đề xuất'], ['spend', 'Chi tiêu'], ['budgetHistory', 'Lịch sử ngân sách'], ['leads', 'Số lead'], ['costPerLead', 'Giá số'], ['breakeven', 'Hòa vốn'], ['profitPerLead', 'Lãi/lead'], ['profit', 'Tổng lợi nhuận'], ['impressions', 'Lượt hiển thị'], ['clicks', 'Lượt click vào liên kết'], ['cpm', 'CPM'], ['cpc', 'CPC'], ['ctr', 'CTR'], ['frequency', 'Tần suất']];
+const COLS = [['product', 'Mã SP'], ['verdict', 'Đề xuất'], ['delivery', 'Phân phối'], ['spend', 'Chi tiêu'], ['budgetHistory', 'Lịch sử ngân sách'], ['leads', 'Số lead'], ['costPerLead', 'Giá số'], ['breakeven', 'Hòa vốn'], ['profitPerLead', 'Lãi/lead'], ['profit', 'Tổng lợi nhuận'], ['impressions', 'Lượt hiển thị'], ['clicks', 'Lượt click vào liên kết'], ['cpm', 'CPM'], ['cpc', 'CPC'], ['ctr', 'CTR'], ['frequency', 'Tần suất']];
 // Độ rộng cột người dùng tự kéo: { tên cột: số px }, cột không có trong này thì tự co giãn.
 const WIDTH_KEY = 'reportColWidths';
 const MAX_WIDTH = 800;
@@ -86,6 +86,50 @@ const bhStamp = (at) => new Date(at).toLocaleString('vi-VN', { day: '2-digit', m
 const budgetStep = (i) => (
   <span className="bh-step">{money(i.from)} → <b className={i.to > i.from ? 'up' : 'down'}>{money(i.to)}</b></span>
 );
+
+// Cột "Phân phối": trạng thái hiện tại của chiến dịch / nhóm quảng cáo (không theo ngày đang lọc).
+const DELIVERY = {
+  learning: ['Máy học', <ClockCircleOutlined key="i" />],
+  limited: ['Máy học hạn chế', <WarningOutlined key="i" />],
+  issue: ['Có lỗi', <WarningOutlined key="i" />],
+  processing: ['Đang xử lý', <ClockCircleOutlined key="i" />],
+  active: ['Đang hoạt động', <CheckCircleOutlined key="i" />],
+  off: ['Đang tắt', <StopOutlined key="i" />],
+};
+const DELIVERY_RANK = Object.keys(DELIVERY);
+const LEARN_TARGET = 50;
+export const deliveryText = (d) => (d ? [DELIVERY[d.state][0], d.reason].filter(Boolean).join(' - ') : '');
+
+export function Delivery({ value }) {
+  if (!value) return <span className="bh-none">—</span>;
+  const [label, icon] = DELIVERY[value.state];
+  const pill = <>{icon} {label}</>;
+  if (!value.adsets?.length) {
+    return (
+      <span className="dlv-wrap">
+        <span className={`dlv ${value.state}`}>{pill}</span>
+        {value.reason && <small>{value.reason}</small>}
+      </span>
+    );
+  }
+  return (
+    <Popover trigger="click" placement="bottom" title={label} content={(
+      <div className="dlv-pop">
+        <ul>
+          {value.adsets.map((a) => (
+            <li key={a.id}>
+              <div><span>{a.name || a.id}</span><b>{a.conversions}/{LEARN_TARGET}</b></div>
+              <i><em style={{ width: `${Math.min(100, (a.conversions / LEARN_TARGET) * 100)}%` }} /></i>
+            </li>
+          ))}
+        </ul>
+        <small>Số chuyển đổi tính từ lần chỉnh sửa lớn gần nhất. Meta thường cần khoảng {LEARN_TARGET} chuyển đổi trong 7 ngày để thoát giai đoạn máy học.</small>
+      </div>
+    )}>
+      <button type="button" className={`dlv ${value.state}`} title="Bấm để xem số chuyển đổi">{pill}</button>
+    </Popover>
+  );
+}
 
 // Ô lịch sử ngân sách: hiện lần đổi gần nhất, bấm để xem toàn bộ.
 export function BudgetHistory({ items }) {
@@ -496,7 +540,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
   const sorted = useMemo(() => {
     const rows = (data?.rows || []).filter((r) => !verdict || isVerdict(r, verdict));
     if (!sort.key) return rows;
-    const val = (r) => (sort.key === 'budgetHistory' ? r.budgetHistory?.items?.[0]?.at : r[sort.key]);
+    const val = (r) => (sort.key === 'budgetHistory' ? r.budgetHistory?.items?.[0]?.at : sort.key === 'delivery' ? (r.delivery ? DELIVERY_RANK.indexOf(r.delivery.state) : null) : r[sort.key]);
     const k = sort.dir === 'asc' ? 1 : -1;
     return [...rows].sort((a, b) => {
       if (!a.organic !== !b.organic) return a.organic ? 1 : -1; // khách tự nhiên luôn ở cuối
@@ -547,7 +591,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
   const withLost = (a, extra) => (extra ? { ...a, leads: a.leads + extra, costPerLead: Math.round(a.spend / (a.leads + extra)) } : a);
   const lostNote = (n) => n > 0 && <small className="pc lost-note" title="Đơn có ID chiến dịch nhưng không xác định được nhóm quảng cáo">gồm {n} chưa rõ nhóm</small>;
   // Ô "TỔNG" kéo dài qua các cột chữ đứng liền ngay sau phần cố định.
-  const firstNum = vis.findIndex((k) => k !== 'product' && k !== 'verdict');
+  const firstNum = vis.findIndex((k) => !['product', 'verdict', 'delivery'].includes(k));
   const footSpan = fixedCols + (firstNum < 0 ? vis.length : firstNum);
   const blocks = useMemo(() => {
     if (!nested) return sorted.map((r) => [r]);
@@ -606,7 +650,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
   const sel = chosen.reduce((s, r) => ({ spend: s.spend + (r.spend || 0), leads: s.leads + (r.leads || 0), profit: s.profit + (r.profit || 0), known: s.known + (r.profit === null ? 0 : 1) }), { spend: 0, leads: 0, profit: 0, known: 0 });
   const cols = [
     owners && ['Người phụ trách', (r) => r.ownerName || ''], show.date && ['Ngày', (r) => viDate(r.date)], show.campaign && ['Chiến dịch', (r) => r.campaign], show.campaign && ['Tk ads', (r) => r.account], show.adset && ['Nhóm quảng cáo', (r) => r.adset], show.adset && ['Ngân sách nhóm', (r) => r.adsetBudget || ''], show.adset && ['ID nhóm', (r) => r.adsetId || ''], show.campaign && ['ID chiến dịch', (r) => r.campaignId || ''], ['Đề xuất', (r) => (r.verdict ? VERDICTS[r.verdict].label + (r.reasons?.length ? ': ' + r.reasons.join('; ') : '') : '')],
-    show.product && ['Mã SP', (r) => r.product || ''], ['Chi tiêu', (r) => r.spend], ['Số lead', (r) => r.leads], ['Giá số', (r) => r.costPerLead],
+    show.product && ['Mã SP', (r) => r.product || ''], ['Phân phối', (r) => deliveryText(r.delivery)], ['Chi tiêu', (r) => r.spend], ['Số lead', (r) => r.leads], ['Giá số', (r) => r.costPerLead],
     ['Hòa vốn', (r) => r.breakeven], ['Lãi/lead', (r) => r.profitPerLead], ['Tổng lợi nhuận', (r) => r.profit], ['Lượt hiển thị', (r) => r.impressions ?? ''], [clickLabel, (r) => r.clicks ?? ''], ['CPM', (r) => r.cpm ?? ''], ['CPC', (r) => r.cpc ?? ''], ['CTR (%)', (r) => (r.ctr == null ? '' : r.ctr.toFixed(2))], ['Tần suất', (r) => (r.frequency ? r.frequency.toFixed(2) : '')],
   ].filter(Boolean);
   async function editBreakeven(codes) {
@@ -690,6 +734,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
         {cells({
           product: <td data-label="Mã SP">{r.product || <em>chưa rõ</em>}{!show.campaign && who(r)}</td>,
           verdict: advCell(r),
+          delivery: <td data-label="Phân phối"><Delivery value={r.delivery} /></td>,
           spend: <td data-label="Chi tiêu" className="num">{money(r.spend)}{r.account && edit && <button className="edit-be" title="Sửa % chi tiêu của riêng dòng này" onClick={() => editSpend([r])}><EditOutlined /></button>}{r.account && <small className="pc" title="% cộng thêm vào chi tiêu">{spendAdjText(r)}</small>}</td>,
           budgetHistory: <td data-label="Lịch sử ngân sách" className="bh">{r.budgetHistory?.level === 'campaign' && (kind === 'child' || kind === 'child last') ? <span className="bh-none">theo chiến dịch</span> : <BudgetHistory items={r.budgetHistory?.items} />}</td>,
           leads: <td data-label="Số lead" className="num">{money(withLost(r, extra).leads)}{lostNote(extra)}</td>,
@@ -917,7 +962,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
                   {dateCol && th('date', true, 'Ngày')}
                   {show.campaign && th('campaign', true, 'Chiến dịch')}
                   {show.adset && th('adset', true, 'Nhóm quảng cáo')}
-                  {colOptions.filter(([k]) => on(k)).map(([k, label]) => th(k, ['product', 'verdict', 'budgetHistory'].includes(k), k === 'clicks' ? (filter.platform === 'google' ? clickLabel : <span>Lượt click<br />vào liên kết</span>) : label))}
+                  {colOptions.filter(([k]) => on(k)).map(([k, label]) => th(k, ['product', 'verdict', 'delivery', 'budgetHistory'].includes(k), k === 'clicks' ? (filter.platform === 'google' ? clickLabel : <span>Lượt click<br />vào liên kết</span>) : label))}
                 </tr>
               </thead>
             );
@@ -939,6 +984,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
                     costPerLead: <td data-label="Giá số" className="num">{money(a.costPerLead)}</td>,
                     product: firstNum >= 0 && vis.indexOf('product') > firstNum && <td />,
                     verdict: firstNum >= 0 && vis.indexOf('verdict') > firstNum && <td />,
+                    delivery: firstNum >= 0 && vis.indexOf('delivery') > firstNum && <td />,
                     breakeven: <td data-label="Hòa vốn" className="num">{a.bes.length === 1 ? money(a.bes[0]) : a.bes.length ? <small className="pc">nhiều mức</small> : '—'}</td>,
                     profitPerLead: <td data-label="Lãi/lead" className={`num ${tone(a.profitPerLead)}`}>{signed(a.profitPerLead)}</td>,
                     profit: <td data-label="Tổng lợi nhuận" className={`num ${tone(a.profit)}`}>{signed(a.profit)}{a.profit !== null && !a.complete && ' *'}</td>,
@@ -980,6 +1026,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
                       {cells({
                         product: <td data-label="Mã SP">{prods.join(', ') || <em>chưa rõ</em>}</td>,
                         verdict: <td data-label="Đề xuất" />,
+                        delivery: <td data-label="Phân phối"><Delivery value={r0.campaignDelivery} /></td>,
                         spend: <td data-label="Chi tiêu" className="num"><b>{money(a.spend)}</b>{edit && <button className="edit-be" title="Sửa % chi tiêu cho cả chiến dịch này" onClick={() => editSpend(rs)}><EditOutlined /></button>}</td>,
                         budgetHistory: <td data-label="Lịch sử ngân sách" className="bh">{r0.budgetHistory?.level === 'campaign' && <BudgetHistory items={r0.budgetHistory.items} />}</td>,
                         leads: <td data-label="Số lead" className="num"><b>{money(a.leads)}</b>{lostNote(extra)}</td>,
@@ -1036,6 +1083,7 @@ export default function Report({ me, reload, goTo, can: canAll, owners }) {
                       costPerLead: <td data-label="Giá số" className="num">{money(withLost(agg(sorted), lostIn(sorted)).costPerLead)}</td>,
                       product: firstNum >= 0 && vis.indexOf('product') > firstNum && <td />,
                       verdict: firstNum >= 0 && vis.indexOf('verdict') > firstNum && <td />,
+                      delivery: firstNum >= 0 && vis.indexOf('delivery') > firstNum && <td />,
                       breakeven: <td />,
                       profitPerLead: <td data-label="Lãi/lead" className={`num ${tone(foot.profitPerLead)}`}>{signed(foot.profitPerLead)}</td>,
                       profit: <td data-label="Tổng lợi nhuận" className={`num ${tone(foot.profit)}`}>{signed(foot.profit)}</td>,

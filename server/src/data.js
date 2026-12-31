@@ -10,6 +10,7 @@ import { organicRows, splitLeads } from './leftover.js';
 import { loadBudgetHistory } from './budgetLog.js';
 import { hourDates, keyOf, measureChanges } from './budgetEffect.js';
 import { factorOf } from './markup.js';
+import { adsetDelivery, campaignDelivery } from './delivery.js';
 
 /** Lấy số trong database rồi tính báo cáo. Mỗi người chỉ thấy số của chính mình (`ownerId`). */
 /** accountId rỗng = tất cả; có thể là nhiều id cách nhau bằng dấu phẩy. */
@@ -102,7 +103,7 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
       : DailyStat.find({ account: { $in: ids }, date: { $gte: from, $lte: to } }).lean(),
     Campaign.find({ account: { $in: ids } }).lean(),
     Product.find({ owner: ownerId }).lean(),
-    Adset.find({ account: { $in: ids } }, 'account adsetId campaignId name budget budgetType status').lean(),
+    Adset.find({ account: { $in: ids } }, 'account adsetId campaignId name budget budgetType status learningStatus learningConversions').lean(),
   ]);
   const adsetName = new Map(adsetDocs.map((a) => [`${a.account}:${a.adsetId}`, a.name]));
   const adsetInfo = new Map(adsetDocs.map((a) => [`${a.account}:${a.adsetId}`, a]));
@@ -196,10 +197,18 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
     if (r.adsetId && r.budgetLevel !== 'campaign') return { level: 'adset', items: history('adset', r.adsetId) };
     return { level: 'campaign', items: r.budgetLevel === 'campaign' ? history('campaign', r.campaignId) : [] };
   };
+  const adsetById = new Map(adsetDocs.map((a) => [a.adsetId, a]));
+  const adsetsOf = Map.groupBy(adsetDocs, (a) => a.campaignId);
+  const delivery = (r) => {
+    if (!r.campaignId) return {};
+    const campaign = campaignById.get(r.campaignId);
+    const whole = campaignDelivery(campaign, adsetsOf.get(r.campaignId));
+    return { campaignDelivery: whole, delivery: r.adsetId ? adsetDelivery(adsetById.get(r.adsetId), campaign) : whole };
+  };
   const judge = (r) => {
     const base = { ...r, status: r.adsetStatus, budget: r.adsetBudget, budgetType: r.adsetBudgetType, days: r.date ? 1 : rangeDays };
     const { verdict, reasons, flags, ctr, cpm, cpc } = evaluate(base, settings);
-    return { ...r, verdict, reasons, flags, ctr, cpm, cpc, budgetHistory: budgetHistory(r) };
+    return { ...r, verdict, reasons, flags, ctr, cpm, cpc, budgetHistory: budgetHistory(r), ...delivery(r) };
   };
   built.rows = built.rows.map(judge);
   // Xem nhóm QC nhiều ngày: kèm dòng gộp cả khoảng (đánh giá tính trên cả khoảng); trình duyệt cộng số từ các dòng ngày.

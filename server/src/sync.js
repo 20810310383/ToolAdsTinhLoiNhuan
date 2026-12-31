@@ -151,13 +151,13 @@ async function syncStatuses(account, token, levels = ['campaign', 'adset'], read
     if (!statuses || (!statuses.size && !statuses.complete)) continue;
     got[level] = statuses;
     if (statuses.size) {
-      const fields = new Map([...statuses].map(([id, s]) => [id, level === 'campaign' ? campaignFields(s, unit) : statusFields(s, unit)]));
+      const fields = new Map([...statuses].map(([id, s]) => [id, level === 'campaign' ? campaignFields(s, unit) : { ...statusFields(s, unit), learningStatus: s.learning || '', learningConversions: s.learningConversions || 0 }]));
       // Ghi lịch sử trước khi ghi đè; lỗi ở đây không được làm hỏng việc đồng bộ.
       await recordBudgetChanges(account, level, Model, key, fields).catch((err) => console.warn('Không ghi được lịch sử ngân sách:', err.message));
       await Model.bulkWrite([...fields].map(([id, $set]) => ({ updateOne: { filter: { [key]: id, account: account._id }, update: { $set } } })));
     }
     // Mục đã xóa/lưu trữ không còn được trả về, không đánh dấu thì giữ trạng thái cũ và bị cảnh báo mãi.
-    if (statuses.complete) await Model.updateMany({ account: account._id, [key]: { $nin: [...statuses.keys()] }, budget: { $gt: 0 } }, { $set: { status: 'DELETED' } });
+    if (statuses.complete) await Model.updateMany({ account: account._id, [key]: { $nin: [...statuses.keys()] }, $or: [{ budget: { $gt: 0 } }, { status: 'ACTIVE' }] }, { $set: { status: 'DELETED' } });
   }
   const limit = await activeLimit(account.platform);
   if (limit && (account.currency || isGoogle(account))) {

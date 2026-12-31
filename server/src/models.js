@@ -148,6 +148,9 @@ const adset = new Schema({
   status: { type: String, default: '' },
   budget: { type: Number, default: 0 },
   budgetType: { type: String, default: '' },
+  // Giai đoạn máy học của Meta: LEARNING | SUCCESS | FAIL, và số chuyển đổi đã có trong đợt học.
+  learningStatus: { type: String, default: '' },
+  learningConversions: { type: Number, default: 0 },
 });
 adset.index({ account: 1, adsetId: 1 }, { unique: true });
 export const Adset = model('Adset', adset);
