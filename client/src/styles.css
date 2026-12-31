@@ -694,13 +694,13 @@ table.daily td.plat.google { color: #c5221f; }
 table.daily tr.total.grand td { border-top: 1px dashed #c9d1de; }
 table.daily tr.part-start td { border-top: 4px solid #8fa0bd; }
 /* Ngày mới nhất: bôi vàng cả dòng, giữ nguyên ô đỏ / tím */
-table.daily tr.latest td { border-top: 1px solid #a9c1f5; border-bottom: 1px solid #a9c1f5; }
-table.daily tr.latest + tr.latest td { border-top: 1px solid #dbe6fb; }
+table.daily tr.latest td { border-top: 2px solid #ee8f8f; border-bottom: 2px solid #ee8f8f; }
+table.daily tr.latest + tr.latest td { border-top: 1px solid #eed684; }
 table.daily tr.latest:has(+ tr.latest) td:not(.c1) { border-bottom: 0; }
-table.daily tr.latest td.plat, table.daily tr.latest td.dl:not(.bad):not(.warn) { background: #f0f6ff; }
+table.daily tr.latest td:not(.bad):not(.warn) { background: #ffee99; }
 table.daily tr.latest td.plat { font-weight: 800; }
-table.daily tr.latest td.c1 { background: #e3edff; color: var(--brand-dark); font-weight: 800; box-shadow: inset 4px 0 0 var(--brand); }
-table.daily .new-tag { display: table; margin-top: 4px; padding: 1px 7px; border-radius: 100px; background: var(--brand); color: #fff; font-size: 10px; font-weight: 700; white-space: nowrap; }
+table.daily tr.latest td.c1 { font-weight: 800; box-shadow: inset 4px 0 0 #e06666; }
+table.daily .new-tag { display: table; margin-top: 4px; padding: 1px 7px; border-radius: 100px; background: #b77900; color: #fff; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .filters .daily-view { max-width: 100%; overflow-x: auto; padding: 4px; border: 1px solid var(--line); border-radius: 12px; font-weight: 600; }
 .daily-legend { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #555; }
 .daily-legend .lg { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
