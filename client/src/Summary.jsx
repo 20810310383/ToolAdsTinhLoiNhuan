@@ -61,9 +61,10 @@ function Meter({ cost, breakeven }) {
 const oneLevel = (values, format) => { const s = new Set(values); return s.size > 1 ? 'nhiều mức' : format([...s][0]); };
 
 // Các ô số liệu của một dòng, theo khóa cột. onSpend / onProfit: có quyền sửa thì hiện bút chì đặt % như trang Báo cáo.
-function numberCells({ x, rows, label, adjOf, onSpend, onProfit }) {
+function numberCells({ x, rows, label, adjOf, onSpend, onProfit, total }) {
   const spendRows = rows.filter((r) => r.account); // lead tự nhiên không có chi tiêu để chỉnh
   const cell = (key, children) => <td key={key} className="num">{children}</td>;
+  const share = total > 0 ? Math.max(0, x.spend / total) : null; // dòng tổng không truyền total nên không vẽ thanh
   return {
     spend: cell('spend', <>
       {money(x.spend)}
@@ -73,6 +74,7 @@ function numberCells({ x, rows, label, adjOf, onSpend, onProfit }) {
           <small className="pc" title="% cộng thêm vào chi tiêu">{oneLevel(spendRows.map(adjOf), signedPct)}</small>
         </>
       )}
+      {share !== null && <i className="sm-share" title={`Chiếm ${Math.round(share * 100)}% tổng chi tiêu đang xem`}><i style={{ width: `${Math.min(share, 1) * 100}%` }} /></i>}
     </>),
     leads: cell('leads', <>{money(x.leads)}{x.organic > 0 && <small>{x.organic} tự nhiên</small>}</>),
     costPerLead: cell('costPerLead', <>{money(x.costPerLead)}<Meter cost={x.costPerLead} breakeven={x.breakeven} /></>),
@@ -316,7 +318,7 @@ export default function Summary({ can, owners }) {
         </div>
       )}
 
-      <section className="card table sm-card">
+      <section className="card table sm-card" style={{ '--cols': cols.length }}>
         <header className="sm-head">
           <div><h3>Hiệu quả chiến dịch {platform === 'all' ? 'tất cả nền tảng' : platform === 'google' ? 'Google Ads' : 'Facebook Ads'}</h3><p>{title}</p></div>
           <div className="sm-count">
@@ -331,7 +333,7 @@ export default function Summary({ can, owners }) {
             <table className="sm-table">
               <thead>
                 <tr>
-                  {on('stt') && <th>STT</th>}
+                  {on('stt') && <th className="sm-stt">STT</th>}
                   {head('product', 'Mã sản phẩm')}
                   {cols.map((k) => head(k, colName(k), isNum(k)))}
                 </tr>
@@ -345,7 +347,7 @@ export default function Summary({ can, owners }) {
                   })()}
                 </tr>
                 {sorted.map((x, n) => {
-                  const cells = { ...numberCells({ x, rows: x.own, label: x.product ? `mã ${x.product}` : 'dòng chưa rõ mã', ...editors }), ...textCells(x) };
+                  const cells = { ...numberCells({ x, rows: x.own, label: x.product ? `mã ${x.product}` : 'dòng chưa rõ mã', total: sum.spend, ...editors }), ...textCells(x) };
                   return (
                     <tr key={x.product || '?'}>
                       {on('stt') && <td className="sm-stt">{n + 1}</td>}

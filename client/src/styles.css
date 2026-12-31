@@ -1468,7 +1468,9 @@ button.ggx-icon { flex: none; width: 34px; min-height: 34px; padding: 0; display
 .sm-head p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
 .sm-count { display: flex; gap: 6px; }
 .sm-empty { margin: 0; padding: 36px; text-align: center; color: var(--muted); }
-.card.table .sm-table { width: 100%; min-width: 1750px; border-collapse: collapse; }
+/* Bề rộng tối thiểu tính theo số cột đang hiện: ít cột thì vừa màn hình, nhiều cột mới kéo ngang */
+.card.table .sm-table { width: 100%; min-width: calc(var(--cols, 12) * 122px + 250px); border-collapse: collapse; }
+.sm-share { display: none; }
 :is(.card.table, .rp-headfix) .sm-table th { background: var(--soft); white-space: nowrap; vertical-align: middle; }
 :is(.card.table, .rp-headfix) .sm-table th, :is(.card.table, .rp-headfix) .sm-table td { padding: 11px 12px; border-bottom: 1px solid var(--line); }
 :is(.card.table, .rp-headfix) .sm-table .num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -1488,6 +1490,29 @@ button.ggx-icon { flex: none; width: 34px; min-height: 34px; padding: 0; display
 .sm-meter { display: block; width: 72px; height: 4px; margin: 5px 0 0 auto; border-radius: 4px; background: var(--line); overflow: hidden; }
 .sm-meter > i { display: block; height: 100%; border-radius: 4px; background: var(--gain); }
 .sm-meter.over > i { background: var(--loss); }
+
+/* Trang Tổng hợp mã trên máy tính: cột số canh giữa thẳng với tiêu đề, mỗi số một dòng, kèm thanh tỷ trọng */
+@media (min-width: 761px) {
+  /* Ít cột thì khung hẹp lại và căn giữa, không kéo giãn hết màn hình */
+  .card.table.sm-card { max-width: calc(var(--cols, 12) * 170px + 220px); margin-inline: auto; }
+  :is(.card.table, .rp-headfix) .sm-table th { padding-block: 12px; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); border-bottom: 2px solid var(--line); }
+  :is(.card.table, .rp-headfix) .sm-table td { padding-block: 8px; vertical-align: middle; border-bottom-color: #edf0f6; }
+  :is(.card.table, .rp-headfix) .sm-table :is(th, td) + :is(th, td) { border-left: 1px solid #edf0f6; }
+  :is(.card.table, .rp-headfix) .sm-table .num { text-align: center; }
+  :is(.card.table, .rp-headfix) .sm-table td.num { font-size: 14.5px; font-weight: 600; }
+  :is(.card.table, .rp-headfix) .sm-table .sm-stt { width: 56px; text-align: center; }
+  .sm-table th:not(.num):not(.sm-stt) { min-width: 130px; }
+  .sm-table tbody tr:nth-child(odd):not(.sm-total) td { background: #fafbfe; }
+  .sm-table tbody tr:not(.sm-total):hover td { background: #eef3ff; }
+  .card.table .sm-table tr.sm-total td { font-size: 15px; background: var(--brand-soft); border-bottom: 2px solid #b9c8f5; }
+  .sm-code { font-size: 13.5px; padding: 4px 11px; }
+  .sm-table .edit-be { opacity: .45; }
+  .sm-table tr:hover .edit-be, .sm-table .edit-be:focus-visible { opacity: 1; }
+  .card.table .sm-table td small.pc { display: inline-block; margin: 0 0 0 4px; padding: 1px 7px; border-radius: 999px; background: #eef1f7; font-size: 11px; font-weight: 600; vertical-align: middle; }
+  .sm-pill { padding: 3px 12px; }
+  .sm-meter, .sm-share { display: block; width: min(130px, 80%); height: 4px; margin: 4px auto 0; border-radius: 5px; background: var(--line); overflow: hidden; }
+  .sm-share > i { display: block; height: 100%; border-radius: 5px; background: var(--brand); opacity: .7; }
+}
 
 /* Trang Tổng hợp mã trên điện thoại: vẫn là bảng, kéo ngang, sát hai mép */
 @media (max-width: 760px) {
