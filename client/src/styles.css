@@ -1481,7 +1481,7 @@ button.ggx-icon { flex: none; width: 34px; min-height: 34px; padding: 0; display
 .card.table .sm-table tr.sm-total td { background: var(--brand-soft); font-weight: 700; border-bottom: 2px solid var(--brand); }
 .sm-stt { width: 40px; color: var(--muted); }
 .sm-code { display: inline-block; padding: 3px 9px; border-radius: 6px; background: var(--brand-soft); color: var(--brand-dark); letter-spacing: .02em; }
-.sm-acc { max-width: 220px; }
+.sm-acc { max-width: 220px; white-space: normal; overflow-wrap: anywhere; }
 .sm-acc small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
 .sm-pill { display: inline-block; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
 .sm-pill.gain { background: var(--gain-bg); color: var(--gain); }
@@ -1540,8 +1540,8 @@ button.ggx-icon { flex: none; width: 34px; min-height: 34px; padding: 0; display
   .card.table .sm-table td.num { white-space: nowrap; }
   :is(.card.table, .rp-headfix) .sm-table .sm-stt { width: 1%; padding-inline: 3px; text-align: center; }
   .sm-code { padding: 2px 6px; white-space: nowrap; }
-  .sm-acc { min-width: 96px; max-width: 120px; overflow-wrap: anywhere; }
-  .sm-acc small { max-width: 108px; }
+  .sm-acc { min-width: 128px; max-width: 140px; }
+  .sm-acc small { max-width: 116px; }
   .sm-table td small { font-size: 10.5px; }
   .sm-meter { width: 48px; }
 }
