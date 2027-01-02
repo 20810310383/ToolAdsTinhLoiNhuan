@@ -1901,3 +1901,9 @@ button.dlv:hover{border-color:currentColor}
 .tiles.verdicts:has(.card.on) .card:not(.on){opacity:.75}
 .tiles.verdicts:has(.card.on) .card:not(.on):hover{opacity:1}
 @media (max-width:760px){.tiles.verdicts .card.on b::after{content:"✓";padding:1px 7px}}
+
+/* Hiệu ứng khi bấm chuột trái: vòng tròn loang nhẹ, không cản thao tác bên dưới. */
+.click-ripple{position:fixed;z-index:9999;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;pointer-events:none;background:rgba(22,119,255,.18);border:1.5px solid rgba(22,119,255,.55);animation:click-ripple .45s ease-out forwards}
+@keyframes click-ripple{from{transform:scale(.2);opacity:1}to{transform:scale(1.15);opacity:0}}
+button:not(:disabled):active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){button:not(:disabled):active{transform:none}}
