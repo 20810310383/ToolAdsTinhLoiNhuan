@@ -205,8 +205,26 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
     const whole = campaignDelivery(campaign, adsetsOf.get(r.campaignId));
     return { campaignDelivery: whole, delivery: r.adsetId ? adsetDelivery(adsetById.get(r.adsetId), campaign) : whole };
   };
+  // Số của vài ngày gần nhất theo nhóm QC / chiến dịch / mã, để so xu hướng với cả khoảng (chỉ khi khoảng xem dài hơn).
+  const recentFrom = settings.recentDays > 0 && rangeDays > settings.recentDays
+    ? new Date(Date.parse(to) - (settings.recentDays - 1) * 86400000).toISOString().slice(0, 10)
+    : null;
+  const recentSums = new Map();
+  if (recentFrom) {
+    for (const f of facts) {
+      if (f.date < recentFrom) continue;
+      for (const key of [`a:${f.adsetId}`, `c:${f.campaignId}`, `p:${f.productCode}`]) {
+        const sum = recentSums.get(key) ?? { spend: 0, leads: 0 };
+        sum.spend += f.spend;
+        sum.leads += f.leads;
+        recentSums.set(key, sum);
+      }
+    }
+  }
+  // Dòng theo từng ngày không so xu hướng; dòng không có gì trong các ngày gần nhất cũng vậy.
+  const recentOf = (r) => (r.date ? undefined : recentSums.get(r.adsetId ? `a:${r.adsetId}` : r.campaignId ? `c:${r.campaignId}` : `p:${r.product}`));
   const judge = (r) => {
-    const base = { ...r, status: r.adsetStatus, budget: r.adsetBudget, budgetType: r.adsetBudgetType, days: r.date ? 1 : rangeDays };
+    const base = { ...r, status: r.adsetStatus, budget: r.adsetBudget, budgetType: r.adsetBudgetType, days: r.date ? 1 : rangeDays, recent: recentOf(r) };
     const { verdict, reasons, flags, ctr, cpm, cpc } = evaluate(base, settings);
     return { ...r, verdict, reasons, flags, ctr, cpm, cpc, budgetHistory: budgetHistory(r), ...delivery(r) };
   };
@@ -221,7 +239,7 @@ export async function loadReport({ from, to, group, ownerId, accountId, product 
       const active = own.filter((f) => f.adsetStatus === 'ACTIVE');
       const budgets = new Map(active.filter((f) => f.adsetBudgetType === 'daily' && f.adsetBudget).map((f) => [f.adsetId, f.adsetBudget]));
       const budget = [...budgets.values()].reduce((s, n) => s + n, 0) || null;
-      const { verdict, reasons, flags } = evaluate({ ...r, status: active.length ? 'ACTIVE' : own[0]?.adsetStatus, budget, budgetType: 'daily', days: rangeDays }, settings);
+      const { verdict, reasons, flags } = evaluate({ ...r, status: active.length ? 'ACTIVE' : own[0]?.adsetStatus, budget, budgetType: 'daily', days: rangeDays, recent: recentOf(r) }, settings);
       return { product: r.product, verdict, reasons, flags };
     });
   }
@@ -293,7 +311,7 @@ export async function loadAdvisor({ from, to, level = 'campaign', ownerId, accou
     g.freqWeighted += (s.frequency || 0) * (s.impressions || 0);
   }
 
-  const summary = { kill: 0, scale: 0, keep: 0, watch: 0, unknown: 0, warn: 0 };
+  const summary = { kill: 0, fix: 0, scale: 0, keep: 0, watch: 0, unknown: 0, warn: 0 };
   const totals = { spend: 0, leads: 0, impressions: 0, clicks: 0 };
   let rows = [...groups.values()].map((g) => {
     const frequency = g.impressions > 0 ? g.freqWeighted / g.impressions : 0;

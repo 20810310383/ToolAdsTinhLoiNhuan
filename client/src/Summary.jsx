@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Popover } from 'antd';
-import { AppstoreOutlined, ArrowDownOutlined, ArrowUpOutlined, CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, FacebookFilled, GoogleOutlined, ReloadOutlined, RiseOutlined, SettingOutlined, StopOutlined, WarningOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, ArrowDownOutlined, ArrowUpOutlined, CaretDownOutlined, CaretUpOutlined, CheckCircleOutlined, ClockCircleOutlined, EditOutlined, FacebookFilled, GoogleOutlined, ReloadOutlined, RiseOutlined, SettingOutlined, StopOutlined, ToolOutlined, WarningOutlined } from '@ant-design/icons';
 import { api, day, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
 import { askProfitPct, askSpendPct, signedPct } from './pctEdit.js';
 import { addSpend, byProduct, rowKey, scaleProfit, sumRows } from './rows.js';
@@ -33,7 +33,7 @@ const loadOrder = () => {
 };
 
 // Thẻ đề xuất phía trên bảng như trang Báo cáo, ở đây đếm theo mã.
-const VCARDS = [['kill', 'Nên tắt', <StopOutlined key="i" />], ['scale', 'Nên nuôi', <RiseOutlined key="i" />], ['keep', 'Giữ', <CheckCircleOutlined key="i" />], ['warn', 'Có cảnh báo', <WarningOutlined key="i" />], ['watch', 'Chưa đủ dữ liệu', <ClockCircleOutlined key="i" />]];
+const VCARDS = [['kill', 'Nên tắt', <StopOutlined key="i" />], ['fix', 'Cần xử lý', <ToolOutlined key="i" />], ['scale', 'Nên nuôi', <RiseOutlined key="i" />], ['keep', 'Giữ', <CheckCircleOutlined key="i" />], ['warn', 'Có cảnh báo', <WarningOutlined key="i" />], ['watch', 'Chưa đủ dữ liệu', <ClockCircleOutlined key="i" />]];
 const isVerdict = (a, v) => (v === 'warn' ? a?.flags?.length > 0 : a?.verdict === v);
 
 // Gộp lịch sử đổi ngân sách của mọi chiến dịch / nhóm thuộc một mã, mới nhất trước.

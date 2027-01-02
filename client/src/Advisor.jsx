@@ -1,102 +1,31 @@
 import MoneyInput from './MoneyInput.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircleOutlined, ClockCircleOutlined, CloseOutlined, EditOutlined, QuestionCircleOutlined, RiseOutlined, SettingOutlined, StopOutlined, WarningOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, ClockCircleOutlined, CloseOutlined, EditOutlined, QuestionCircleOutlined, RiseOutlined, SettingOutlined, StopOutlined, ToolOutlined, WarningOutlined } from '@ant-design/icons';
 import { api, copyText, day, loadOverride, money, readLocal, saveOverride, writeLocal } from './api.js';
 import Pick from './Pick.jsx';
+import Settings from './Settings.jsx';
+
+export { Settings };
 
 const PRESETS = [['Hôm nay', 0, 0], ['Hôm qua', -1, -1], ['3 ngày', -2, 0], ['7 ngày', -6, 0], ['30 ngày', -29, 0]];
 
 export const VERDICTS = {
   kill: { label: 'Nên tắt', icon: <StopOutlined /> },
+  fix: { label: 'Cần xử lý', icon: <ToolOutlined /> },
   scale: { label: 'Nuôi / tăng ngân sách', icon: <RiseOutlined /> },
   keep: { label: 'Giữ', icon: <CheckCircleOutlined /> },
   watch: { label: 'Chưa đủ dữ liệu', icon: <ClockCircleOutlined /> },
   unknown: { label: 'Chưa rõ hòa vốn', icon: <QuestionCircleOutlined /> },
 };
-const FILTERS = [['all', 'Tất cả'], ['kill', 'Nên tắt'], ['scale', 'Nuôi'], ['keep', 'Giữ'], ['warn', 'Có cảnh báo'], ['watch', 'Chưa đủ số']];
+const FILTERS = [['all', 'Tất cả'], ['kill', 'Nên tắt'], ['fix', 'Cần xử lý'], ['scale', 'Nuôi'], ['keep', 'Giữ'], ['warn', 'Có cảnh báo'], ['watch', 'Chưa đủ số']];
 export const FLAGS = { lowCtr: 'CTR thấp', highFrequency: 'Tần suất cao', highCpm: 'CPM cao', highCpl: 'Giá số cao' };
 const STATUS = { ACTIVE: 'Đang chạy', PAUSED: 'Đã tắt', CAMPAIGN_PAUSED: 'Chiến dịch tắt', ADSET_PAUSED: 'Nhóm tắt', ARCHIVED: 'Lưu trữ', DELETED: 'Đã xóa', WITH_ISSUES: 'Có vấn đề', IN_PROCESS: 'Đang xử lý', PENDING_REVIEW: 'Chờ duyệt', DISAPPROVED: 'Bị từ chối' };
-
-// [khóa, nhãn, đơn vị, giải thích]
-const FIELDS = [
-  ['Khi nào mới đánh giá', [
-    ['minSpend', 'Chi tiêu tối thiểu', 'đ', 'Dưới mức này chỉ ghi "Chưa đủ dữ liệu", không kết luận vội.'],
-  ]],
-  ['Khi nào nên tắt', [
-    ['killSpend', 'Tiêu bao nhiêu mà chưa có số thì tắt', 'đ', 'Đã tiêu từng này mà 0 lead thì nên tắt.'],
-    ['killLossPct', 'Lỗ quá bao nhiêu % thì tắt', '%', 'Lỗ so với chi tiêu. Ví dụ 30 nghĩa là tiêu 100k mà lỗ từ 30k trở lên thì tắt.'],
-    ['maxCostPerLead', 'Giá mỗi số tối đa', 'đ', 'Cảnh báo khi giá số vượt mức này. Để 0 là không dùng.'],
-    ['budgetKillPct', 'Tiêu tới bao nhiêu % ngân sách ngày thì tắt', '%', 'Chỉ áp dụng khi chưa lãi (0 lead hoặc đang lỗ) và ngân sách đặt theo ngày. Ví dụ 80 nghĩa là tiêu từ 80% ngân sách ngày mà chưa lãi thì đề xuất tắt. Để 0 là không dùng.'],
-  ]],
-  ['Khi nào nên nuôi', [
-    ['scaleRoiPct', 'Lãi tối thiểu để nuôi', '%', 'Lãi so với chi tiêu. Ví dụ 30 nghĩa là tiêu 100k lãi từ 30k trở lên.'],
-    ['scaleMinLeads', 'Số lead tối thiểu để nuôi', 'lead', 'Ít lead quá có thể chỉ là may mắn nên chưa nên tăng ngân sách.'],
-  ]],
-  ['Cảnh báo chất lượng quảng cáo', [
-    ['minCtr', 'CTR thấp nhất', '%', 'Dưới mức này nên đổi hình hoặc nội dung. Chỉ xét khi đã có ít nhất 1.000 lượt hiển thị.'],
-    ['maxFrequency', 'Tần suất cao nhất', 'lần', 'Một người thấy quảng cáo quá số lần này thì dễ chán. Để 0 là không dùng.'],
-    ['maxCpm', 'CPM cao nhất', 'đ', 'Chi phí cho 1.000 lượt hiển thị. Để 0 là không dùng.'],
-  ]],
-];
 
 const pct = (n) => (n === null || n === undefined ? '—' : `${n.toFixed(2)}%`);
 const dec = (n) => (n === null || n === undefined ? '—' : n.toFixed(2));
 const signed = (n) => (n === null || n === undefined ? '—' : `${n > 0 ? '+' : ''}${money(n)}`);
 const tone = (n) => (n === null || n === undefined ? '' : n >= 0 ? 'gain' : 'loss');
 
-export function Settings({ initial, onSaved, onClose }) {
-  const [values, setValues] = useState(initial);
-  const [note, setNote] = useState('');
-  useEffect(() => setValues(initial), [initial]);
-
-  async function save(next) {
-    setNote('');
-    try {
-      const saved = await api('/advisor/settings', { method: 'PUT', body: next });
-      setValues(saved);
-      setNote('Đã lưu. Bảng bên trên đã được đánh giá lại theo ngưỡng mới.');
-      onSaved();
-    } catch (err) {
-      setNote(err.message);
-    }
-  }
-
-  const reset = () => save({});
-
-  return (
-    <section className="card settings settings-panel">
-      <div className="settings-head">
-        <h3><SettingOutlined /> Cài đặt ngưỡng đánh giá</h3>
-        {onClose && <button onClick={onClose}>Đóng <CloseOutlined /></button>}
-      </div>
-      <p className="hint">Đây chỉ là mức gợi ý ban đầu. Mỗi sản phẩm có biên lợi nhuận khác nhau nên bạn hãy chỉnh cho hợp với mình.</p>
-      {FIELDS.map(([title, list]) => (
-        <fieldset key={title}>
-          <legend>{title}</legend>
-          <div className="grid">
-            {list.map(([key, label, unit, help]) => (
-              <label key={key}>
-                {label}
-                <span className="with-unit">
-                  {unit === 'đ'
-                    ? <MoneyInput value={values[key] ?? ''} onChange={(v) => setValues({ ...values, [key]: v })} />
-                    : <input type="number" inputMode="decimal" min="0" value={values[key] ?? ''} onChange={(e) => setValues({ ...values, [key]: e.target.value })} />}
-                  <i>{unit}</i>
-                </span>
-                <small>{help}</small>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      ))}
-      <div className="actions-row">
-        <button className="primary" onClick={() => save(values)}>Lưu cài đặt</button>
-        <button onClick={reset}>Về mặc định</button>
-      </div>
-      {note && <p className="notice">{note}</p>}
-    </section>
-  );
-}
 
 function stamp(value) {
   const d = new Date(value);
