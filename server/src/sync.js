@@ -9,7 +9,7 @@ import { AdAccount, Adset, AdsetStat, Campaign, DailyStat, PriceSnapshot, AdsetS
 import { activeLimit, alertAdmins, campaignFields, canReceive, fetchedAt, overToSave, remindBudgets, runBudgetAlerts, statusFields } from './budgetAlert.js';
 import { runNotifications } from './notify.js';
 import { decrypt } from './secret.js';
-import { pushAutoTabs, pushDailyMatrix } from './sheet.js';
+import { pushAutoTabs } from './sheet.js';
 
 const running = new Set();
 
@@ -404,14 +404,13 @@ export function startScheduler() {
       await runNotifications().catch((err) => console.warn('Thông báo Telegram lỗi:', err.message));
       // Tắt vòng dò ngân sách (BUDGET_MINUTES=0) thì nhắc lại theo nhịp đồng bộ.
       await (config.budgetMinutes ? runBudgetAlerts : remindBudgets)().catch((err) => console.warn('Cảnh báo ngân sách lỗi:', err.message));
-      // 00:15 giờ Việt Nam: kéo lại số của hôm qua từ Meta rồi ghi bảng thống kê ngày (chạy lại nhiều lần vẫn đúng).
+      // 00:15 giờ Việt Nam: kéo lại số của hôm qua từ Meta (chạy lại nhiều lần vẫn đúng).
       const vnNow = new Date(now + 7 * 3600000).toISOString();
       const day = vnNow.slice(0, 10);
       if (vnNow.slice(11, 16) >= '00:15' && lastDaily !== day) {
         lastDaily = day;
         const yesterday = addDays(day, -1);
         await syncAll({ since: yesterday, until: yesterday, auto: true });
-        await pushDailyMatrix();
       }
       if (now - lastSheet >= config.sheetMinutes * 60000 - 1000) {
         lastSheet = now;

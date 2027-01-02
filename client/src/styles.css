@@ -1891,3 +1891,13 @@ button.dlv:hover{border-color:currentColor}
 .set-field i { align-self: stretch; display: flex; align-items: center; justify-content: center; min-width: 38px; padding: 0 6px; font-style: normal; font-size: 12px; color: var(--muted); background: var(--soft); border-left: 1px solid var(--line); }
 @media (max-width: 1100px) { .set-groups { grid-template-columns: minmax(0, 1fr); } .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .flow { grid-template-columns: minmax(0, 1fr); } .set-row { grid-template-columns: minmax(0, 1fr) 128px; } }
+/* Thẻ đang lọc: tô đặc theo màu của thẻ, các thẻ còn lại lùi xuống. */
+.tiles.verdicts .card.on{background:var(--on,var(--c));border-color:var(--on,var(--c));transform:translateY(-3px);box-shadow:0 10px 22px color-mix(in srgb,var(--c) 38%,transparent),0 0 0 3px color-mix(in srgb,var(--c) 28%,transparent)}
+.tiles.verdicts .card.on span,.tiles.verdicts .card.on b,.tiles.verdicts .card.on .anticon{color:#fff}
+.tiles.verdicts .card.on::before{display:none}
+.tiles.verdicts .card.on::after{background:#fff;opacity:.14}
+.tiles.verdicts .card.on b::after{content:"Đang lọc";position:absolute;right:10px;bottom:10px;padding:3px 9px;border-radius:20px;background:#fff;color:var(--on,var(--c));font-size:11px;font-weight:700;line-height:1.4}
+.tiles.verdicts .warn{--on:#a87700}.tiles.verdicts .watch{--on:#5f6b80}
+.tiles.verdicts:has(.card.on) .card:not(.on){opacity:.75}
+.tiles.verdicts:has(.card.on) .card:not(.on):hover{opacity:1}
+@media (max-width:760px){.tiles.verdicts .card.on b::after{content:"✓";padding:1px 7px}}

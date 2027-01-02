@@ -21,7 +21,7 @@ import { googleMailHtml, googleMessages, googleSubject } from './budgetGoogle.js
 import { sendTelegram, tokenOf } from './notify.js';
 import { isEmail, mailReady, sendMail } from './mail.js';
 import { addOrphanLeads, buildMatrix } from './matrix.js';
-import { isScriptUrl, pushMatrix, pushSheet, sheetEnabled, targetFor } from './sheet.js';
+import { isScriptUrl, pushSheet, sheetEnabled, targetFor } from './sheet.js';
 import { ingestGoogle, resyncOwner, syncAll } from './sync.js';
 import { accountBudgetReport, setBudgetExcluded } from './accountBudget.js';
 import { buildScript, hasActivity, parsePayload, scriptDays } from './googleScript.js';
@@ -527,13 +527,6 @@ router.get('/report/matrix', can('daily.view'), async (req, res) => {
     from: start, to: end, ...buildMatrix(extra ? extra.rows : report.rows),
     orphan: { on, added: extra?.added ?? 0, skipped: extra?.skipped ?? 0, total: report.unattributed ?? 0 },
   });
-});
-
-router.post('/sheet/matrix', can('daily.sync'), async (req, res) => {
-  const { from, to } = req.body ?? {};
-  if ((from && !isDate(from)) || (to && !isDate(to)) || (from && to && from > to)) throw fail(400, 'Khoảng ngày không hợp lệ');
-  const url = await pushMatrix(targetFor(req.user), { from, to });
-  res.json({ ok: true, url });
 });
 
 router.get('/meta/adaccounts', can('setup.edit', 'accounts.edit'), async (req, res) => {

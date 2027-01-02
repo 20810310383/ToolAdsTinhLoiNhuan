@@ -43,7 +43,9 @@ export default function Settings({ initial, onSaved, onClose }) {
   const [values, setValues] = useState(initial);
   const [example, setExample] = useState('200000');
   const [note, setNote] = useState('');
-  useEffect(() => setValues(initial), [initial]);
+  // Trang tự tải lại số liệu mỗi 20 giây và trả về object mới: chỉ ghi đè ô nhập khi cài đặt đã lưu thực sự đổi.
+  const stored = JSON.stringify(initial);
+  useEffect(() => setValues(JSON.parse(stored)), [stored]);
   const auto = Boolean(Number(values.autoByProduct));
   const set = (key, v) => setValues((prev) => ({ ...prev, [key]: v }));
 
